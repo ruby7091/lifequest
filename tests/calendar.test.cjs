@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.22');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.22');
+ assert.equal(a.run('APP_VERSION'),'0.7.23');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.23');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.220','0.7.22')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.22')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.22','0.7.22')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.230','0.7.23')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.23')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.23','0.7.23')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.22/);
+ assert.match(sw,/lifequest-v7\.23/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -768,4 +768,30 @@ test('manual linked focus awards no duplicate task rewards and nourishes a journ
  a.run("d={...d,subject:'journey:learn',quantity:2}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);
  assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('jdone(state.journeys[0])'),2);assert.equal(a.run('state.journeys[0].records[0].focusId===state.log[0].id'),true);
  assert.equal(a.run('gardenState(state.journeys[0]).health'),'healthy');assert.equal(a.run('state.log[0].energy'),-2);assert.equal(a.run('valid(state)'),true);
+});
+
+test('behavior weekly regulation rewards improvements, caps penalties and never changes EP or deducts XP',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'observe',name:'游戏',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'count',reward:10,xp:5,penalty:8})],entries:[{day:'2026-11-03',count:7},{day:'2026-11-10',count:4},{day:'2026-11-17',count:6}]}];state.coins=3;var e=energyToday().raw,x=state.xp");
+ assert.equal(a.run("settleBehavior('observe','2026-11-02',true,'2026-11-09')"),true);assert.equal(a.run("state.behaviors[0].reviews[0].status"),'baseline');
+ assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[13,5,0]);
+ assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),false);
+ a.run("state.coins=3");assert.equal(a.run("settleBehavior('observe','2026-11-16',true,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[0,5,0]);assert.equal(a.run('state.log[0].type'),'behavior_week');assert.equal(a.run('state.log[0].energy'),undefined);
+});
+test('behavior missing weeks are not zero baselines, targets protect stable success, skip has no penalty',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'observe',name:'游戏',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'count',target:3,maintain:true,reward:10,xp:5,penalty:8})],entries:[{day:'2026-11-03',count:1},{day:'2026-11-10',count:2},{day:'2026-11-17',count:8}]}];var c=state.coins,x=state.xp");
+ assert.equal(a.run("settleBehavior('observe','2026-11-02',true,'2026-11-09')"),true);
+ assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-09','2026-11-16').status"),'maintained');
+ assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),true);
+ assert.equal(a.run("settleBehavior('observe','2026-11-16',false,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins-c,state.xp-x]'),[10,5]);
+ assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-23','2026-11-30').status"),'baseline');
+ assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-30','2026-11-30')"),null);
+});
+test('behavior records track time, count and quantity independently; real EP only, local backup and undo',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'sample',name:'阅读',created:date(),rules:[brule({from:bweek(),metric:'minutes'})]}];var c=state.coins,x=state.xp,e=energyToday().raw");
+ assert.equal(a.run("behaviorAdd('sample',{count:1})"),false);
+ assert.equal(a.run("behaviorAdd('sample',{count:2,minutes:30,quantity:5,energy:-1,note:'真实感受'})"),true);
+ assert.deepEqual(a.json("[behaviorSum(state.behaviors[0],date(),date(),'count'),behaviorSum(state.behaviors[0],date(),date(),'minutes'),behaviorSum(state.behaviors[0],date(),date(),'quantity'),state.coins-c,state.xp-x,energyToday().raw-e]"),[2,30,5,0,0,-1]);
+ assert.match(a.run('behaviorView()'),/行为观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/热力图/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
+ const b=app(a.json('state'));assert.equal(b.run("state.behaviors[0].entries.length"),1);assert.equal(b.run("behaviorRemove('sample',state.behaviors[0].entries[0].id)"),true);assert.equal(b.run("state.log.some(l=>l.type==='behavior_activity')"),false);
+ assert.equal(a.run('valid(state)'),true);
 });
