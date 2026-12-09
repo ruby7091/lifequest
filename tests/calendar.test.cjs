@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.23');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.23');
+ assert.equal(a.run('APP_VERSION'),'0.7.24');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.24');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.230','0.7.23')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.23')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.23','0.7.23')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.240','0.7.24')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.24')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.24','0.7.24')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.23/);
+ assert.match(sw,/lifequest-v7\.24/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -794,4 +794,25 @@ test('behavior records track time, count and quantity independently; real EP onl
  assert.match(a.run('behaviorView()'),/行为观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/热力图/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
  const b=app(a.json('state'));assert.equal(b.run("state.behaviors[0].entries.length"),1);assert.equal(b.run("behaviorRemove('sample',state.behaviors[0].entries[0].id)"),true);assert.equal(b.run("state.log.some(l=>l.type==='behavior_activity')"),false);
  assert.equal(a.run('valid(state)'),true);
+});
+
+test('behavior links combine task, tag, element and type filters without duplicate task focus or journey records',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'reading',links:[{from:date(),config:blConfig({sources:['task','focus','journey'],tags:['阅读'],cats:[4],logic:'all'})}]}];state.tasks=[{id:'read',...quickTaskDraft('阅读',45),cat:4,tags:['阅读'],done:date()}];state.log=[{id:'tasklog',text:'阅读',date:date(),type:'task',taskId:'read',cat:4,tags:['阅读'],activityType:'study',minutes:45,coins:0,xp:0},{id:'focuslog',text:'专注 45 分钟 · 阅读',date:date(),type:'focus',taskId:'read',cat:4,tags:'阅读',minutes:45,coins:0,xp:0},{id:'journeylog',text:'专注 30 分钟 · 学习',date:date(),type:'focus',journeyId:'learn',cat:4,tags:'阅读',minutes:30,coins:0,xp:0}];state.journeys=[{...journeyDefault('学习'),id:'learn',cat:4,total:10,records:[{id:'rec',day:date(),minutes:30,quantity:2,focusId:'journeylog'}]}]");
+ assert.deepEqual(a.json("['count','minutes','quantity'].map(m=>behaviorSum(state.behaviors[0],date(),date(),m))"),[2,75,2]);
+ a.run("state.log[0].minutes=60");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'minutes')"),90);
+ a.run("state.log=state.log.filter(x=>x.id!=='tasklog')");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'minutes')"),75);
+ a.run("state.behaviors[0].links[0].config=blConfig({sources:['focus'],tasks:['read']})");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
+ a.run("state.behaviors[0].links[0].config=blConfig({sources:['focus'],cats:[4],types:['study'],logic:'all'});state.log[0].activityType='study'");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
+});
+test('behavior linked weekly snapshots survive source changes and local backups without new reward or EP entries',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'reading',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'increase',metric:'minutes',reward:10,xp:5})],links:[{from:'2026-11-02',config:blConfig({sources:['task'],tags:['阅读']})}]}];state.log=[{id:'one',text:'阅读',date:'2026-11-03',type:'task',tags:['阅读'],minutes:30,cat:4,coins:0,xp:0},{id:'two',text:'阅读',date:'2026-11-10',type:'task',tags:['阅读'],minutes:45,cat:4,coins:0,xp:0}];var e=energyToday().raw,c=state.coins");
+ assert.equal(a.run("settleBehavior('reading','2026-11-02',true,'2026-11-09')"),true);assert.equal(a.run("settleBehavior('reading','2026-11-09',true,'2026-11-16')"),true);
+ a.run("state.log=state.log.filter(x=>x.id!=='two')");assert.equal(a.run("behaviorSum(state.behaviors[0],'2026-11-09','2026-11-15','minutes')"),45);assert.equal(a.run('state.coins-c'),10);assert.equal(a.run('energyToday().raw-e'),0);
+ const b=app(a.json('state'));assert.equal(b.run("behaviorSum(state.behaviors[0],'2026-11-09','2026-11-15','minutes')"),45);assert.match(b.run("behaviorView()"),/联动设置/);
+});
+test('behavior link backfill and rule changes establish a fresh baseline and rename tags without broadening deleted predicates',()=>{
+ const a=app();a.run("state.log=[{id:'old',text:'阅读',date:'2026-11-01',type:'task',tags:['阅读'],minutes:30,cat:4,coins:0,xp:0}];state.behaviors=[{...bdefault(),id:'reading'}];var b=state.behaviors[0];var c=state.coins");
+ assert.equal(a.run("blSet(b,{sources:['task'],tags:['阅读']},true)"),true);assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),1);assert.equal(a.run('b.resumeFrom===bnext(date())'),true);assert.equal(a.run('state.coins-c'),0);
+ a.run("blTagChange(taskTagKey('阅读'),'精读');state.log[0].tags=['精读']");assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),1);
+ a.run("blTagChange(taskTagKey('精读'),null);state.log[0].tags=[]");assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),0);
 });
