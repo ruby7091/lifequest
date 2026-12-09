@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -137,7 +137,28 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.4',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v4/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);
+test('service worker only caches app shell, cache bumped for V0.5',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v5/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);
   assert.match(sw,/origin!==self.location.origin/);
+});
+
+test('V0.4 snapshot preserves existing state, creates unconfigured Speakout, import is idempotent',()=>{
+ const old=app().json('state');delete old.journeys;delete old.journeyModel;delete old.timer.journeyId;delete old.timer.noteDraft;old.coins=200;old.xp=123;old.calendar.selected=['sample'];old.rhythm.cycle.enabled=true;
+ const a=app(old),s=a.json('state');assert.equal(s.coins,200);assert.equal(s.xp,123);assert.equal(s.rhythm.cycle.enabled,true);assert.deepEqual(s.calendar.selected,['sample']);assert.equal(s.journeys[0].name,'Speakout 3rd Edition');assert.equal(s.journeys[0].total,0);assert.equal(a.storage.get('lifequest-v1-pre-v05'),JSON.stringify(old));assert.deepEqual(app(s).json('state'),s);
+});
+test('journey rolling estimate distinguishes actual and planned pace and respects caps',()=>{
+ const a=app();a.run("var p={...journeyDefault(),total:24,baseline:6,start:'2026-12-01',target:'2026-12-31',unitMinutes:45,sessionMinutes:90,frequency:3,cap:2};");
+ let f=a.json("jforecast(p,'2026-12-09')");assert.equal(f.remaining,18);assert.equal(f.observed,false);assert.equal(f.cap,2);
+ a.run("p.records=[{day:'2026-12-02',minutes:45,quantity:1},{day:'2026-12-08',minutes:45,quantity:1}]");
+ f=a.json("jforecast(p,'2026-12-09')");assert.equal(f.observed,true);assert.equal(f.remaining,16);assert.equal(f.perUnit,45);assert.ok(f.next<=2);
+ a.run("p.target='2026-12-09'");assert.equal(a.run("jforecast(p,'2026-12-09').infeasible"),true);
+ a.run("p.records=[{day:'2026-12-03',minutes:45,quantity:0},{day:'2026-12-09',minutes:45,quantity:0}]");assert.equal(a.run("jforecast(p,'2026-12-09').finish"),'');assert.equal(a.run("jforecast(p,'2026-12-09').pace"),0);
+ a.run("p.baseline=24");assert.equal(a.run("jforecast(p,'2026-12-09').remaining"),0);
+});
+test('journey session settlement links a note and progress once, ordinary focus still no EP',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=1;state.timer.noteDraft='synthetic thought';");
+ const before=a.json('[state.coins,state.xp,energyToday().raw]');
+ a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.xp'),before[1]+30);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
+ a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+30);
+ a.run("state.timer.end=1;state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
 });
