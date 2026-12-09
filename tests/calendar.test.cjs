@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.3');
+ assert.equal(a.run('APP_VERSION'),'0.7.4');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.4');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.30','0.7.3')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.3')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.3','0.7.3')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.40','0.7.4')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.4')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.4','0.7.4')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.3/);
+ assert.match(sw,/lifequest-v7\.4/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -391,4 +391,39 @@ test('monthly and interval tasks integrate with today scope, energy, rewards and
  const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].monthDay'),a.run('md'));assert.equal(restored.run('state.tasks[2].intervalDays'),3);
  assert.equal(restored.run('state.tasks[2].intervalStart'),a.run('date()'));assert.equal(restored.run('visibleTasks().length'),2);
  restored.run("setTaskScope('all')");assert.equal(restored.run('visibleTasks().length'),4);
+});
+
+
+test('activity defaults migrate old data without changing prior rewards, new types persist and use stable identity',()=>{
+ const a=app(),old=a.json('state');delete old.activityTypes;old.coins=123;old.xp=456;old.tasks[0].rewardType='study';old.tasks[0].rewardMode='auto';
+ const b=app(old);assert.equal(b.run('activityTypes().length'),8);assert.equal(b.run('state.coins'),123);assert.equal(b.run('state.xp'),456);
+ assert.equal(b.run("saveActivityType('study','英语成长',1.8,2)"),true);
+ assert.equal(b.run("rewardType(state.tasks[0])[1]"),'英语成长');assert.equal(b.run("rewardType(quickTaskDraft('背单词',30))[1]"),'英语成长');
+ assert.deepEqual(b.json("rewardAmount(quickTaskDraft('背单词',30))"),{coins:41,xp:45});
+ assert.equal(b.run("saveActivityType('','深度阅读',2,1.5)"),true);let id=b.run('activityTypes().at(-1)[0]');assert.match(id,/^custom[a-z0-9]+$/);
+ b.run("state.tasks[0].rewardType="+JSON.stringify(id));
+ const c=app(b.json('state'));assert.equal(c.run('rewardType(state.tasks[0])[1]'),'深度阅读');assert.equal(c.run('activityTypes().length'),9);assert.equal(c.run('valid(state)'),true);
+ assert.equal(c.run('deleteActivityType('+JSON.stringify(id)+')'),false);
+ c.run("delete state.tasks[0].rewardType");assert.equal(c.run('deleteActivityType('+JSON.stringify(id)+')'),true);
+ assert.equal(c.run("deleteActivityType('study')"),false);assert.equal(c.run("restoreActivityType('study')"),true);
+ assert.equal(c.run("rewardType(quickTaskDraft('背单词',30))[1]"),'主动学习');
+});
+test('activity factors only affect future settlements, edits use the historical receipt',()=>{
+ const a=app();a.run("state.tasks=[{id:'task',...quickTaskDraft('备课',60),done:''}];state.log=[];complete('task',{minutes:60,energy:-4})");
+ assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].coins,state.log[0].xp]'),[30,30,30,30]);
+ a.run("saveActivityType('work','普通工作',2,3)");
+ assert.deepEqual(a.json("rewardAmount(quickTaskDraft('备课',60))"),{coins:60,xp:90});
+ assert.equal(a.run('state.coins'),30);assert.equal(a.run('state.xp'),30);
+ a.run("editCompletion(state.log[0].id,{minutes:30,energy:-2})");
+ assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].coins,state.log[0].xp]'),[15,15,15,15]);
+ assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('备课',60),rewardMode:'manual',coins:9,xp:7})"),{coins:9,xp:7});
+});
+test('activity type settings reject duplicate names and invalid factors, expose sliders and show inferred type',()=>{
+ const a=app();assert.equal(a.run("saveActivityType('','主动学习',2,2)"),false);
+ assert.equal(a.run("saveActivityType('work','普通工作',-1,2)"),false);assert.equal(a.run("saveActivityType('work','普通工作',2,4)"),false);
+ assert.equal(a.run("saveActivityType('','  ',1,1)"),false);
+ assert.match(a.run('rewardSettingsView()'),/活动类型管理/);a.run('activityTypesForm()');assert.match(a.run("el('modal').innerHTML"),/新增活动类型/);
+ a.run("activityTypeEdit('study')");assert.equal((a.run("el('modal').innerHTML").match(/type="range"/g)||[]).length,2);
+ assert.match(a.run("rewardTaskFields(quickTaskDraft('背单词',30))"),/智能匹配（主动学习）/);
+ assert.equal(a.run("saveActivityType('','<自定义>',1,1)"),true);assert.match(a.run("rewardTaskFields(quickTaskDraft('备课',30))"),/&lt;自定义&gt;/);
 });
