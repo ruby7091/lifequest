@@ -1,0 +1,143 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const C=require('../calendar-core.js');
+const today=new Date(2026,11,9,12),b=C.bounds(today);
+const stamp=(h,m=0)=>new Date(2026,11,9,h,m).toISOString();
+const event=(id,start=stamp(9),end=stamp(10),summary='会议')=>({id,summary,start:{dateTime:start},end:{dateTime:end}});
+test('local-day bounds use calendar days, including DST',()=>{
+  assert.equal(b.day,'2026-12-09');
+  // Separate process: changing TZ at runtime is not reliably reversible on Windows.
+  const {spawnSync}=require('node:child_process');
+  const check=spawnSync(process.execPath,['-e',`const C=require('./calendar-core.js');for(const [m,d,h] of [[2,8,23],[10,1,25]]){const b=C.bounds(new Date(2026,m,d,12));if(b.end-b.start!==h*3600000)process.exit(1);}`],{cwd:require('node:path').resolve(__dirname,'..'),env:{...process.env,TZ:'America/New_York'}});
+  assert.equal(check.status,0,check.stderr.toString());
+});
+test('recurrences dedup by calendar and original occurrence, even when moved',()=>{
+  const e={...event('instance'),recurringEventId:'series',originalStartTime:{dateTime:stamp(8)}};
+  const moved={...e,start:{dateTime:stamp(11)},end:{dateTime:stamp(12)}};
+  const next={...e,id:'next',originalStartTime:{dateTime:stamp(10)}};
+  const list=C.normalizeAll([{calendarId:'A',items:[e,moved,next]},{calendarId:'B',items:[e]}],today);
+  assert.equal(list.length,3);assert.equal(list.find(x=>x.key===C.occurrenceKey('A',e)).start,Date.parse(stamp(11)));
+  assert.notEqual(C.occurrenceKey('A',e),C.occurrenceKey('B',e));
+  assert.equal(C.occurrenceKey('A',event('single')),C.occurrenceKey('A',event('single',stamp(14),stamp(15))));
+});
+test('cancelled, malformed and out-of-day events excluded; overlap and all-day exclusive end',()=>{
+  const all={id:'all',start:{date:'2026-12-08'},end:{date:'2026-12-10'}};
+  const ended={...all,id:'ended',end:{date:'2026-12-09'}};
+  const list=C.normalizeAll([{calendarId:'A',items:[all,ended,{...event('cancel'),status:'cancelled'},
+    event('bad','no','no'),event('overnight',new Date(b.start-3600000).toISOString(),stamp(1)),event('late',stamp(23),new Date(b.end+3600000).toISOString())]}],today);
+  assert.deepEqual(list.map(x=>[x.title,x.minutes,x.allDay]),[['未命名日程',0,true],['会议',60,false],['会议',60,false]]);
+});
+test('keyword rules are configurable, first match wins, unmatched is neutral',()=>{
+  const rules=[{keywords:'MEETING，会议',cat:0,level:-3},{keywords:'会议',cat:1,level:2}];
+  assert.deepEqual(C.classify({title:'team meeting'},rules),{cat:0,energyLevel:-3});
+  assert.deepEqual(C.classify({title:'会议'},rules),{cat:0,energyLevel:-3});
+  assert.deepEqual(C.classify({title:'other'},rules),{cat:6,energyLevel:0});
+});
+test('explicit timezone offsets sort by instant rather than text',()=>{
+  const list=C.normalizeAll([{calendarId:'A',items:[event('later','2026-12-09T09:00:00+08:00','2026-12-09T10:00:00+08:00'),event('earlier','2026-12-09T00:30:00Z','2026-12-09T01:00:00Z')]}],new Date('2026-12-09T12:00:00+08:00'));
+  assert.deepEqual(list.map(e=>JSON.parse(e.key)[1]),['earlier','later']);
+});
+test('forecast orders timed activities before unscheduled; imported/done/deleted never double counted',()=>{
+  const es=C.normalizeAll([{calendarId:'A',items:[event('late',stamp(15),stamp(16)),event('early',stamp(8),stamp(9)),event('done')]}],today);
+  const tasks=[{name:'unscheduled'},{name:'imported late',calendarKey:es[2].key,scheduledStart:es[2].start,scheduledDay:b.day},
+    {name:'completed',calendarKey:es[1].key,scheduledDay:b.day,done:true},
+    {name:'yesterday',calendarKey:'old',scheduledDay:'2026-12-08'}];
+  const plan=C.plan(tasks,es,[],C.defaults(),t=>!!t.done,today);
+  assert.deepEqual(plan.map(t=>t.name),['会议','imported late','unscheduled']);
+  assert.equal(C.plan([],es,es.map(e=>e.key),[],()=>false,today).length,0);
+});
+function app(initial) {
+  const storage=new Map(initial?[['lifequest-v1',JSON.stringify(initial)]]:[]),elements=new Map();
+  const context={console,URL,URLSearchParams,Blob,Date,Intl,Math,JSON,Map,Set,Promise,
+    localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
+    document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:''});return elements.get(id);},addEventListener:()=>{}},
+    navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
+  context.window=context;context.globalThis=context;context.scrollTo=()=>{};
+  vm.createContext(context);
+  for(const file of ['calendar-core.js','calendar.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
+  return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
+}
+test('V0.3 round trip retains balances, EP, cycle, timer, inventory, logs; no repeat migration',()=>{
+  const a=app(),s=a.json('state');s.coins=321;s.xp=456;s.attr[1]=99;
+  s.rhythm.cycle={enabled:true,start:'2026-12-01',length:28,bleed:5};s.rhythm.starts=['2026-12-01'];
+  s.rhythm.days['2026-12-09']={initial:30,adjust:2,cap:40,season:'2',notes:'synthetic'};
+  s.tasks[0].energy=-2.5;delete s.calendar;
+  const before=structuredClone(s),restored=app(s).json('state');delete restored.calendar;
+  assert.deepEqual(restored,before);
+  assert.equal(a.run('valid(state)'),true);
+});
+test('pre-V0.3 migration and original snapshot remain available',()=>{
+  const source=app().json('state');delete source.epModel;delete source.calendar;
+  source.tasks[0].energy=-15;const a=app(source);
+  assert.equal(a.run('state.tasks[0].energy'),-6);
+  assert.equal(a.storage.get('lifequest-v1-pre-v03'),JSON.stringify(source));
+  a.run('state=migrate(state)');assert.equal(a.run('state.tasks[0].energy'),-6);
+});
+test('import is explicit, no reward/EP until manual completion; ledger survives deletion, reload and backup',()=>{
+  const a=app();a.run(`state.tasks=[];state.log=[];calendarSession.events=LifeCalendar.normalizeAll([{calendarId:'synthetic',items:[{id:'e',summary:'会议',start:{dateTime:new Date(new Date().setHours(9,0,0,0)).toISOString()},end:{dateTime:new Date(new Date().setHours(10,0,0,0)).toISOString()}}]}]);calendarSession.syncedDay=date();`);
+  const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');
+  a.run('importCalendarEvent(0);importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);
+  assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);
+  assert.equal(a.run('plannedActivities().length'),1);
+  assert.equal(a.run('energyToday().planned'),-4);
+  a.run('complete(state.tasks[0].id);complete(state.tasks[0].id)');
+  assert.equal(a.run('state.coins'),before[0]+10);assert.equal(a.run('state.completions'),before[2]+1);
+  assert.equal(a.run('energyToday().raw'),before[3]-4);assert.equal(a.run('plannedActivities().length'),0);
+  a.run('state.tasks=[];importCalendarEvent(0);save()');assert.equal(a.run('state.tasks.length'),0);
+  const restored=app(a.json('state'));assert.equal(restored.run('state.calendar.imported.length'),1);
+  assert.equal(restored.run('valid(state)'),true);
+});
+test('session token/event preview is never saved and imported backup calendar fields are whitelisted',()=>{
+  const a=app();a.run("calendarSession.token='SYNTHETIC_TOKEN';calendarSession.events=[{title:'PRIVATE_PREVIEW'}];save()");
+  const saved=a.storage.get('lifequest-v1');assert.ok(!saved.includes('SYNTHETIC_TOKEN'));assert.ok(!saved.includes('PRIVATE_PREVIEW'));
+  const s=a.json('state');s.calendar.token='bad';s.calendar.events=[{}];
+  assert.deepEqual(Object.keys(app(s).json('state.calendar')).sort(),['imported','rules','selected']);
+});
+test('forecast applies per-activity cap in chronological order and ignores yesterday preview',()=>{
+  const a=app();a.run(`state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
+  assert.equal(a.run('energyToday().forecast'),40);
+  a.run('state.tasks[0].scheduledStart=Date.now();');assert.equal(a.run('energyToday().forecast'),30);
+  a.run("calendarSession.syncedDay='2026-01-01';calendarSession.events=[{key:'old',title:'old'}]");
+  assert.equal(a.run('todayCalendarEvents().length'),0);
+});
+test('mock GIS only requests two read-only scopes; explicit paginated sync uses GET and atomically replaces',async()=>{
+  const a=app();let config,requested,requests=[];
+  a.context.google={accounts:{oauth2:{initTokenClient:c=>(config=c,{requestAccessToken:x=>requested=x}),hasGrantedAllScopes:()=>true,revoke:()=>{}}}};
+  a.context.fetch=async(url,options)=>{
+    requests.push({url,options});let data;
+    if(url.includes('calendarList')) data=url.includes('pageToken')?{items:[{id:'B',summary:'B',accessRole:'reader'}]}:{items:[{id:'A',primary:true,accessRole:'owner'}],nextPageToken:'page2'};
+    else data=url.includes('pageToken')?{items:[]}:{items:[event('test',new Date(new Date().setHours(9,0,0,0)).toISOString(),new Date(new Date().setHours(10,0,0,0)).toISOString())],nextPageToken:'page2'};
+    return {ok:true,json:async()=>data};
+  };
+  a.run('connectCalendar()');assert.equal(requested.prompt,'select_account');
+  assert.deepEqual(config.scope.split(' '),['https://www.googleapis.com/auth/calendar.calendarlist.readonly','https://www.googleapis.com/auth/calendar.events.readonly']);
+  assert.equal(config.include_granted_scopes,false);
+  await config.callback({access_token:'fake',expires_in:3600});
+  assert.equal(a.run('calendarSession.calendars.length'),2);assert.equal(a.run('calendarSession.events.length'),0);
+  await a.run('syncCalendar()');assert.equal(a.run('calendarSession.events.length'),1);
+  assert.ok(requests.every(r=>r.options.method==='GET'&&r.options.cache==='no-store'));
+  assert.ok(requests.find(r=>r.url.includes('/events')).url.includes('singleEvents=true'));
+  a.context.fetch=async()=>({ok:false,status:403});await a.run('syncCalendar()');
+  assert.equal(a.run('calendarSession.events.length'),1);assert.match(a.run('calendarSession.message'),/拒绝/);
+  a.run('disconnectCalendar()');assert.equal(a.run('calendarSession.token'),'');assert.equal(a.run('calendarSession.events.length'),0);
+});
+test('OAuth rejection/partial scope, expiry, popup closure and disconnect races are recoverable',async()=>{
+  const a=app();let config,grant=false,resolve;
+  a.context.google={accounts:{oauth2:{initTokenClient:c=>(config=c,{requestAccessToken:()=>{}}),hasGrantedAllScopes:()=>grant,revoke:()=>{}}}};
+  a.run('connectCalendar()');await config.callback({access_token:'partial',expires_in:3600});assert.equal(a.run('calendarSession.token'),'');
+  assert.match(a.run('calendarSession.message'),/两项/);
+  a.run('connectCalendar()');config.error_callback({type:'popup_closed'});assert.equal(a.run('calendarSession.busy'),false);
+  a.run('connectCalendar()');grant=true;a.context.fetch=()=>new Promise(r=>resolve=r);
+  const pending=config.callback({access_token:'fake',expires_in:3600});a.run('disconnectCalendar()');resolve({ok:true,json:async()=>({items:[{id:'leak'}]})});await pending;
+  assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
+  a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
+});
+test('service worker only caches app shell, cache bumped for V0.4',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v4/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);
+  assert.match(sw,/origin!==self.location.origin/);
+});
