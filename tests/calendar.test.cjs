@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.1');
+ assert.equal(a.run('APP_VERSION'),'0.7.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.10','0.7.1')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.1')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.1','0.7.1')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.20','0.7.2')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.2')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.2','0.7.2')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.1/);
+ assert.match(sw,/lifequest-v7\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -310,4 +310,43 @@ test('undo replays capped recovery in chronological order, retains other task se
  assert.equal(a.run('energyToday().raw'),38);
  a.run("undoCompletion('work',state.log.find(l=>l.taskId==='work').id)");
  assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.completions'),1);assert.equal(a.run('done(state.tasks[1])'),true);
+});
+
+
+test('weekly tasks only count on selected local weekdays, repeat independently per day',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);var todayN=new Date().getDay();var otherN=(todayN+1)%7;state.tasks=[{id:'weeklya',...quickTaskDraft('备课',60,'weekly'),weekdays:[todayN,otherN],tags:['备课'],done:''},{id:'weeklyb',...quickTaskDraft('整理房间',30,'weekly'),weekdays:[otherN],tags:['家务'],done:''}]");
+ assert.equal(a.run('visibleTasks().length'),1);
+ assert.equal(a.run('plannedActivities().length'),1);
+ assert.equal(a.run('energyToday().planned'),-4);
+ a.run("complete('weeklyb')");assert.equal(a.run('state.completions'),0);
+ a.run("complete('weeklya',{minutes:60,energy:-4});complete('weeklya')");
+ assert.equal(a.run('state.completions'),1);assert.equal(a.run('energyToday().raw'),36);
+ assert.deepEqual(a.json('state.log[0].tags'),['备课']);
+ a.run("setTaskScope('all')");assert.equal(a.run('visibleTasks().length'),2);
+ assert.match(a.run('tasksView()'),/非今日任务/);
+ a.run("undoCompletion('weeklya',state.log[0].id)");assert.equal(a.run('done(state.tasks[0])'),false);assert.equal(a.run('energyToday().raw'),40);
+ a.run("state.tasks[0].done='2020-01-01'");assert.equal(a.run('done(state.tasks[0])'),false);
+ const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].repeat'),'weekly');assert.equal(restored.run('valid(state)'),true);
+});
+test('multi-tag filters combine with element and scope; labels escaped and deduplicated',()=>{
+ const a=app();a.run("state.tasks=[{id:'one',...quickTaskDraft('备课',60),tags:cleanTags('工作，备课, 工作, #英语') ,done:''},{id:'two',...quickTaskDraft('百词斩',15),tags:cleanTags('英语，学习'),done:''}]");
+ assert.deepEqual(a.json('state.tasks[0].tags'),['工作','备课','英语']);
+ a.run("setTaskTagFilter('英语')");assert.equal(a.run('visibleTasks().length'),2);
+ a.run("filter='0'");assert.equal(a.run('visibleTasks().length'),1);
+ a.run("filter='all';setTaskTagFilter('学习')");assert.equal(a.run('visibleTasks()[0].id'),'two');
+ assert.equal(a.run("taskTagBadges({tags:['<x>']}).includes('&lt;x&gt;')"),true);
+ assert.match(a.run('taskScopeControls()'),/标签筛选/);
+});
+test('weekly form rejects empty selection and calendar tasks stay one-time',()=>{
+ const a=app();assert.equal(a.run("readRepeat({elements:{repeat:{value:'weekly'}}})"),null);
+ assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'weekly'},weekday1:{checked:true},weekday5:{checked:true}}})"),{repeat:'weekly',weekdays:[1,5]});
+ assert.deepEqual(a.json("readRepeat({elements:{}},true)"),{repeat:'once',weekdays:[]});
+ assert.match(a.run("repeatSelect({repeat:'weekly'},'quick')"),/value="weekly" selected/);
+ assert.match(a.run("weekdayFields({repeat:'weekly',weekdays:[1,5]},'quick')"),/name="weekday5" checked/);
+});
+test('weekly rewards only offset same-day focus and historical completion does not block next occurrence',()=>{
+ const a=app();a.run("state.tasks=[{id:'week',...quickTaskDraft('备课',60,'weekly'),weekdays:[new Date().getDay()],done:'2020-01-01'}];state.log=[{id:'old',type:'focus',taskId:'week',date:'2020-01-01',coins:15,xp:15},{id:'now',type:'focus',taskId:'week',date:date(),coins:5,xp:5}]");
+ assert.equal(a.run('done(state.tasks[0])'),false);
+ assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:25,xp:25});
+ a.run("complete('week',{minutes:60,energy:-4})");assert.equal(a.run('state.coins'),25);
 });
