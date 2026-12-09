@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.21');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.21');
+ assert.equal(a.run('APP_VERSION'),'0.7.22');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.22');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.210','0.7.21')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.21')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.21','0.7.21')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.220','0.7.22')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.22')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.22','0.7.22')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.21/);
+ assert.match(sw,/lifequest-v7\.22/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -753,4 +753,19 @@ test('timer-first view keeps countdown, presets, subject settings, notes and his
  assert.equal(a.run("applyFocusSettings(30,'journey:learn',0)"),true);assert.deepEqual(a.json('[state.timer.cat,state.timer.task,state.timer.journeyId]'),[1,'','learn']);
  a.run("state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留笔记'");assert.equal(a.run("applyFocusSettings(25,'',3)"),false);assert.equal(a.run('focusLocked()'),true);v=a.run('focusView()');assert.match(v,/已暂停/);assert.match(v,/id="clock">10:00/);assert.match(v,/继续/);assert.match(v,/保留笔记/);assert.match(v,/focus-note-fold" open/);
  a.run("state.timer.end=Date.now()+600000");assert.match(a.run('focusView()'),/专注进行中/);assert.equal(a.run("applyFocusSettings(15,'',0)"),false);
+});
+
+test('manual focus preserves timer, records real minutes and optional reward once; duplicates need confirmation',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[];state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.remaining=state.timer.duration*60;var d={name:'阅读英文文章',minutes:45,cat:4,subject:'',quantity:0,note:'心得',tags:['阅读'],reward:false};var before=JSON.stringify(state.timer);var c=state.coins,x=state.xp,m=state.focusMinutes");
+ assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);
+ assert.deepEqual(a.json('[state.coins-c,state.xp-x,state.focusMinutes-m,state.log[0].source,state.log[0].sessionStartedAt,state.log[0].note]'),[0,0,45,'manual',null,'心得']);
+ assert.equal(a.run('JSON.stringify(state.timer)===before'),true);assert.match(a.run('focusJournalCard(state.log[0])'),/手动补录/);assert.match(a.run('focusView()'),/补录专注/);
+ a.run("state.timer.end=Date.now()+100000");assert.equal(a.run("recordManualFocus({...d,allowDuplicate:true})"),false);
+});
+test('manual linked focus awards no duplicate task rewards and nourishes a journey only once',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[{id:'work',...quickTaskDraft('备课',30),cat:0,done:''}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}];var c=state.coins,x=state.xp;var d={name:'',minutes:30,cat:6,subject:'task:work',tags:[],reward:true}");
+ assert.ok(a.run('recordManualFocus(d)'));assert.deepEqual(a.json('[state.coins-c,state.xp-x,state.log[0].taskId,state.log[0].cat]'),[0,0,'work',0]);
+ a.run("d={...d,subject:'journey:learn',quantity:2}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);
+ assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('jdone(state.journeys[0])'),2);assert.equal(a.run('state.journeys[0].records[0].focusId===state.log[0].id'),true);
+ assert.equal(a.run('gardenState(state.journeys[0]).health'),'healthy');assert.equal(a.run('state.log[0].energy'),-2);assert.equal(a.run('valid(state)'),true);
 });
