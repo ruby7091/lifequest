@@ -192,19 +192,21 @@ test('V0.5 snapshot and imported learning data retained',()=>{
  const restored=app(old);assert.equal(restored.run('state.coins'),70);assert.equal(restored.run('state.journeys[0].total'),20);assert.equal(restored.storage.get('lifequest-v1-pre-v06'),JSON.stringify(old));
 });
 
-test('floating quick-create dock is shown only on task page, outside scrollable task content',()=>{
+test('floating quick-create overlays task content without consuming a layout row',()=>{
  const a=app(); const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/<\/main><div class="task-dock" id="taskDock" hidden><button[^>]*onclick="quickTaskForm\(\)"/);
- assert.match(html,/\.task-screen main\{[^}]*overflow-y:auto/);
+ assert.match(html,/\.task-screen main\{[^}]*overflow-y:auto[^}]*padding-bottom:80px/);
+ assert.match(html,/\.task-dock\{position:fixed;[^}]*bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)[^}]*width:52px;height:52px[^}]*pointer-events:none/);
+ assert.match(html,/\.task-fab\{pointer-events:auto/);
  assert.equal(a.run("el('taskDock').hidden"),false);
  assert.doesNotMatch(a.run('tasksView()'),/onclick="quickTaskForm\(\)"/);
  a.run("switchPage('focus')");assert.equal(a.run("el('taskDock').hidden"),true);
  a.run("switchPage('tasks')");assert.equal(a.run("el('taskDock').hidden"),false);
 });
 
-test('transparent navigation renders six inline line icons with accessible active state',()=>{
+test('opaque navigation protects labels and renders six inline line icons',()=>{
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/\.nav\{background:transparent;backdrop-filter:none/);
+ assert.match(html,/\.nav\{background:#fffdf8;backdrop-filter:none/);
  assert.match(html,/\.nav button \.nav-icon\{[^}]*border-radius:50%;background:#fffdf8/);
  assert.match(html,/\.task-dock\{background:transparent/);
  const nav=a.run("el('nav').innerHTML");
