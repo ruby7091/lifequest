@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.4');
+ assert.equal(a.run('APP_VERSION'),'0.7.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.5');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.40','0.7.4')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.4')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.4','0.7.4')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.50','0.7.5')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.5')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.5','0.7.5')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.4/);
+ assert.match(sw,/lifequest-v7\.5/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -426,4 +426,51 @@ test('activity type settings reject duplicate names and invalid factors, expose 
  a.run("activityTypeEdit('study')");assert.equal((a.run("el('modal').innerHTML").match(/type="range"/g)||[]).length,2);
  assert.match(a.run("rewardTaskFields(quickTaskDraft('背单词',30))"),/智能匹配（主动学习）/);
  assert.equal(a.run("saveActivityType('','<自定义>',1,1)"),true);assert.match(a.run("rewardTaskFields(quickTaskDraft('备课',30))"),/&lt;自定义&gt;/);
+});
+
+
+test('new default rules put reading in earth, exercise in fire and distinguish deep learning from routine study',()=>{
+ const a=app();
+ assert.deepEqual(a.json("[smartMatch('阅读经济学人').cat,smartMatch('尊巴课程').cat,smartMatch('Speakout 学习').cat,smartMatch('上课').cat]"),[4,3,1,0]);
+ assert.equal(a.run("quickTaskDraft('尊巴课程',45).rewardType"),'sport');
+ assert.equal(a.run("quickTaskDraft('阅读经济学人',30).cat"),4);
+ assert.equal(a.run("smartMatch('Speakout').minutes"),45);
+});
+test('editable keyword rules use first enabled match, can reorder, validate, persist and select custom activity types',()=>{
+ const a=app();a.run("saveActivityType('','专题积累',1.4,1.6);var customId=activityTypes().at(-1)[0]");
+ assert.equal(a.run("matchRuleSave('',{keywords:'阅读经济学人',cat:4,rewardType:customId,level:-2,minutes:50,enabled:true})"),true);
+ a.run("var id=state.matchRules.at(-1).id;while(state.matchRules[0].id!==id)matchRuleMove(id,-1)");
+ assert.equal(a.run("smartMatch('阅读经济学人').minutes"),50);assert.equal(a.run("quickTaskDraft('阅读经济学人',50).rewardType"),a.run('customId'));
+ assert.equal(a.run("deleteActivityType(customId)"),false);
+ a.run("state.matchRules[0].enabled=false");assert.equal(a.run("smartMatch('阅读经济学人').minutes"),30);
+ a.run("state.matchRules[0].enabled=true;save()");
+ const b=app(a.json('state'));assert.equal(b.run("smartMatch('阅读经济学人').minutes"),50);
+ assert.equal(b.run("matchRuleSave('',{keywords:'，',cat:4,rewardType:'study',level:-1,minutes:30})"),false);
+ assert.equal(b.run("matchRuleSave('',{keywords:'foo',cat:4,rewardType:'missing',level:-1,minutes:30})"),false);
+ b.run("smartRulesForm()");assert.match(b.run("el('modal').innerHTML"),/智能匹配规则/);assert.match(b.run("el('modal').innerHTML"),/专题积累/);
+});
+test('personal preset preserves user-modified types and existing task data; optional custom types persist',()=>{
+ const a=app();a.run("saveActivityType('work','我的工作',2.2,2.3);state.tasks=[{id:'old',...quickTaskDraft('阅读',25),cat:1,rewardType:'study',done:''}];state.coins=222;state.xp=111");
+ const old=a.json('state.tasks[0]');
+ assert.equal(a.run('applyPersonalPreset()'),true);
+ assert.equal(a.run('activityTypes().length'),13);
+ assert.equal(a.run("activityTypes().find(x=>x[0]==='work')[1]"),'我的工作');
+ assert.equal(a.run("activityTypes().find(x=>x[0]==='work')[2]"),2.2);
+ assert.deepEqual(a.json('state.tasks[0]'),old);
+ assert.deepEqual(a.json('[state.coins,state.xp]'),[222,111]);
+ assert.equal(a.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'长期积累');
+ assert.equal(a.run("rewardType(quickTaskDraft('精听',30))[1]"),'深度学习');
+ assert.equal(a.run("rewardType(quickTaskDraft('尊巴',45))[1]"),'身体锻炼');
+ assert.equal(a.run('applyPersonalPreset()'),true);assert.equal(a.run('activityTypes().length'),13);
+ const b=app(a.json('state'));assert.equal(b.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'长期积累');
+});
+test('calendar forecast and import share matching and real event duration; custom calendar overrides remain available',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];calendarSession.events=[{key:'s',title:'健身',start:Date.now(),end:Date.now()+3600000,day:date(),minutes:60,allDay:false}];calendarSession.syncedDay=date()");
+ assert.equal(a.run("plannedActivities()[0].cat"),3);assert.equal(a.run("plannedActivities()[0].minutes"),60);
+ assert.equal(a.run("plannedActivities()[0].energyLevel"),-2);
+ a.run("importCalendarEvent(0)");assert.equal(a.run('state.tasks[0].cat'),3);assert.equal(a.run('state.tasks[0].rewardType'),'sport');assert.equal(a.run('state.tasks[0].minutes'),60);
+ assert.equal(a.run('plannedActivities().length'),1);
+ a.run("state.calendar.rules=[{keywords:'健身',cat:5,level:1}];state.matchCalendarOverrides=true");
+ assert.equal(a.run("calendarMatch({title:'健身'}).cat"),5);
+ a.run("state.matchCalendarOverrides=false");assert.equal(a.run("calendarMatch({title:'健身'}).cat"),3);
 });
