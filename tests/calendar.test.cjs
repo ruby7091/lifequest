@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.0');
+ assert.equal(a.run('APP_VERSION'),'0.7.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.10','0.7.0')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.0')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.0','0.7.0')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.10','0.7.1')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.1')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.1','0.7.1')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.0/);
+ assert.match(sw,/lifequest-v7\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -266,4 +266,48 @@ test('profile reward settings use independent accessible native range inputs',()
  assert.match(view,/全局倍率/);assert.match(view,/木 · 学习/);assert.match(view,/土 · 生活/);
  a.run("setRewardMultiplier(4,'xp',0);setRewardMultiplier(4,'coins',3)");
  assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('做饭',60),cat:4})"),{coins:72,xp:0});
+});
+
+
+test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
+ const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),14);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[1]'),14);assert.equal(a.run('energyToday().raw'),37);
+ assert.match(a.run('tasksView()'),/completedTaskOptions\('learn'\)/);
+ assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
+ assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),false);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr[1],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
+ assert.equal(a.run('done(state.tasks[0])'),false);assert.equal(a.run('taskSamples(state.tasks[0]).length'),0);
+ const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].completionDraft.note'),'keep this');assert.equal(restored.run('state.tasks[0].completionDraft.minutes'),15);
+ restored.run("taskCompletionForm('learn')");assert.match(restored.run("el('modal').innerHTML"),/keep this/);
+ restored.run("complete('learn',{minutes:15,energy:-1,note:'keep this',calibrate:true});complete('learn')");
+ assert.deepEqual(restored.json('[state.coins,state.xp,state.completions,state.log.length,energyToday().raw]'),[14,14,1,1,39]);assert.equal(restored.run('state.tasks[0].completionDraft'),undefined);
+});
+test('edit uses historical reward receipt after multiplier and category changes, adjusts original element and EP',()=>{
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:30,energy:-2,note:'before',calibrate:true});setRewardMultiplier(1,'coins',3);setRewardMultiplier(1,'xp',3);state.tasks[0].cat=4");
+ let id=a.run('state.log[0].id');const edit="editCompletion("+JSON.stringify(id)+",{minutes:60,energy:-5,note:'after',calibrate:false})";
+ assert.equal(a.run(edit),true);assert.equal(a.run(edit),true);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr[1],state.attr[4],state.completions,state.log.length,energyToday().raw]'),[54,54,54,0,1,1,35]);
+ assert.equal(a.run('state.log[0].note'),'after');assert.equal(a.run('state.log[0].calibrate'),false);assert.equal(a.run('state.log[0].minutes'),60);
+ assert.equal(a.run('state.log[0].cat'),1);assert.equal(a.run('valid(state)'),true);
+});
+test('insufficient coins block undo or downward reward edit without changing record, manual and legacy rewards remain fixed',()=>{
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[];complete('work',{minutes:60,energy:-4,note:'before'});state.coins=0");
+ const id=JSON.stringify(a.run('state.log[0].id')),before=a.json('state');
+ assert.equal(a.run("undoCompletion('work',"+id+")"),false);
+ assert.equal(a.run("editCompletion("+id+",{minutes:30,energy:-2,note:'bad'})"),false);
+ assert.deepEqual(a.json('state'),before);
+ a.run("delete state.log[0].rewardReceipt");assert.equal(a.run("editCompletion("+id+",{minutes:30,energy:-2,note:'legacy'})"),true);assert.equal(a.run('state.log[0].coins'),30);
+ const b=app();b.run("state.tasks=[{id:'fixed',...quickTaskDraft('备课',60),rewardMode:'manual',coins:12,xp:8,done:''}];state.log=[];complete('fixed',{minutes:60,energy:-4})");
+ assert.equal(b.run("editCompletion(state.log[0].id,{minutes:10,energy:-1,note:'fixed'})"),true);assert.deepEqual(b.json('[state.coins,state.xp]'),[12,8]);
+});
+test('calendar completion can be undone and recompleted without duplicate import or reward',()=>{
+ const a=app();a.run("state.tasks=[{id:'calendar',...quickTaskDraft('上课',60),calendarKey:'event-key',scheduledDay:date(),done:''}];state.calendar.imported=['event-key'];state.log=[];complete('calendar',{minutes:60,energy:-6})");
+ a.run("undoCompletion('calendar',state.log[0].id)");assert.equal(a.run('state.calendar.imported.length'),1);assert.equal(a.run('state.log.length'),0);
+ a.run("complete('calendar',{minutes:60,energy:-6});complete('calendar')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].calendarKey'),'event-key');assert.equal(a.run('state.coins'),45);
+});
+test('undo replays capped recovery in chronological order, retains other task settlement',()=>{
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''},{id:'rest',...quickTaskDraft('午休',30),done:''}];state.log=[];chooseDailyMode(1);complete('work',{minutes:60,energy:-4});complete('rest',{minutes:30,energy:2})");
+ assert.equal(a.run('energyToday().raw'),38);
+ a.run("undoCompletion('work',state.log.find(l=>l.taskId==='work').id)");
+ assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.completions'),1);assert.equal(a.run('done(state.tasks[1])'),true);
 });
