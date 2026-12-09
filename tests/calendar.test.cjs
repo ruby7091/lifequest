@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -137,8 +137,8 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.5',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v5/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);
+test('service worker only caches app shell, cache bumped for V0.6',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v6/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -161,4 +161,33 @@ test('journey session settlement links a note and progress once, ordinary focus 
  a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.xp'),before[1]+30);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
  a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+30);
  a.run("state.timer.end=1;state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
+});
+
+test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
+ const a=app();assert.equal(a.run('dailyChosen()'),false);assert.match(a.run('tasksView()'),/今天感觉怎么样/);
+ a.run("chooseDailyMode(2)");assert.equal(a.run('dailyChosen()'),true);assert.equal(a.run('energyToday().raw'),30);assert.equal(a.run('energyToday().cap'),30);
+ a.run("state.log.unshift({date:date(),energy:-5,type:'task',coins:0,xp:0,text:'test'});chooseDailyMode(3)");
+ assert.equal(a.run('energyToday().raw'),15);assert.equal(a.run('state.log.length'),1);
+ const restored=app(a.json('state'));assert.equal(restored.run('dailyChosen()'),true);assert.equal(restored.run('energyToday().raw'),15);
+});
+test('quick matching differentiates work, learning and recovery; feedback calibrates future estimates once',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1)");
+ assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-18);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),2);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),1);
+ a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
+ const before=a.json('[state.coins,state.xp,state.completions]');
+ a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
+ assert.equal(a.run('state.coins'),before[0]+10);assert.equal(a.run('state.xp'),before[1]+10);assert.equal(a.run('state.completions'),before[2]+1);
+ assert.equal(a.run('state.log[0].estimatedEnergy'),-4);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].note'),'synthetic note');assert.equal(a.run('energyToday().raw'),33);
+ assert.equal(a.run("energyOf(quickTaskDraft('备课',30))"),-3.5);
+ a.run("state.tasks[0].smartEstimate=false");assert.equal(a.run('energyOf(state.tasks[0])'),-4);
+ const restored=app(a.json('state'));assert.equal(restored.run('state.log[0].note'),'synthetic note');assert.equal(restored.run('energyToday().raw'),33);
+});
+test('reward tabs replace two bottom navigation entries, inventory remains unchanged',()=>{
+ const a=app();assert.equal(a.run("pages.some(p=>p[0]==='reward')"),true);assert.equal(a.run("pages.some(p=>p[0]==='shop'||p[0]==='bag')"),false);
+ a.run("switchPage('reward');chooseRewardTab('bag')");assert.match(a.run('rewardView()'),/我的仓库/);assert.match(a.run('rewardView()'),/心愿商店/);
+ const n=a.run('state.inventory.length');a.run("chooseRewardTab('shop')");assert.equal(a.run('state.inventory.length'),n);
+});
+test('V0.5 snapshot and imported learning data retained',()=>{
+ const a=app(),old=a.json('state');delete old.smartModel;old.coins=70;old.journeys[0].total=20;
+ const restored=app(old);assert.equal(restored.run('state.coins'),70);assert.equal(restored.run('state.journeys[0].total'),20);assert.equal(restored.storage.get('lifequest-v1-pre-v06'),JSON.stringify(old));
 });
