@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.2');
+ assert.equal(a.run('APP_VERSION'),'0.7.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.20','0.7.2')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.2')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.2','0.7.2')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.30','0.7.3')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.3')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.3','0.7.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.2/);
+ assert.match(sw,/lifequest-v7\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -349,4 +349,46 @@ test('weekly rewards only offset same-day focus and historical completion does n
  assert.equal(a.run('done(state.tasks[0])'),false);
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:25,xp:25});
  a.run("complete('week',{minutes:60,energy:-4})");assert.equal(a.run('state.coins'),25);
+});
+
+
+test('monthly recurrence clamps absent dates to month end and returns to original day next month',()=>{
+ const a=app();
+ for(const [day,expected] of [['2026-01-31',true],['2026-02-27',false],['2026-02-28',true],['2026-03-30',false],['2026-03-31',true],['2024-02-29',true],['2100-02-28',true],['2000-02-29',true],['2026-04-30',true]]){
+   assert.equal(a.run("scheduledToday({repeat:'monthly',monthDay:31},"+JSON.stringify(day)+")"),expected,day);
+ }
+ assert.equal(a.run("scheduledToday({repeat:'monthly',monthDay:'last'},'2026-02-28')"),true);
+ assert.equal(a.run("scheduledToday({repeat:'monthly',monthDay:'last'},'2026-02-30')"),false);
+ assert.equal(a.run("scheduledToday({repeat:'monthly',monthDay:15},'2026-02-15')"),true);
+});
+test('anchored intervals use calendar days, not completion date or DST-sensitive elapsed hours',()=>{
+ const a=app();
+ for(const [d,expected] of [['2026-03-05',false],['2026-03-06',true],['2026-03-08',false],['2026-03-09',true],['2026-03-12',true]]){
+  assert.equal(a.run("scheduledToday({repeat:'interval',intervalDays:3,intervalStart:'2026-03-06',done:'2026-03-07'},"+JSON.stringify(d)+")"),expected);
+ }
+ assert.equal(a.run("scheduledToday({repeat:'interval',intervalDays:2,intervalStart:'2024-02-28'},'2024-03-01')"),true);
+ assert.equal(a.run("scheduledToday({repeat:'interval',intervalDays:3,intervalStart:'2026-12-30'},'2027-01-02')"),true);
+ assert.equal(a.run("scheduledToday({repeat:'interval',intervalDays:3,intervalStart:'2026-02-30'},'2026-03-02')"),false);
+});
+test('monthly and interval form controls validate and migrate; switching repeat modes removes obsolete fields',()=>{
+ const a=app();
+ assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'monthly'},monthDay:{value:'last'}}})"),{repeat:'monthly',weekdays:[],monthDay:'last'});
+ assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'3'},intervalStart:{value:'2026-12-09'}}})"),{repeat:'interval',weekdays:[],intervalDays:3,intervalStart:'2026-12-09'});
+ assert.equal(a.run("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'0'},intervalStart:{value:'2026-12-09'}}})"),null);
+ assert.equal(a.run("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'3'},intervalStart:{value:'2026-02-30'}}})"),null);
+ assert.match(a.run("repeatExtraFields({repeat:'monthly',monthDay:'last'},'edit')"),/value="last" selected/);
+ assert.match(a.run("repeatExtraFields({repeat:'interval',intervalDays:4,intervalStart:'2026-12-09'},'quick')"),/value="2026-12-09"/);
+ assert.deepEqual(a.json("applyRepeatSettings({repeat:'interval',intervalDays:3,intervalStart:'2026-12-09',tags:['生活']},{repeat:'monthly',monthDay:31,weekdays:[]})"),{repeat:'monthly',tags:['生活'],monthDay:31});
+});
+test('monthly and interval tasks integrate with today scope, energy, rewards and undo',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);var md=new Date().getDate();var nextMd=md===1?2:1;state.tasks=[{id:'month',...quickTaskDraft('月度复盘',60,'monthly'),monthDay:md,tags:['复盘'],done:'2020-01-01'},{id:'later',...quickTaskDraft('清洁',30,'monthly'),monthDay:nextMd,done:''},{id:'interval',...quickTaskDraft('运动',30,'interval'),intervalDays:3,intervalStart:date(),done:'2020-01-01'},{id:'future',...quickTaskDraft('运动',30,'interval'),intervalDays:3,intervalStart:'9999-01-01',done:''}]");
+ assert.equal(a.run('visibleTasks().length'),2);assert.equal(a.run('plannedActivities().length'),2);
+ a.run("complete('future');complete('later')");assert.equal(a.run('state.completions'),0);
+ a.run("complete('month',{minutes:60,energy:-4});complete('month');complete('interval',{minutes:30,energy:-2})");
+ assert.equal(a.run('state.completions'),2);assert.equal(a.run('energyToday().raw'),34);
+ a.run("undoCompletion('interval',state.log.find(l=>l.taskId==='interval').id)");assert.equal(a.run('state.completions'),1);assert.equal(a.run('energyToday().raw'),36);
+ assert.equal(a.run('valid(state)'),true);
+ const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].monthDay'),a.run('md'));assert.equal(restored.run('state.tasks[2].intervalDays'),3);
+ assert.equal(restored.run('state.tasks[2].intervalStart'),a.run('date()'));assert.equal(restored.run('visibleTasks().length'),2);
+ restored.run("setTaskScope('all')");assert.equal(restored.run('visibleTasks().length'),4);
 });
