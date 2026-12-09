@@ -218,3 +218,19 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
  assert.match(a.run("el('nav').innerHTML"),/aria-current="page" aria-label="奖励"/);
  assert.equal(a.run("el('taskDock').hidden"),true);
 });
+
+
+test('version checker reads explicit release metadata and compares numeric versions',()=>{
+ const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.equal(a.run('APP_VERSION'),'0.6.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.6.5');
+ assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
+ assert.equal(a.run("compareAppVersion('0.6.10','0.6.5')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.6.5')"),-1);
+ assert.equal(a.run("compareAppVersion('0.6.5','0.6.5')"),0);
+ a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
+ const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
+ assert.match(sw,/lifequest-v6\.5/);
+ assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
+ assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
+});
