@@ -204,9 +204,10 @@ test('floating quick-create overlays task content without consuming a layout row
  a.run("switchPage('tasks')");assert.equal(a.run("el('taskDock').hidden"),false);
 });
 
-test('opaque navigation protects labels and renders six inline line icons',()=>{
+test('frosted navigation protects labels and renders six inline line icons',()=>{
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/\.nav\{background:#fffdf8;backdrop-filter:none/);
+ assert.match(html,/\.nav\{background:#fffdf8;border-top:1px solid #294d3e12/);
+ assert.match(html,/background:rgba\(255,253,248,\.95\);-webkit-backdrop-filter:blur\(12px\);backdrop-filter:blur\(12px\)/);
  assert.match(html,/\.nav button \.nav-icon\{[^}]*border-radius:50%;background:#fffdf8/);
  assert.match(html,/\.task-dock\{background:transparent/);
  const nav=a.run("el('nav').innerHTML");
