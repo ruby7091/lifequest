@@ -18,7 +18,7 @@ function gardenPlantField(p){return '<label class="field">旅程植物<select na
 function gardenTogglePause(id){
  let p=jproject(id);if(!p||gardenComplete(p))return false;
  let t=state.timer;if(t.journeyId===id&&(t.end||t.remaining!==t.duration*60)){toast('请先完成或重置关联专注。');return false}
- if(!p.paused&&t.journeyId===id){t.journeyId='';t.noteDraft=''}
+ if(!p.paused&&t.journeyId===id){t.journeyId=''}
  p.paused=!p.paused;if(!p.paused)p.gardenSince=date();save();closeModal();render();toast(p.paused?'旅程已暂停，植物休养中。':'旅程已恢复，植物重新获得滋养。');return true;
 }
 function gardenPauseButton(p){return gardenComplete(p)?'':'<button class="ghost full garden-pause" onclick="gardenTogglePause(\''+p.id+'\')">'+(p.paused?'恢复旅程':'暂停旅程')+'</button>'}
