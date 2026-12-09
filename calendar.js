@@ -117,7 +117,7 @@ function disconnectCalendar() {
   if(token && window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});
 }
 function todayCalendarEvents(){return calendarSession.syncedDay===date()?calendarSession.events:[];}
-function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>scheduledToday(t)),todayCalendarEvents(),state.calendar.imported,state.calendar.rules,done);}
+function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>scheduledToday(t)),todayCalendarEvents(),state.calendar.imported,state.calendar.rules,done,new Date(),calendarMatch);}
 function calendarForecastList() {
   let balance=energyToday().raw;
   return plannedActivities().map(t=>{
@@ -129,7 +129,7 @@ function calendarForecastList() {
 function importCalendarEvent(index) {
   const e=todayCalendarEvents()[index];if(!e||calendarSession.busy)return;
   if(state.calendar.imported.includes(e.key)||state.tasks.some(t=>t.calendarKey===e.key)||state.log.some(l=>l.calendarKey===e.key)){toast('此日程已导入，不会重复创建或奖励。');return;}
-  const t={id:uid(),name:e.title.slice(0,100),...LifeCalendar.classify(e,state.calendar.rules),coins:10,xp:10,rewardMode:'auto',
+  const t={id:uid(),name:e.title.slice(0,100),...calendarMatch(e),coins:10,xp:10,rewardMode:'auto',
     energyMode:'auto',energy:0,minutes:e.minutes,repeat:'once',done:'',calendarKey:e.key,
     scheduledDay:e.day,scheduledStart:e.allDay?null:e.start,scheduledEnd:e.end,calendarAllDay:e.allDay};
   state.tasks.push(t);state.calendar.imported.push(e.key);save();render();toast('已导入待办。手动完成后才结算奖励与 EP。');
@@ -150,11 +150,11 @@ function calendarView() {
   ${calendarSession.calendars.length?`<h2>选择日历</h2><div class="card">${calendarSession.calendars.map((c,i)=>`<label class="calendarChoice"><input type="checkbox" ${state.calendar.selected.includes(c.id)?'checked':''} ${busy?'disabled':''} onchange="selectCalendar(${i},this.checked)"><span>${esc(c.summary||'未命名日历')}</span></label>`).join('')}</div>`:''}
   <div class="flex between"><h2>今天的日程</h2><button class="ghost" onclick="calendarRulesForm()">关键词规则 ›</button></div>
   <p class="muted">${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)} · ${date()}${calendarSession.syncedAt&&calendarSession.syncedDay===date()?' · 上次同步 '+new Date(calendarSession.syncedAt).toLocaleTimeString('zh-CN'):''}</p>
-  ${events.length?events.map((e,i)=>{const mapping=LifeCalendar.classify(e,state.calendar.rules),imported=state.calendar.imported.includes(e.key),task=state.tasks.find(t=>t.calendarKey===e.key);return `<div class="card calendarEvent"><div class="grow"><small>${esc(eventTime(e))}</small><div class="tasktitle">${esc(e.title)}</div><div class="meta"><span class="tag">${esc(state.cats[mapping.cat])}</span><span>${e.minutes} 分钟 · ${epText(energyOf({energyMode:'auto',minutes:e.minutes,energyLevel:mapping.energyLevel}))} EP 预计</span></div></div><button ${imported||busy?'disabled':''} onclick="importCalendarEvent(${i})">${imported?(task&&done(task)?'已完成':task?'已导入':'曾导入'):'导入待办'}</button></div>`;}).join(''):`<div class="card empty">${calendarSession.syncedDay===date()?'今天没有日程。':'连接后选择日历，点击「同步今天」查看。'}</div>`}
+  ${events.length?events.map((e,i)=>{const mapping=calendarMatch(e),imported=state.calendar.imported.includes(e.key),task=state.tasks.find(t=>t.calendarKey===e.key);return `<div class="card calendarEvent"><div class="grow"><small>${esc(eventTime(e))}</small><div class="tasktitle">${esc(e.title)}</div><div class="meta"><span class="tag">${esc(state.cats[mapping.cat])}</span><span>${e.minutes} 分钟 · ${epText(energyOf({energyMode:'auto',minutes:e.minutes,energyLevel:mapping.energyLevel}))} EP 预计</span></div></div><button ${imported||busy?'disabled':''} onclick="importCalendarEvent(${i})">${imported?(task&&done(task)?'已完成':task?'已导入':'曾导入'):'导入待办'}</button></div>`;}).join(''):`<div class="card empty">${calendarSession.syncedDay===date()?'今天没有日程。':'连接后选择日历，点击「同步今天」查看。'}</div>`}
   <p class="muted">全天日程单列在前，定时日程按开始时间排序。跨日活动只估算今日重叠时长；每次日程只导入一次。改期、取消或删除不会自动改动已导入任务，请手动调整。</p>
   <h2>能量预估</h2>${rhythmCard()}<div class="card">${energyCurve(energyToday())}${calendarForecastList()}<p class="muted">未导入日程也参与预估；导入后使用任务设置，不重复计算。全天默认 0 分钟 / 0 EP，可导入后调整。未完成的今日定时任务按时间排序，过时仍保留；无时间任务随后按清单顺序估算。</p></div>`;
 }
 function calendarRulesForm() {
-  modal('日程关键词规则',`<p class="muted">仅匹配标题，不区分大小写；英文或中文逗号分隔。按从上到下首个匹配生效；未匹配为第七元素、中性。修改只影响预览及以后导入的任务。</p><form id="calendarRules">${[...state.calendar.rules,...Array.from({length:Math.min(3,30-state.calendar.rules.length)},()=>({keywords:'',cat:6,level:0}))].map((r,i)=>`<div class="card"><label class="field">关键词 ${i+1}（留空删除）<input name="keywords${i}" maxlength="300" value="${esc(r.keywords)}"></label><div class="fieldgrid"><label class="field">元素<select name="cat${i}">${opts(r.cat)}</select></label><label class="field">每 30 分钟 EP<select name="level${i}">${levels.map(l=>`<option value="${l[0]}" ${r.level===l[0]?'selected':''}>${l[1]}</option>`).join('')}</select></label></div></div>`).join('')}<button class="primary full" type="submit">保存规则</button></form>`);
-  el('calendarRules').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),rules=[];for(let i=0;f.has('keywords'+i);i++){const keywords=f.get('keywords'+i).trim();if(keywords)rules.push({keywords,cat:+f.get('cat'+i),level:+f.get('level'+i)});}state.calendar.rules=rules;save();closeModal();render();};
+  modal('日程关键词规则',`<p class="muted">仅匹配标题，不区分大小写；英文或中文逗号分隔。按从上到下首个匹配生效；未匹配为第七元素、中性。保存后优先使用这些日历专属规则；其余日程使用智能匹配规则。修改只影响预览及以后导入的任务。</p><form id="calendarRules">${[...state.calendar.rules,...Array.from({length:Math.min(3,30-state.calendar.rules.length)},()=>({keywords:'',cat:6,level:0}))].map((r,i)=>`<div class="card"><label class="field">关键词 ${i+1}（留空删除）<input name="keywords${i}" maxlength="300" value="${esc(r.keywords)}"></label><div class="fieldgrid"><label class="field">元素<select name="cat${i}">${opts(r.cat)}</select></label><label class="field">每 30 分钟 EP<select name="level${i}">${levels.map(l=>`<option value="${l[0]}" ${r.level===l[0]?'selected':''}>${l[1]}</option>`).join('')}</select></label></div></div>`).join('')}<button class="primary full" type="submit">保存规则</button></form>`);
+  el('calendarRules').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),rules=[];for(let i=0;f.has('keywords'+i);i++){const keywords=f.get('keywords'+i).trim();if(keywords)rules.push({keywords,cat:+f.get('cat'+i),level:+f.get('level'+i)});}state.calendar.rules=rules;state.matchCalendarOverrides=true;save();closeModal();render();};
 }
