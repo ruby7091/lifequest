@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -137,8 +137,8 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.7',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+test('service worker only caches app shell, cache bumped for V0.8',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.24');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.24');
+ assert.equal(a.run('APP_VERSION'),'0.8.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.240','0.7.24')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.24')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.24','0.7.24')"),0);
+ assert.equal(a.run("compareAppVersion('0.8.1','0.8.0')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.8.0')"),-1);
+ assert.equal(a.run("compareAppVersion('0.8.0','0.8.0')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.24/);
+ assert.match(sw,/lifequest-v8\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -815,4 +815,22 @@ test('behavior link backfill and rule changes establish a fresh baseline and ren
  assert.equal(a.run("blSet(b,{sources:['task'],tags:['阅读']},true)"),true);assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),1);assert.equal(a.run('b.resumeFrom===bnext(date())'),true);assert.equal(a.run('state.coins-c'),0);
  a.run("blTagChange(taskTagKey('阅读'),'精读');state.log[0].tags=['精读']");assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),1);
  a.run("blTagChange(taskTagKey('精读'),null);state.log[0].tags=[]");assert.equal(a.run("behaviorSum(b,'2026-11-01','2026-11-01','count')"),0);
+});
+
+test('element report uses actual records, deduplicates linked sessions, excludes projections and preserves unknown categories',()=>{
+ const a=app();a.run("state.log=[{id:'tasklog',type:'task',text:'阅读',date:date(),taskId:'read',cat:4,minutes:45,xp:20,coins:0},{id:'focuslog',type:'focus',text:'专注 45 分钟',date:date(),taskId:'read',cat:4,minutes:45,xp:0,coins:0},{id:'journeylog',type:'focus',text:'专注 30 分钟',date:date(),journeyId:'learn',cat:1,minutes:30,xp:12,coins:0},{id:'old',type:'task',text:'旧记录',date:date(),xp:5,coins:0},{id:'weekly',type:'behavior_week',text:'周奖励',date:date(),cat:3,xp:5,coins:10},{id:'ep',type:'behavior_activity',text:'活动',date:date(),cat:3,minutes:20,xp:0,coins:0,energy:-1}];state.journeys=[{...journeyDefault('学习'),id:'learn',cat:1,total:10,records:[{id:'rec',day:date(),focusId:'journeylog',minutes:30,quantity:1},{id:'manual',day:date(),minutes:15,quantity:1,focusId:''}]}];state.behaviors=[{...bdefault(),id:'game',cat:3,entries:[{id:'entry',day:date(),minutes:20,count:1,quantity:0}]}]");
+ const r=a.json('reflectElements(date(),date())');assert.equal(r.totalMinutes,110);assert.equal(r.totalXP,42);assert.equal(r.totalTasks,2);assert.equal(r.missing,1);assert.equal(r.values[4].minutes,45);assert.equal(r.values[1].minutes,45);assert.equal(r.values[3].minutes,20);assert.equal(r.values[7].xp,5);
+ let before=a.json('state');a.run('elementReport()');assert.match(a.run("el('modal').innerHTML"),/七元素报告/);assert.deepEqual(a.json('state'),before);
+});
+test('historical energy replays capped recovery, tracks intraday overdraw, and leaves absent budgets unknown',()=>{
+ const a=app();a.run("state.rhythm.days={'2026-12-07':{initial:5,cap:10,adjust:0,notes:'',season:'1'}};state.log=[{type:'task',text:'休息',date:'2026-12-07',energy:20},{type:'task',text:'学习',date:'2026-12-07',energy:-8},{type:'behavior_activity',text:'活动',date:'2026-12-08',energy:-2},{type:'behavior_week',text:'旧结算',date:'2026-12-07',energy:-10}]");
+ const r=a.json("reflectEnergy(7,'2026-12-09')");assert.equal(r.known,1);assert.equal(r.averageInitial,5);assert.equal(r.averageEnd,10);assert.equal(r.overdraw,1);assert.equal(r.recovery,20);assert.equal(r.drain,10);assert.equal(r.rows.find(d=>d.day==='2026-12-08').raw,null);assert.equal(r.rows.find(d=>d.day==='2026-12-07').low,-3);
+ a.run('energyReport()');assert.match(a.run("el('modal').innerHTML"),/历史能量分析/);
+});
+test('unified journal deduplicates linked focus, includes original notes, supports personal notes and local backup',()=>{
+ const a=app();a.run("state.log=[{id:'tasklog',type:'task',text:'阅读',date:date(),note:'任务想法',tags:['阅读'],cat:4,coins:0,xp:0},{id:'focuslog',type:'focus',text:'专注 30 分钟 · 学习',date:date(),note:'专注心得',tags:'学习',cat:1,minutes:30,coins:0,xp:0}];state.journeys=[{...journeyDefault('学习'),id:'learn',total:10,records:[{id:'rec',day:date(),focusId:'focuslog',minutes:30,quantity:1,note:'独立旧笔记'},{id:'manual',day:date(),focusId:'',minutes:15,quantity:1,note:'手动学习'}]}];state.rhythm.days[date()]={...dayRecord(),notes:'真实感受'};state.behaviors=[{...bdefault(),id:'game',name:'休息',entries:[{id:'entry',day:date(),count:1,minutes:20,quantity:0,note:'活动心得'}]}]");
+ assert.equal(a.run('lifeEntries().length'),5);assert.equal(a.run("lifeEntries().filter(e=>e.also==='focus').length"),1);assert.match(a.run("lifeEntries().find(e=>e.id==='focuslog').note"),/独立旧笔记/);
+ const before=a.json('[state.coins,state.xp,energyToday().raw]');assert.equal(a.run("lifeSaveNote('',{day:date(),title:'随笔',note:'<私人记录>',cat:null,tags:['记录']})"),true);assert.equal(a.run('lifeEntries().length'),6);assert.deepEqual(a.json('[state.coins,state.xp,energyToday().raw]'),before);assert.match(a.run('lifeMarkdown()'),/<私人记录>/);
+ a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);a.run("lifeJournal('personal')");assert.match(a.run("el('modal').innerHTML"),/&lt;私人记录&gt;/);
+ const b=app(a.json('state'));assert.equal(b.run('state.lifeNotes.length'),1);assert.equal(b.run("changeTag(taskTagKey('记录'),'随记')"),true);assert.deepEqual(b.json('state.lifeNotes[0].tags'),['随记']);
 });
