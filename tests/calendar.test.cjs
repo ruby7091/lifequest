@@ -191,3 +191,13 @@ test('V0.5 snapshot and imported learning data retained',()=>{
  const a=app(),old=a.json('state');delete old.smartModel;old.coins=70;old.journeys[0].total=20;
  const restored=app(old);assert.equal(restored.run('state.coins'),70);assert.equal(restored.run('state.journeys[0].total'),20);assert.equal(restored.storage.get('lifequest-v1-pre-v06'),JSON.stringify(old));
 });
+
+test('floating quick-create dock is shown only on task page, outside scrollable task content',()=>{
+ const a=app(); const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/<\/main><div class="task-dock" id="taskDock" hidden><button[^>]*onclick="quickTaskForm\(\)"/);
+ assert.match(html,/\.task-screen main\{[^}]*overflow-y:auto/);
+ assert.equal(a.run("el('taskDock').hidden"),false);
+ assert.doesNotMatch(a.run('tasksView()'),/onclick="quickTaskForm\(\)"/);
+ a.run("switchPage('focus')");assert.equal(a.run("el('taskDock').hidden"),true);
+ a.run("switchPage('tasks')");assert.equal(a.run("el('taskDock').hidden"),false);
+});
