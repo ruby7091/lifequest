@@ -33,7 +33,7 @@ function jweekdays(p){if(p.weekdays.length)return p.weekdays;return Array.from({
 function jallowed(p,n){return jweekdays(p).includes(new Date(n*JDAY).getUTCDay())}
 function jslots(p,from,to){if(!Number.isFinite(to)||to<from)return 0;let days=to-from+1,w=Math.floor(days/7),n=w*jweekdays(p).length;for(let k=0;k<days%7;k++)if(jallowed(p,from+w*7+k))n++;return n}
 function jforecast(p,today=date()){
- let now=jord(today),start=jord(p.start),from=Math.max(now,start),end=jord(p.target),remaining=Math.max(0,jround(p.total-jdone(p))),records=p.records.filter(r=>jord(r.day)>=start&&jord(r.day)<=now),minutes=records.reduce((a,r)=>a+r.minutes,0);
+ let now=jord(today),start=jord(p.start),from=Math.max(now+(p.records.some(r=>r.day===today)?1:0),start),end=jord(p.target),remaining=Math.max(0,jround(p.total-jdone(p))),records=p.records.filter(r=>jord(r.day)>=start&&jord(r.day)<=now),minutes=records.reduce((a,r)=>a+r.minutes,0);
  let unitQty=records.reduce((a,r)=>a+r.quantity,0),perUnit=unitQty>0&&minutes>0?minutes/unitQty:p.unitMinutes;
  let cap=Math.floor(Math.min(p.cap,p.sessionMinutes/perUnit)*100)/100,days=Math.min(28,Math.max(1,now-start+1)),recent=records.filter(r=>jord(r.day)>=now-days+1),recentQty=recent.reduce((a,r)=>a+r.quantity,0),observed=days>=7&&recent.length>=2,pace=observed?recentQty/days*7:cap*jweekdays(p).length,slots=jslots(p,from,end),required=slots?remaining/slots:remaining===0?0:Infinity;
  let next=remaining===0?0:Math.min(remaining,cap,Number.isFinite(end)&&slots?Math.ceil(required*100)/100:cap);
@@ -76,15 +76,15 @@ function focusDraft(v){state.timer.noteDraft=jtxt(v,10000);save()}
 function journeyTimerFinished(l,t,m){
  l.cat=t.cat;l.journeyId=t.journeyId||'';l.note=jtxt(t.noteDraft,10000);l.tags='';l.focusMood='';l.notePending=true;
  let p=jproject(l.journeyId);
- if(p){if(!state.rhythm.days[date()])state.rhythm.days[date()]=dayRecord();l.energy=energyOf({energyMode:'auto',minutes:m,energyLevel:p.level});if(!p.records.some(r=>r.focusId===l.id))p.records.push({id:uid(),day:date(),minutes:m,quantity:0,note:'',focusId:l.id,energy:l.energy,rewarded:true});}
- t.noteDraft='';
+ if(p){l.text='专注 '+m+' 分钟 · '+p.name;if(!state.rhythm.days[date()])state.rhythm.days[date()]=dayRecord();l.energy=energyOf({energyMode:'auto',minutes:m,energyLevel:p.level});if(!p.records.some(r=>r.focusId===l.id))p.records.push({id:uid(),day:date(),minutes:m,quantity:0,note:'',focusId:l.id,energy:l.energy,rewarded:true});}
+ t.noteDraft='';t.journeyId='';
 }
 function focusNoteForm(id){
  let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(!l)return;let p=jproject(l.journeyId),r=p?.records.find(x=>x.focusId===id),max=p&&r?Math.max(0,jround(p.total-jdone(p)+r.quantity)):0;
- modal('专注记录','<p>'+esc(l.text)+' · '+esc(l.date)+'</p><form id="fnform">'+(p&&r?field('实际完成量（'+esc(p.unit)+'）','quantity',r.quantity,'number','min="0" max="'+max+'" step="0.01"'):'')+'<label class="field">此刻的想法<textarea name="note" rows="6" maxlength="10000" style="width:100%;font:inherit;padding:9px" oninput="saveFocusDraft(\''+id+'\',this.value)">'+esc(l.note||'')+'</textarea></label><label class="field">标签（逗号分隔）<input name="tags" maxlength="300" value="'+esc(l.tags||'')+'" placeholder="灵感, 学习心得, 下一步行动"></label><label class="field">专注状态<select name="mood">'+['','心流','专注','分心','疲惫'].map(v=>'<option value="'+v+'" '+(l.focusMood===v?'selected':'')+'>'+(v||'不记录')+'</option>').join('')+'</select></label><p class="muted">奖励已结算。保存或修改想法、进度不会重复获得奖励或扣除 EP。</p><button class="primary full">保存记录</button><button class="ghost full" type="button" onclick="closeModal()">稍后填写</button></form>');
+ modal('专注记录','<p>'+esc(l.text)+' · '+esc(l.date)+'</p><form id="fnform">'+(p&&r?field('实际完成量（'+esc(p.unit)+'）','quantity',r.quantity,'number','min="0" max="'+max+'" step="0.01"'):'')+'<label class="field">此刻的想法<textarea name="note" rows="6" maxlength="10000" style="width:100%;font:inherit;padding:9px" oninput="saveFocusDraft(\''+id+'\',this.value)">'+esc(l.note||'')+'</textarea></label><label class="field">标签（逗号分隔）<input name="tags" maxlength="300" value="'+esc(l.tags||'')+'" placeholder="灵感, 学习心得, 下一步行动"></label><label class="field">专注状态<select name="mood">'+['','心流','专注','分心','疲惫'].map(v=>'<option value="'+v+'" '+(l.focusMood===v?'selected':'')+'>'+(v||'不记录')+'</option>').join('')+'</select></label><p class="muted">奖励已结算。保存或修改想法、进度不会重复获得奖励或扣除 EP。</p><button class="primary full">保存记录</button><button class="ghost full" type="button" onclick="closeModal()">稍后填写</button><button class="ghost full" type="button" onclick="skipFocusNote(\''+id+'\')">跳过本次笔记</button></form>');
  el('fnform').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(p&&r){let q=+f.get('quantity');if(!Number.isFinite(q)||q<0||q>max+1e-8)return;r.quantity=q}l.note=jtxt(f.get('note'),10000);l.tags=jtxt(f.get('tags'),300);l.focusMood=jtxt(f.get('mood'),20);l.notePending=false;save();closeModal();render();toast('专注记录已保存。')};
 }
-function saveFocusDraft(id,v){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(l){l.note=jtxt(v,10000);save()}}
+function skipFocusNote(id){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(l){l.notePending=false;save();closeModal();render()}}function saveFocusDraft(id,v){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(l){l.note=jtxt(v,10000);save()}}
 let focusQuery='';
 function focusArchive(){
  let q=focusQuery.toLowerCase(),ls=state.log.filter(l=>l.type==='focus'&&[l.text,l.note,l.tags,l.date,state.cats[l.cat],jproject(l.journeyId)?.name].some(x=>String(x||'').toLowerCase().includes(q)));
@@ -92,4 +92,5 @@ function focusArchive(){
  el('fnsearch').onsubmit=e=>{e.preventDefault();focusQuery=jtxt(new FormData(e.target).get('q'),200);focusArchive()};
 }
 function focusNoteTask(id){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(!l||!l.note)return;let name=l.note.trim().split('\n')[0].slice(0,100);if(!name)return;if(!confirm('将笔记第一行转为待办？'))return;state.tasks.push({id:uid(),name,cat:Number.isInteger(l.cat)?l.cat:1,repeat:'once',coins:10,xp:10,energyMode:'manual',energy:0,minutes:null,energyLevel:-1,done:''});save();closeModal();switchPage('tasks');toast('已添加待办，可编辑。')}
+function exportJourneyBackup(){let v=localStorage.getItem(KEY+'-pre-v05');if(!v)return;let u=URL.createObjectURL(new Blob([v],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='lifequest-before-v05.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 function exportFocusNotes(){let body='# 七境专注笔记\n\n'+state.log.filter(l=>l.type==='focus'&&l.note).map(l=>'## '+l.date+' · '+l.text+'\n\n'+(l.tags?'标签：'+l.tags+'\n\n':'')+l.note+'\n\n').join('');let u=URL.createObjectURL(new Blob([body],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='lifequest-focus-notes-'+date()+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
