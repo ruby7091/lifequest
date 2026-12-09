@@ -201,3 +201,17 @@ test('floating quick-create dock is shown only on task page, outside scrollable 
  a.run("switchPage('focus')");assert.equal(a.run("el('taskDock').hidden"),true);
  a.run("switchPage('tasks')");assert.equal(a.run("el('taskDock').hidden"),false);
 });
+
+test('transparent navigation renders six inline line icons with accessible active state',()=>{
+ const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.nav\{background:transparent;backdrop-filter:none/);
+ assert.match(html,/\.nav button \.nav-icon\{[^}]*border-radius:50%;background:#fffdf8/);
+ assert.match(html,/\.task-dock\{background:transparent/);
+ const nav=a.run("el('nav').innerHTML");
+ assert.equal((nav.match(/<svg /g)||[]).length,6);
+ assert.equal((nav.match(/aria-current="page"/g)||[]).length,1);
+ for(const name of ['任务','专注','旅程','节律','奖励','角色'])assert.ok(nav.includes('aria-label="'+name+'"'));
+ a.run("switchPage('reward')");
+ assert.match(a.run("el('nav').innerHTML"),/aria-current="page" aria-label="奖励"/);
+ assert.equal(a.run("el('taskDock').hidden"),true);
+});
