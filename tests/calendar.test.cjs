@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.20');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.20');
+ assert.equal(a.run('APP_VERSION'),'0.7.21');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.21');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.200','0.7.20')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.20')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.20','0.7.20')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.210','0.7.21')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.21')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.21','0.7.21')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.20/);
+ assert.match(sw,/lifequest-v7\.21/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.7\.20/);
+ assert.match(html,/journey\.js\?v=0\.7\.21/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -737,4 +737,20 @@ test('focus archive emphasizes subject, duration, time and note; old records sta
  a.run("focusNoteForm('focus')");assert.match(a.run("el('modal').innerHTML"),/focus-record-heading/);assert.match(a.run("el('modal').innerHTML"),/稍后填写/);
  a.run("l.notePending=false;focusNoteForm('focus')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/跳过本次笔记/);
  assert.equal(a.run("focusRecordTitle({text:'专注 25 分钟'})"),'自由专注');
+});
+
+test('seasonal seed choices follow inner seasons, not visual theme; existing species survive season changes',()=>{
+ const a=app();assert.deepEqual(a.json("[-1,0,1,2,3].map(i=>gardenSeedChoices(i).map(r=>r[0]))"),[['bamboo','cactus','pine','fern','ivy'],['plum','camellia','snowdrop'],['tulip','cherry','daisy'],['sunflower','lotus','lavender'],['oak','maple','chrysanthemum']]);
+ a.run("state.rhythm.cycle.enabled=false;state.themeMode='summer'");assert.equal(a.run('gardenSeedSeason()'),-1);assert.match(a.run("gardenPlantField(journeyDefault())"),/常青专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/向日葵/);
+ a.run("state.rhythm.cycle.enabled=true;state.rhythm.days[date()]={...dayRecord(),season:'1'}");assert.equal(a.run('gardenSeedSeason()'),1);assert.match(a.run("gardenPlantField(journeyDefault())"),/春季专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/仙人掌/);
+ a.run("state.journeys[0].plant='cactus';state.journeys[0].seedSeason=-1");assert.match(a.run("gardenPlantField(state.journeys[0],true)"),/仙人掌/);assert.doesNotMatch(a.run("gardenPlantField(state.journeys[0],true)"),/name="plant"/);
+ const b=app(a.json('state'));assert.equal(b.run('state.journeys[0].plant'),'cactus');assert.equal(b.run('gardenState(state.journeys[0]).seedSeason'),-1);
+});
+test('timer-first view keeps countdown, presets, subject settings, notes and history; active sessions lock changes',()=>{
+ const a=app();a.run("state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.noteDraft='';state.tasks=[{id:'study',...quickTaskDraft('阅读',30),cat:4,done:''}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}]");
+ let v=a.run('focusView()');assert.match(v,/id="clock">25:00/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('id="clock"')<v.indexOf('专注随手记'));assert.doesNotMatch(v,/id="duration"/);
+ assert.equal(a.run("applyFocusSettings(45,'task:study',0)"),true);assert.deepEqual(a.json('[state.timer.duration,state.timer.remaining,state.timer.cat,state.timer.task,state.timer.journeyId]'),[45,2700,4,'study','']);
+ assert.equal(a.run("applyFocusSettings(30,'journey:learn',0)"),true);assert.deepEqual(a.json('[state.timer.cat,state.timer.task,state.timer.journeyId]'),[1,'','learn']);
+ a.run("state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留笔记'");assert.equal(a.run("applyFocusSettings(25,'',3)"),false);assert.equal(a.run('focusLocked()'),true);v=a.run('focusView()');assert.match(v,/已暂停/);assert.match(v,/id="clock">10:00/);assert.match(v,/继续/);assert.match(v,/保留笔记/);assert.match(v,/focus-note-fold" open/);
+ a.run("state.timer.end=Date.now()+600000");assert.match(a.run('focusView()'),/专注进行中/);assert.equal(a.run("applyFocusSettings(15,'',0)"),false);
 });
