@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.12');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.12');
+ assert.equal(a.run('APP_VERSION'),'0.7.13');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.13');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.120','0.7.12')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.12')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.12','0.7.12')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.130','0.7.13')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.13')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.13','0.7.13')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.12/);
+ assert.match(sw,/lifequest-v7\.13/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -630,4 +630,14 @@ test('character progression updates on task completion and undo without altering
  const a=app();a.run("state.xp=95;state.attr=[95,0,0,0,0,0,0];state.tasks=[{id:'leveltest',...quickTaskDraft('备课',30),rewardMode:'manual',coins:1,xp:10,done:''}];state.log=[]");
  a.run("complete('leveltest',{minutes:30,energy:-2})");assert.equal(a.run('characterProgress(state.xp).level'),2);assert.equal(a.run('state.xp'),105);assert.equal(a.run('state.attr[0]'),105);
  a.run("undoCompletion('leveltest',state.log[0].id)");assert.equal(a.run('characterProgress(state.xp).level'),1);assert.equal(a.run('state.xp'),95);assert.equal(a.run('state.attr[0]'),95);
+});
+
+test('shop icons and edit controls are fixed independently of redeem buttons; stored products are unchanged',()=>{
+ const a=app();a.run("state.shop=[{id:'coffee',name:'咖啡时光',icon:'☕',price:45,desc:'享受饮品'},{id:'game',name:'游戏时间 30 分钟',icon:'🎮',price:60,desc:'安心玩一会儿'}];state.coins=57");
+ const before=a.json('state'),view=a.run('shopView()');
+ assert.match(view,/<div class="shopcard-head"><div class="shopicon" aria-hidden="true">☕<\/div><button class="ghost shop-edit" aria-label="编辑商品：咖啡时光"/);
+ assert.match(view,/onclick="shopForm\('coffee'\)"/);assert.match(view,/class="shop-redeem"  onclick="buy\('coffee'\)"/);assert.match(view,/class="shop-redeem" disabled onclick="buy\('game'\)"/);
+ assert.match(view,/class="shop-price">◈ 45<\/span>/);assert.deepEqual(a.json('state'),before);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.shopicon\{width:48px;height:48px;min-width:48px;max-width:48px;flex:0 0 48px/);assert.match(html,/\.shopcard \.shop-edit\{width:44px;height:44px/);assert.doesNotMatch(html,/\.shopcard button\{width:100%/);
+ a.run("state.inventory=[{id:'gift',name:'咖啡时光',icon:'☕',desc:'享受饮品',price:45,used:false}]");assert.match(a.run('bagView()'),/class="shopicon" aria-hidden="true">☕/);
 });
