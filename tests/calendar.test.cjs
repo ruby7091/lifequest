@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.5');
+ assert.equal(a.run('APP_VERSION'),'0.7.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.50','0.7.5')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.5')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.5','0.7.5')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.60','0.7.6')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.6')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.6','0.7.6')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.5/);
+ assert.match(sw,/lifequest-v7\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -473,4 +473,58 @@ test('calendar forecast and import share matching and real event duration; custo
  a.run("state.calendar.rules=[{keywords:'健身',cat:5,level:1}];state.matchCalendarOverrides=true");
  assert.equal(a.run("calendarMatch({title:'健身'}).cat"),5);
  a.run("state.matchCalendarOverrides=false");assert.equal(a.run("calendarMatch({title:'健身'}).cat"),3);
+});
+
+
+test('random rewards are opt-in, independent, per-task override and non-random previews',()=>{
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[]");
+ assert.deepEqual(a.json('state.randomRewards'),{enabled:false,coins:30,xp:10});
+ assert.deepEqual(a.json('taskRewardRange(state.tasks[0])'),{coins:[30,30],xp:[30,30]});
+ a.run("state.randomRewards.enabled=true");
+ assert.deepEqual(a.json('taskRewardRange(state.tasks[0])'),{coins:[21,39],xp:[27,33]});
+ assert.deepEqual(a.json("taskRewardRange({...state.tasks[0],randomMode:'off'})"),{coins:[30,30],xp:[30,30]});
+ assert.deepEqual(a.json("taskRewardRange({...state.tasks[0],randomMode:'percent',randomCoins:50,randomXp:0})"),{coins:[15,45],xp:[30,30]});
+ assert.deepEqual(a.json("taskRewardRange({...state.tasks[0],rewardMode:'manual',coins:10,xp:20})"),{coins:[10,10],xp:[20,20]});
+ a.run("var savedRandom=Math.random;var draws=0;Math.random=()=>{draws++;return .4}");
+ try {a.run("taskRewardRange(state.tasks[0]);tasksView();taskCompletionForm('work')");assert.equal(a.run('draws'),0)} finally {a.run("Math.random=savedRandom")}
+});
+test('random settlement persists on undo and reload; corrections use the original draw and factors',()=>{
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[];state.randomRewards.enabled=true;chooseDailyMode(1)");
+ a.run("complete('work',{minutes:60,energy:-4})");const receipt=a.json('state.log[0].rewardReceipt'),coins=a.run('state.coins'),xp=a.run('state.xp');
+ assert.ok(coins>=21&&coins<=39);assert.ok(xp>=27&&xp<=33);
+ assert.equal(a.run('energyToday().raw'),36);assert.equal(a.run('receiptValid(state.log[0].rewardReceipt)'),true);
+ a.run("complete('work')");assert.equal(a.run('state.log.length'),1);
+ a.run("undoCompletion('work',state.log[0].id);state.randomRewards.enabled=false;setRewardMultiplier(-1,'coins',3)");
+ const b=app(a.json('state'));b.run("complete('work',{minutes:60,energy:-4})");
+ assert.deepEqual(b.json('state.log[0].rewardReceipt'),receipt);assert.equal(b.run('state.coins'),coins);assert.equal(b.run('state.xp'),xp);
+ b.run("var expected=receiptAmount(state.log[0].rewardReceipt,30);editCompletion(state.log[0].id,{minutes:30,energy:-2})");
+ assert.equal(b.run('state.coins'),b.run('expected.coins'));assert.equal(b.run('state.xp'),b.run('expected.xp'));
+ assert.deepEqual(b.json('state.log[0].rewardReceipt'),receipt);assert.equal(b.run('energyToday().raw'),38);
+});
+test('manual interval draws inclusive integer bounds independently and remain unchanged when time is corrected',()=>{
+ const a=app();a.run("state.tasks=[{id:'range',...quickTaskDraft('备课',60),rewardMode:'manual',randomMode:'range',coinRange:[10,20],xpRange:[1,3],done:''}];state.log=[];state.randomRewards.enabled=true");
+ assert.deepEqual(a.json('taskRewardRange(state.tasks[0])'),{coins:[10,20],xp:[1,3]});
+ assert.equal(a.run("randomValue({mode:'range',coins:[10,20]},'coins',0,0)"),10);
+ assert.equal(a.run("randomValue({mode:'range',coins:[10,20]},'coins',0,.999999)"),20);
+ a.run("complete('range',{minutes:60,energy:-4})");let c=a.run('state.coins'),x=a.run('state.xp');
+ a.run("editCompletion(state.log[0].id,{minutes:10,energy:0})");assert.equal(a.run('state.coins'),c);assert.equal(a.run('state.xp'),x);
+ const b=app(a.json('state'));assert.equal(b.run('state.tasks[0].randomMode'),'range');assert.equal(b.run('valid(state)'),true);
+});
+test('repeating tasks only lock a random receipt for the same occurrence; focus uses global settings without double payout',()=>{
+ const a=app();a.run("state.tasks=[{id:'daily',...quickTaskDraft('备课',60,'daily'),done:''}];state.log=[];state.randomRewards.enabled=true;complete('daily',{minutes:60,energy:-4});undoCompletion('daily',state.log[0].id)");
+ assert.ok(a.run('lockedReceipt(state.tasks[0])'));
+ assert.equal(a.run("lockedReceipt(state.tasks[0],'2000-01-01')"),null);
+ a.run("state.timer.task='daily'");assert.deepEqual(a.json('timerRewardRange(state.timer)'),{coins:[0,0],xp:[0,0]});
+ a.run("state.timer.task='';state.timer.cat=0;state.timer.duration=60;state.timer.end=1;state.timer.remaining=0;tick()");
+ assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].type'),'focus');assert.equal(a.run('receiptValid(state.log[0].rewardReceipt)'),true);assert.equal(a.run('state.focusMinutes'),60);
+});
+test('task reward choice validation, legacy migration and settings controls',()=>{
+ const a=app();const old=a.json('state');delete old.randomRewards;const b=app(old);
+ assert.equal(b.run('state.randomRewards.enabled'),false);
+ assert.match(b.run('rewardSettingsView()'),/随机奖励设置/);
+ b.run('randomSettingsForm()');assert.match(b.run("el('modal').innerHTML"),/金币浮动/);
+ assert.match(b.run("rewardTaskFields(quickTaskDraft('备课',30))"),/区间随机/);
+ assert.equal(b.run("readRewardChoice({rewardChoice:{value:'range'},coinMin:{value:'20'},coinMax:{value:'10'},xpMin:{value:'0'},xpMax:{value:'3'}})"),null);
+ assert.equal(b.run("readRewardChoice({rewardChoice:{value:'percent'},randomCoins:{value:'51'},randomXp:{value:'10'}})"),null);
+ assert.equal(b.run("readRewardChoice({rewardChoice:{value:'fixedAuto'}}).randomMode"),'off');
 });
