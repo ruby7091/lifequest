@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.11');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.11');
+ assert.equal(a.run('APP_VERSION'),'0.7.12');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.12');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.110','0.7.11')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.11')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.11','0.7.11')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.120','0.7.12')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.12')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.12','0.7.12')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.11/);
+ assert.match(sw,/lifequest-v7\.12/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -610,4 +610,24 @@ test('warm white is default and automatic fallback, classic stays selectable and
  assert.ok(white.includes('--green:'+row[3]));assert.ok(white.includes('--bg:'+row[4]));assert.ok(white.includes('--light:'+row[5]));
  assert.equal(manifest.background_color,row[4]);assert.equal(manifest.theme_color,row[4]);assert.match(html,/data-theme="white"/);
  assert.match(a.run("themePreviewHtml('white')"),/暖瓷白/);assert.match(a.run("themePreviewHtml('classic')"),/常青绿/);
+});
+
+test('character progression uses increasing XP requirements, with exact thresholds and no XP loss',()=>{
+ const a=app();const expected=[[0,1,0,100],[99,1,99,100],[100,2,0,120],[219,2,119,120],[220,3,0,140],[360,4,0,160],[519,4,159,160],[520,5,0,180],[1620,10,0,280],[5320,20,0,480]];
+ // Cumulative threshold: 10*(level-1)*(level+8).
+ for(const [xp,level,earned,required] of expected){
+  const p=a.json('characterProgress('+xp+')');assert.equal(p.level,level);assert.equal(p.earned,earned);assert.equal(p.required,required);assert.equal(p.remaining,required-earned);assert.ok(p.percent>=0&&p.percent<100);
+ }
+ for(const level of [1,2,10,50,100,10000]){
+  const n=a.run('characterThreshold('+level+')');assert.equal(a.run('characterProgress('+n+').level'),level);
+  if(level>1)assert.equal(a.run('characterProgress('+(n-1)+').level'),level-1);
+ }
+ const p=a.json('characterProgress(Number.MAX_SAFE_INTEGER)');assert.ok(p.percent>=0&&p.percent<100);assert.ok(Number.isSafeInteger(p.level));
+ a.run("state.xp=1000;state.attr=[200,300,500,0,0,0,0];state.coins=42");const before=a.json('state');const b=app(before);const view=b.run('profileView()');
+ assert.deepEqual(b.json('state'),before);assert.match(view,/Lv\. 7 /);assert.match(view,/100 \/ 220 XP/);assert.match(view,/距下一级 120 XP/);assert.match(view,/累计 1000 XP/);assert.match(view,/Lv\. 3 · 200 XP/);assert.match(view,/Lv\. 6 · 500 XP/);
+});
+test('character progression updates on task completion and undo without altering element progression',()=>{
+ const a=app();a.run("state.xp=95;state.attr=[95,0,0,0,0,0,0];state.tasks=[{id:'leveltest',...quickTaskDraft('备课',30),rewardMode:'manual',coins:1,xp:10,done:''}];state.log=[]");
+ a.run("complete('leveltest',{minutes:30,energy:-2})");assert.equal(a.run('characterProgress(state.xp).level'),2);assert.equal(a.run('state.xp'),105);assert.equal(a.run('state.attr[0]'),105);
+ a.run("undoCompletion('leveltest',state.log[0].id)");assert.equal(a.run('characterProgress(state.xp).level'),1);assert.equal(a.run('state.xp'),95);assert.equal(a.run('state.attr[0]'),95);
 });
