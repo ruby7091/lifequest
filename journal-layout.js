@@ -1,0 +1,27 @@
+/* Shared journal presentation; no mutation of saved records. */
+'use strict';
+const journalIcons={
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ pencil:'<path d="m14 5 5 5M4 20l4-1L20 7l-3-3L5 16z"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ sliders:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--paper)"/><circle cx="15" cy="17" r="2" fill="var(--paper)"/>',
+ export:'<path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/>',
+ check:'<path d="M5 12l4 4L19 6"/>'
+};
+function journalIcon(key){return '<svg class="journal-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(journalIcons[key]||journalIcons.pencil)+'</svg>'}
+function journalDateLabel(day){let m=String(day||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日':String(day||'日期未记录')}
+function journalGroups(items,dayOf,cardOf){let groups=new Map();for(const item of items){let day=String(dayOf(item)||'');if(!groups.has(day))groups.set(day,[]);groups.get(day).push(item)}return [...groups].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,rows])=>'<section class="journal-group"><div class="journal-day"><time>'+esc(journalDateLabel(day))+'</time></div>'+rows.map(cardOf).join('')+'</section>').join('')}
+function journalSearch(id,q,placeholder){return '<form id="'+esc(id)+'" class="journal-search"><label class="journal-search-field">'+journalIcon('search')+'<input name="q" aria-label="'+esc(placeholder)+'" placeholder="'+esc(placeholder)+'" value="'+esc(q)+'" maxlength="200"></label><button type="submit">搜索</button></form>'}
+function journalNote(note){return typeof note==='string'&&note.trim()?'<div class="journal-note">'+esc(note)+'</div>':''}
+function journalTags(tags){let v=libraryTagNames(tags);return v.length?'<div class="journal-tags">'+v.map(n=>'<span>#'+esc(n)+'</span>').join('')+'</div>':''}
+function journalEnergy(l){let n=l.energy,estimated=l.estimatedEnergy;return '<div class="journal-energy">'+(Number.isFinite(n)?'<span class="journal-ep '+(n>0?'ep-positive':n<0?'ep-negative':'ep-neutral')+'">'+esc(epText(n))+' EP</span>':'')+(Number.isFinite(estimated)?'<span class="journal-estimate">预计 '+esc(epText(estimated))+'</span>':'')+'</div>'}
+function journalAction(label,icon,fn,args,primary=false){if(!args.every(x=>typeof x==='string'&&/^[a-z0-9]+$/i.test(x)))return '';return '<button type="button" class="journal-action'+(primary?' journal-action-primary':'')+'" onclick="'+fn+'('+args.map(x=>"'"+x+"'").join(',')+')">'+journalIcon(icon)+'<span>'+esc(label)+'</span></button>'}
+function journalActions(left,right=''){return left||right?'<div class="journal-actions">'+left+right+'</div>':''}
+function journalMeta(left,right=''){return left||right?'<div class="journal-meta"><div class="journal-meta-left">'+left+'</div>'+right+'</div>':''}
+function journalDuration(minutes){return Number.isFinite(minutes)?'<span class="journal-duration">'+journalIcon('clock')+esc(minutes)+' 分钟</span>':''}
+function journalCard(title,meta,note,tags,actions){return '<article class="journal-card"><h3>'+esc(title||'未命名记录')+'</h3>'+meta+journalTags(tags)+journalNote(note)+actions+'</article>'}
+function taskJournalCard(l){let has=typeof l.note==='string'&&l.note.trim(),actions=journalActions(journalAction(has?'编辑想法':'写下想法',has?'pencil':'plus','editTaskNote',[l.id],true),journalAction('修改记录','sliders','editCompletionForm',[l.id]));return journalCard(l.text,journalMeta(journalDuration(l.minutes),journalEnergy(l)),l.note,l.tags,actions)}
+function focusJournalCard(l){let has=typeof l.note==='string'&&l.note.trim(),left=journalAction(has?'编辑记录':'写下想法',has?'pencil':'plus','focusNoteForm',[l.id],true),right=has?journalAction('转为待办','plus','focusNoteTask',[l.id]):'',meta=[state.cats[l.cat]||'',l.journeyId?jproject(l.journeyId)?.name||'旅程':'',l.focusMood||''].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('');return journalCard(l.text,journalMeta(meta,journalEnergy(l)),l.note,l.tags,journalActions(left,right))}
+function journeyJournalCard(p,r){let l=r.focusId?state.log.find(x=>x.id===r.focusId):null,note=r.focusId?(l?.note||r.note||''):r.note||'',left=r.focusId?journalAction(note.trim()?'编辑专注记录':'写下想法',note.trim()?'pencil':'plus','focusNoteForm',[r.focusId],true):journalAction(note.trim()?'编辑记录':'写下想法',note.trim()?'pencil':'plus','journeyEditRecord',[p.id,r.id],true);return journalCard(jf(r.quantity)+' '+p.unit,journalMeta(journalDuration(r.minutes),r.focusId?journalEnergy(l||r):''),note,l?.tags,journalActions(left))}
+function rhythmJournal(){let days=Object.keys(state.rhythm.days).sort().reverse().slice(0,14);return days.length?'<div class="journal-list rhythm-journal">'+journalGroups(days,k=>k,k=>{let x=state.rhythm.days[k];return '<article class="journal-card journal-state-card">'+journalMeta('<span>起始能量</span>','<span class="journal-ep ep-neutral">'+esc(x.initial)+' EP</span>')+(journalNote(x.notes)||'<small class="journal-empty">未填写感受</small>')+'</article>'})+'</div>':'<p class="journal-empty">暂无手动记录。</p>'}
