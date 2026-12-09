@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.16');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.16');
+ assert.equal(a.run('APP_VERSION'),'0.7.20');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.20');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.160','0.7.16')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.16')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.16','0.7.16')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.200','0.7.20')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.20')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.20','0.7.20')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.16/);
+ assert.match(sw,/lifequest-v7\.20/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.7\.16/);
+ assert.match(html,/journey\.js\?v=0\.7\.20/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -708,4 +708,33 @@ test('focus, journey and daily notes use shared typography without changing save
  a.run("journeyHistory('project')");v=a.run("el('modal').innerHTML");assert.match(v,/学习心得/);assert.match(v,/&lt;idea&gt;/);assert.match(v,/journeyEditRecord\('project','manual'\)/);assert.match(v,/focusNoteForm\('focus'\)/);
  assert.match(a.run('rhythmView()'),/class="journal-note">状态良好/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.journal-card\{[^}]*background:var\(--paper\)[^}]*box-shadow:none/);assert.match(html,/\.journal-note\{font-size:14px;[^}]*color:var\(--ink\)/);assert.match(html,/\.journal-actions\{display:flex;justify-content:space-between/);assert.match(html,/\.journal-action\{[^}]*min-height:44px;[^}]*font-size:12px/);
+});
+
+test('garden progress is independent of missed planned days; valid records revive plants and rest days do not count',()=>{
+ const a=app();a.run("var p={...journeyDefault(),total:10,baseline:2,start:'2026-12-01',gardenSince:'2026-12-01',weekdays:[1,3,5],plant:'cactus'}");
+ assert.equal(a.run("gardenState(p,'2026-12-02').missed"),0);
+ assert.equal(a.run("gardenState(p,'2026-12-04').missed"),1);
+ assert.equal(a.run("gardenState(p,'2026-12-08').health"),'dry');
+ assert.equal(a.run("gardenState(p,'2026-12-15').health"),'dormant');
+ assert.equal(a.run("gardenState(p,'2026-12-15').percent"),20);
+ a.run("p.records.push({day:'2026-12-15',minutes:30,quantity:0})");
+ assert.equal(a.run("gardenState(p,'2026-12-15').health"),'healthy');
+ assert.equal(a.run("gardenState(p,'2026-12-15').percent"),20);
+ a.run("p.baseline=10");assert.equal(a.run("gardenState(p,'2027-01-01').health"),'complete');assert.equal(a.run("gardenState(p,'2027-01-01').icon"),'🌵');
+});
+test('garden migration grants a fresh start; pause/resume and archive retain all records, XP and coins',()=>{
+ const a=app();a.run("state.journeys=[{...journeyDefault('旧项目'),id:'old',total:10,baseline:2,start:'2020-01-01',records:[]}];delete state.journeys[0].gardenSince;delete state.journeys[0].plant;delete state.journeys[0].paused");
+ const b=app(a.json('state'));assert.equal(b.run("gardenState(state.journeys[0]).health"),'healthy');assert.equal(b.run("state.journeys[0].plant"),'sunflower');
+ const before=b.json('[state.coins,state.xp,state.journeys[0].records,state.journeys[0].baseline]');
+ assert.equal(b.run("gardenTogglePause('old')"),true);assert.equal(b.run("gardenState(state.journeys[0],'2099-01-01').health"),'paused');
+ assert.match(b.run('journeyView()'),/休养中的旅程/);assert.doesNotMatch(b.run('journeyView()'),/journeyStart\('old'\)/);
+ assert.equal(b.run("gardenTogglePause('old')"),true);assert.equal(b.run("gardenState(state.journeys[0]).missed"),0);assert.deepEqual(b.json('[state.coins,state.xp,state.journeys[0].records,state.journeys[0].baseline]'),before);
+ b.run("state.journeys[0].baseline=10");assert.match(b.run('journeyView()'),/成长花园/);assert.doesNotMatch(b.run('journeyView()'),/journeyStart\('old'\)/);
+});
+test('focus archive emphasizes subject, duration, time and note; old records stay readable',()=>{
+ const a=app();a.run("var l={id:'focus',type:'focus',text:'专注 30 分钟 · 阅读',date:date(),minutes:30,cat:4,note:'心得',tags:'阅读',focusMood:'心流',energy:-2,sessionStartedAt:Date.now()-1800000,sessionEndedAt:Date.now(),notePending:true};state.log=[l]");
+ const v=a.run('focusJournalCard(l)');assert.match(v,/<h3>阅读<\/h3>/);assert.match(v,/30 分钟/);assert.match(v,/class="focus-record-detail"/);assert.match(v,/编辑想法/);assert.match(v,/转为待办/);assert.match(v,/心得/);
+ a.run("focusNoteForm('focus')");assert.match(a.run("el('modal').innerHTML"),/focus-record-heading/);assert.match(a.run("el('modal').innerHTML"),/稍后填写/);
+ a.run("l.notePending=false;focusNoteForm('focus')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/跳过本次笔记/);
+ assert.equal(a.run("focusRecordTitle({text:'专注 25 分钟'})"),'自由专注');
 });
