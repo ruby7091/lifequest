@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.6');
+ assert.equal(a.run('APP_VERSION'),'0.7.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.60','0.7.6')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.6')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.6','0.7.6')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.70','0.7.7')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.7')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.7','0.7.7')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.6/);
+ assert.match(sw,/lifequest-v7\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -527,4 +527,26 @@ test('task reward choice validation, legacy migration and settings controls',()=
  assert.equal(b.run("readRewardChoice({rewardChoice:{value:'range'},coinMin:{value:'20'},coinMax:{value:'10'},xpMin:{value:'0'},xpMax:{value:'3'}})"),null);
  assert.equal(b.run("readRewardChoice({rewardChoice:{value:'percent'},randomCoins:{value:'51'},randomXp:{value:'10'}})"),null);
  assert.equal(b.run("readRewardChoice({rewardChoice:{value:'fixedAuto'}}).randomMode"),'off');
+});
+
+
+test('journey page separates labels, full dates, progress and actions without changing forecast or state',()=>{
+ const a=app();a.run("state.journeys=[{...journeyDefault('Speakout 3rd Edition'),id:'journey',total:8,baseline:6,unit:'单元',unitMinutes:45,sessionMinutes:45,frequency:3,cap:2,target:'',start:date()}]");
+ const before=a.json('state'),forecast=a.json('jforecast(state.journeys[0])'),view=a.run('journeyView()');
+ assert.match(view,/<small>预计完成<\/small><strong class="journey-date">\d{4}-\d{2}-\d{2}<\/strong>/);
+ assert.match(view,/<strong class="journey-hours">1\.5 <span>h<\/span><\/strong>/);
+ assert.match(view,/75%/);assert.match(view,/已记录 0 h/);
+ assert.match(view,/计划节奏/);assert.match(view,/每周 3 单元/);assert.match(view,/journey-next-head/);
+ assert.match(view,/journeyStart\('journey'\)/);assert.match(view,/journeyRecordForm\('journey'\)/);assert.match(view,/journeyHistory\('journey'\)/);assert.match(view,/class="journey-plan"/);
+ assert.deepEqual(a.json('state'),before);assert.deepEqual(a.json('jforecast(state.journeys[0])'),forecast);
+});
+test('journey card handles completed, unset and infeasible projects; responsive styles scoped',()=>{
+ const a=app();a.run("state.journeys=[{...journeyDefault('未设置'),id:'unset',total:0},{...journeyDefault('已完成'),id:'done',total:8,baseline:8},{...journeyDefault('困难目标'),id:'hard',total:100,baseline:0,target:date(),start:date(),unitMinutes:45,sessionMinutes:45,frequency:3,cap:1}]");
+ const view=a.run('journeyView()');
+ assert.match(view,/请先设置项目总量和已完成量/);assert.match(view,/✓ 旅程已完成/);assert.match(view,/现有频率与舒适上限无法按期完成/);
+ assert.doesNotMatch(view,/journeyStart\('done'\)/);assert.match(view,/journeyHistory\('done'\)/);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
+ assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
+ assert.match(html,/journey\.js\?v=0\.7\.7/);
 });
