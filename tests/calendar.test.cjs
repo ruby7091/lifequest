@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.9');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.9');
+ assert.equal(a.run('APP_VERSION'),'0.7.10');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.10');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.90','0.7.9')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.9')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.9','0.7.9')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.100','0.7.10')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.10')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.10','0.7.10')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.9/);
+ assert.match(sw,/lifequest-v7\.10/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -587,4 +587,14 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
  assert.match(a.run("themePreviewHtml('winter')"),/雾霜蓝/);
+});
+
+test('summer lavender palette is consistent with previews, seasonal accent and persisted theme selection',()=>{
+ const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const summer=html.match(/:root\[data-theme="summer"\]\{([^}]+)\}/)[1],winter=html.match(/:root\[data-theme="winter"\]\{([^}]+)\}/)[1];
+ const row=a.json("themeChoices.find(t=>t[0]==='summer')");
+ assert.equal(row[1],'薰衣草紫');assert.ok(summer.includes('--green:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
+ assert.equal(a.run('seasonInfo[2][3]'),'#a987bf');
+ assert.match(a.run("themePreviewHtml('summer')"),/薰衣草紫/);
+ a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
 });
