@@ -117,7 +117,7 @@ function disconnectCalendar() {
   if(token && window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});
 }
 function todayCalendarEvents(){return calendarSession.syncedDay===date()?calendarSession.events:[];}
-function plannedActivities(){return LifeCalendar.plan(state.tasks,todayCalendarEvents(),state.calendar.imported,state.calendar.rules,done);}
+function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>scheduledToday(t)),todayCalendarEvents(),state.calendar.imported,state.calendar.rules,done);}
 function calendarForecastList() {
   let balance=energyToday().raw;
   return plannedActivities().map(t=>{
