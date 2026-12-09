@@ -194,7 +194,7 @@ test('V0.5 snapshot and imported learning data retained',()=>{
 
 test('floating quick-create overlays task content without consuming a layout row',()=>{
  const a=app(); const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/<\/main><div class="task-dock" id="taskDock" hidden><button[^>]*onclick="quickTaskForm\(\)"/);
+ assert.match(html,/<\/main><div class="task-dock" id="taskDock" hidden><button[^>]*onclick="quickAddMenu\(\)"/);
  assert.match(html,/\.task-screen main\{[^}]*overflow-y:auto[^}]*padding-bottom:80px/);
  assert.match(html,/\.task-dock\{position:fixed;[^}]*bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)[^}]*width:52px;height:52px[^}]*pointer-events:none/);
  assert.match(html,/\.task-fab\{pointer-events:auto/);
