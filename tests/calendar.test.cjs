@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.10');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.10');
+ assert.equal(a.run('APP_VERSION'),'0.7.11');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.11');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.100','0.7.10')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.10')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.10','0.7.10')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.110','0.7.11')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.11')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.11','0.7.11')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.10/);
+ assert.match(sw,/lifequest-v7\.11/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -556,16 +556,16 @@ test('journey card handles completed, unset and infeasible projects; responsive 
 
 test('season theme follows cycle day and manual override, with safe default for uncertain or disabled cycles',()=>{
  const a=app();
- assert.equal(a.run("state.themeMode"),'classic');
- assert.equal(a.run("activeTheme('auto')"),'classic');
+ assert.equal(a.run("state.themeMode"),'white');
+ assert.equal(a.run("activeTheme('auto')"),'white');
  a.run("state.rhythm.cycle.enabled=true;state.rhythm.cycle.length=28;state.rhythm.cycle.bleed=5;state.themeMode='auto'");
- for(const [day,expected] of [[1,'winter'],[8,'spring'],[14,'summer'],[23,'autumn'],[35,'classic']]){
+ for(const [day,expected] of [[1,'winter'],[8,'spring'],[14,'summer'],[23,'autumn'],[35,'white']]){
   a.run("state.rhythm.cycle.start=LifeCalendar.localDate?LifeCalendar.localDate():'';var tmp=new Date();tmp.setDate(tmp.getDate()-"+(day-1)+");state.rhythm.cycle.start=tmp.getFullYear()+'-'+String(tmp.getMonth()+1).padStart(2,'0')+'-'+String(tmp.getDate()).padStart(2,'0')");
   assert.equal(a.run('activeTheme()'),expected);
  }
  a.run("state.rhythm.days[date()]={...dayRecord(),season:'2'}");
  assert.equal(a.run("activeTheme()"),'summer');
- a.run("state.rhythm.cycle.enabled=false");assert.equal(a.run('activeTheme()'),'classic');
+ a.run("state.rhythm.cycle.enabled=false");assert.equal(a.run('activeTheme()'),'white');
  assert.equal(a.run("activeTheme('autumn')"),'autumn');
 });
 test('theme setting persists, does not modify balances, daily state, or cycle records',()=>{
@@ -576,7 +576,7 @@ test('theme setting persists, does not modify balances, daily state, or cycle re
  assert.equal(app(after).run("activeTheme()"),'winter');
  assert.equal(a.run("setThemeMode('unknown')"),false);
  assert.equal(a.run("activeTheme()"),'winter');
- assert.equal(app({...after,themeMode:'bad'}).run("state.themeMode"),'classic');
+ assert.equal(app({...after,themeMode:'bad'}).run("state.themeMode"),'white');
 });
 test('all four seasonal palettes are connected to the root, navigation, focus and appearance controls',()=>{
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
@@ -597,4 +597,17 @@ test('summer lavender palette is consistent with previews, seasonal accent and p
  assert.equal(a.run('seasonInfo[2][3]'),'#a987bf');
  assert.match(a.run("themePreviewHtml('summer')"),/薰衣草紫/);
  a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
+});
+
+test('warm white is default and automatic fallback, classic stays selectable and existing choices persist',()=>{
+ const a=app();assert.equal(a.run('state.themeMode'),'white');assert.equal(a.run("activeTheme('auto',-1)"),'white');
+ assert.deepEqual(a.json("[0,1,2,3].map(i=>activeTheme('auto',i))"),['winter','spring','summer','autumn']);
+ for(const mode of ['classic','white','auto','winter','spring','summer','autumn']){
+  const b=app({...a.json('state'),themeMode:mode});assert.equal(b.run('state.themeMode'),mode);
+ }
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),manifest=JSON.parse(fs.readFileSync(require.resolve('../manifest.webmanifest'),'utf8'));
+ const white=html.match(/:root\[data-theme="white"\]\{([^}]+)\}/)[1],row=a.json("themeChoices.find(t=>t[0]==='white')");
+ assert.ok(white.includes('--green:'+row[3]));assert.ok(white.includes('--bg:'+row[4]));assert.ok(white.includes('--light:'+row[5]));
+ assert.equal(manifest.background_color,row[4]);assert.equal(manifest.theme_color,row[4]);assert.match(html,/data-theme="white"/);
+ assert.match(a.run("themePreviewHtml('white')"),/暖瓷白/);assert.match(a.run("themePreviewHtml('classic')"),/常青绿/);
 });
