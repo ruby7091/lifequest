@@ -60,7 +60,7 @@
     }
     return [...unique.values()].sort(compare);
   }
-  function plan(tasks, events, imported, rules, isDone, now = new Date()) {
+  function plan(tasks, events, imported, rules, isDone, now = new Date(), classifyEvent = classify) {
     const b = bounds(now), result = [], taskKeys = new Set(tasks.map(t=>t.calendarKey).filter(Boolean));
     for (const t of tasks) {
       if (isDone(t) || (t.calendarKey && t.scheduledDay !== b.day)) continue;
@@ -68,7 +68,7 @@
     }
     for (const e of events) {
       if (e.day !== b.day || taskKeys.has(e.key) || imported.includes(e.key)) continue;
-      result.push({ name:e.title, ...classify(e,rules), energyMode:'auto', minutes:e.minutes,
+      result.push({ name:e.title, ...classifyEvent(e,rules), energyMode:'auto', minutes:e.minutes,
         order:e.allDay ? Infinity : Math.max(b.start,e.start), calendarKey:e.key });
     }
     // Unscheduled tasks and all-day events follow timed activities; stable order within ties.
