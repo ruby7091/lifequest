@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.8');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.8');
+ assert.equal(a.run('APP_VERSION'),'0.7.9');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.9');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.80','0.7.8')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.8')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.8','0.7.8')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.90','0.7.9')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.9')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.9','0.7.9')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.8/);
+ assert.match(sw,/lifequest-v7\.9/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -552,3 +552,39 @@ test('journey card handles completed, unset and infeasible projects; responsive 
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
+
+
+test('season theme follows cycle day and manual override, with safe default for uncertain or disabled cycles',()=>{
+ const a=app();
+ assert.equal(a.run("state.themeMode"),'classic');
+ assert.equal(a.run("activeTheme('auto')"),'classic');
+ a.run("state.rhythm.cycle.enabled=true;state.rhythm.cycle.length=28;state.rhythm.cycle.bleed=5;state.themeMode='auto'");
+ for(const [day,expected] of [[1,'winter'],[8,'spring'],[14,'summer'],[23,'autumn'],[35,'classic']]){
+  a.run("state.rhythm.cycle.start=LifeCalendar.localDate?LifeCalendar.localDate():'';var tmp=new Date();tmp.setDate(tmp.getDate()-"+(day-1)+");state.rhythm.cycle.start=tmp.getFullYear()+'-'+String(tmp.getMonth()+1).padStart(2,'0')+'-'+String(tmp.getDate()).padStart(2,'0')");
+  assert.equal(a.run('activeTheme()'),expected);
+ }
+ a.run("state.rhythm.days[date()]={...dayRecord(),season:'2'}");
+ assert.equal(a.run("activeTheme()"),'summer');
+ a.run("state.rhythm.cycle.enabled=false");assert.equal(a.run('activeTheme()'),'classic');
+ assert.equal(a.run("activeTheme('autumn')"),'autumn');
+});
+test('theme setting persists, does not modify balances, daily state, or cycle records',()=>{
+ const a=app();const before=a.json('state');
+ assert.equal(a.run("setThemeMode('winter')"),true);
+ assert.equal(a.run("activeTheme()"),'winter');
+ const after=a.json('state');assert.deepEqual(after,{...before,themeMode:'winter'});
+ assert.equal(app(after).run("activeTheme()"),'winter');
+ assert.equal(a.run("setThemeMode('unknown')"),false);
+ assert.equal(a.run("activeTheme()"),'winter');
+ assert.equal(app({...after,themeMode:'bad'}).run("state.themeMode"),'classic');
+});
+test('all four seasonal palettes are connected to the root, navigation, focus and appearance controls',()=>{
+ const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]'));
+ assert.match(html,/\.nav button\.active \.nav-icon\{background:var\(--nav-selected\)/);
+ assert.match(html,/stroke="var\(--green\)" stroke-width="7"/);
+ assert.match(a.run('profileView()'),/主题设置/);
+ assert.match(a.run('rhythmView()'),/主题外观/);
+ a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
+ assert.match(a.run("themePreviewHtml('winter')"),/雾霜蓝/);
+});
