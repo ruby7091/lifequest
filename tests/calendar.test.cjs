@@ -582,7 +582,7 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]'));
  assert.match(html,/\.nav button\.active \.nav-icon\{background:var\(--nav-selected\)/);
- assert.match(html,/stroke="var\(--green\)" stroke-width="7"/);
+ assert.match(html,/stroke="var\(--green\)" stroke-width="6"/);
  assert.match(a.run('profileView()'),/主题设置/);
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
