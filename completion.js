@@ -3,13 +3,13 @@
 function completionReceipt(t,day=date()){
  const r=state.rewardSettings,k=rewardType(t),i=t.cat;
  const credited=state.log.filter(l=>l.type==='focus'&&t.id&&l.taskId===t.id&&(t.repeat!=='daily'||l.date===day));
- return {mode:t.rewardMode==='auto'?'auto':'manual',coins:Number(t.coins)||0,xp:Number(t.xp)||0,
+ return {mode:t.rewardMode==='auto'?'auto':'manual',coins:Math.max(0,Math.min(100000,Math.round(Number(t.coins)||0))),xp:Math.max(0,Math.min(100000,Math.round(Number(t.xp)||0))),
   coinFactors:[k[2],r.globalCoins,r.coins[i]??1],xpFactors:[k[3],r.globalXp,r.xp[i]??1],
   creditCoins:credited.reduce((a,l)=>a+(l.coins||0),0),creditXp:credited.reduce((a,l)=>a+(l.xp||0),0)};
 }
 function receiptValid(r){return r&&['auto','manual'].includes(r.mode)&&[r.coins,r.xp,r.creditCoins,r.creditXp].every(x=>Number.isSafeInteger(x)&&x>=0)&&[r.coinFactors,r.xpFactors].every(a=>Array.isArray(a)&&a.length===3&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=3))}
 function receiptAmount(r,m){let n=Math.max(0,Math.min(1440,Number(m)||0));return {coins:Math.max(0,(r.mode==='auto'?Math.round(r.coinFactors.reduce((v,x)=>v*x,n)):r.coins)-r.creditCoins),xp:Math.max(0,(r.mode==='auto'?Math.round(r.xpFactors.reduce((v,x)=>v*x,n)):r.xp)-r.creditXp)}}
-function completionRecord(t){return t&&done(t)?state.log.find(l=>l.type==='task'&&l.taskId===t.id&&l.date===t.done):null}
+function completionRecord(t){return t&&done(t)?state.log.find(l=>l.type==='task'&&l.taskId===t.id&&l.date===t.done&&/^[a-z0-9]+$/.test(l.id||'')):null}
 function correctionRecord(id){return state.log.find(l=>l.type==='task'&&l.id===id)}
 function correctionCat(l){return Number.isInteger(l.cat)&&l.cat>=0&&l.cat<7?l.cat:null}
 function correctionAllowed(l,c,x,count=0){let cat=correctionCat(l);return Number.isSafeInteger(c)&&Number.isSafeInteger(x)&&state.coins+c>=0&&state.xp+x>=0&&state.completions+count>=0&&(x===0||(cat!==null&&(state.attr[cat]||0)+x>=0))}
