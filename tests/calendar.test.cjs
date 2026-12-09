@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.14');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.14');
+ assert.equal(a.run('APP_VERSION'),'0.7.15');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.15');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.140','0.7.14')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.14')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.14','0.7.14')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.150','0.7.15')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.15')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.15','0.7.15')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.14/);
+ assert.match(sw,/lifequest-v7\.15/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.7\.7/);
+ assert.match(html,/journey\.js\?v=0\.7\.15/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -655,4 +655,40 @@ test('profile folds start collapsed, preserve expansion across rendering and nev
  a.run("profileToggle(foldEvent,'updates')");assert.equal(a.run('foldNode.open'),false);assert.doesNotMatch(a.run('profileView()'),/data-profile-fold="updates" open/);
  assert.deepEqual(a.json('state'),before);
  assert.doesNotMatch(app(before).run('profileView()'),/data-profile-fold="updates" open/);
+});
+
+test('shared tag library migrates tasks, task history and focus notes, deduplicates and remembers deleted assignments',()=>{
+ const a=app();a.run("state.tasks=[{id:'lesson',...quickTaskDraft('英语备课',30),tags:['备课','English'],done:''}];state.log=[{id:'old',type:'task',text:'上课',date:date(),coins:0,xp:0,tags:['授课','english']},{id:'focus',type:'focus',text:'专注 阅读',date:date(),coins:0,xp:0,tags:'阅读，灵感'}];delete state.tagLibrary");
+ const b=app(a.json('state'));
+ assert.equal(b.run('tagIndex(state).size'),5);assert.equal(b.run("tagIndex(state).get('english').tasks"),1);assert.equal(b.run("tagIndex(state).get('english').history"),1);
+ b.run("rememberTags(['长期积累']);state.tasks=[];state.log=[];save()");
+ const c=app(b.json('state'));assert.equal(c.run('tagIndex(state).size'),6);assert.match(c.run("tagEditor({tags:[]})"),/搜索或创建标签/);
+ assert.deepEqual(c.json("tagSuggestions('English').map(x=>x.name)"),['English']);
+});
+test('tag suggestions prioritize related task names, exclude selected tags and use historical labels',()=>{
+ const a=app();a.run("state.tasks=[{id:'lesson',...quickTaskDraft('英语备课',30),tags:['教研','英语'],done:''}];state.log=[{type:'task',text:'英语备课',tags:['课件'],date:date(),coins:0,xp:0}];state.tagLibrary=[{name:'常用',uses:100,last:123}]");
+ assert.equal(a.run("tagSuggestions('',[],'英语备课')[0].related"),true);
+ assert.deepEqual(a.json("tagSuggestions('英语',['英语'],'英语备课')"),[]);
+ assert.deepEqual(a.json("tagSuggestions('课',[],'英语备课').map(t=>t.name)"),['课件']);
+ assert.match(a.run("tagEditor({name:'英语备课',tags:['英语']})"),/data-tag="英语"/);
+ assert.match(a.run("tagEditorSuggestions('新标签',[],'')"),/创建「新标签」/);
+});
+test('tag chips can be selected, removed and committed without mutating the library before saving',()=>{
+ const a=app();a.run("state.tagLibrary=[{name:'English',uses:3,last:0}];var tagForm={elements:{tags:{value:'[]'},tagQuery:{value:'english',dataset:{mode:'task',initialCount:'0'}}}}");
+ assert.equal(a.run('commitTagQuery(tagForm)'),true);assert.deepEqual(a.json('tagSelection(tagForm)'),['English']);
+ a.run("tagForm.elements.tagQuery.value='新标签，阅读';commitTagQuery(tagForm)");assert.deepEqual(a.json('tagSelection(tagForm)'),['English','新标签','阅读']);
+ a.run("removeEditorTag(tagForm,'english')");assert.deepEqual(a.json('tagSelection(tagForm)'),['新标签','阅读']);
+ assert.equal(a.run('state.tagLibrary.length'),1);
+ a.run("rememberTags(tagEditorValue(tagForm))");assert.equal(a.run('tagIndex(state).size'),3);
+ a.run("tagForm.elements.tagQuery.value='长'.repeat(31)");assert.equal(a.run('tagEditorValue(tagForm)'),null);
+});
+test('renaming, merging and deleting update all shared references without changing rewards or notes',()=>{
+ const a=app();a.run("state.tasks=[{id:'lesson',...quickTaskDraft('备课',30),tags:['备课','教学'],done:''}];state.log=[{id:'old',type:'task',text:'备课',date:date(),coins:7,xp:5,tags:['备课','教学'],note:'备课笔记'},{id:'focus',type:'focus',text:'专注',date:date(),coins:2,xp:1,tags:'备课，灵感',note:'备课想法'}];state.coins=9;state.xp=6;state.tagLibrary=tagStorage(tagIndex(state));taskTagFilter=taskTagKey('备课')");
+ assert.equal(a.run("changeTag(taskTagKey('备课'),'教学')"),true);
+ assert.deepEqual(a.json('state.tasks[0].tags'),['教学']);assert.deepEqual(a.json('state.log[0].tags'),['教学']);assert.equal(a.run('state.log[1].tags'),'教学，灵感');assert.equal(a.run('taskTagFilter'),'教学');
+ assert.equal(a.run("changeTag(taskTagKey('教学'),'教研')"),true);assert.equal(a.run("tagIndex(state).has('教学')"),false);
+ assert.equal(a.run("changeTag(taskTagKey('教研'),null)"),true);assert.deepEqual(a.json('state.tasks[0].tags'),[]);assert.equal(a.run('state.log[1].tags'),'灵感');assert.equal(a.run('taskTagFilter'),'');
+ assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].note,state.log[1].note]'),[9,6,'备课笔记','备课想法']);
+ const b=app(a.json('state'));assert.equal(b.run("tagIndex(state).has('教研')"),false);
+ assert.match(b.run('profileView()'),/标签管理/);b.run('tagManager()');assert.match(b.run("el('modal').innerHTML"),/灵感/);
 });
