@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -86,7 +86,7 @@ test('import is explicit, no reward/EP until manual completion; ledger survives 
   assert.equal(a.run('plannedActivities().length'),1);
   assert.equal(a.run('energyToday().planned'),-4);
   a.run('complete(state.tasks[0].id);complete(state.tasks[0].id)');
-  assert.equal(a.run('state.coins'),before[0]+10);assert.equal(a.run('state.completions'),before[2]+1);
+  assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.completions'),before[2]+1);
   assert.equal(a.run('energyToday().raw'),before[3]-4);assert.equal(a.run('plannedActivities().length'),0);
   a.run('state.tasks=[];importCalendarEvent(0);save()');assert.equal(a.run('state.tasks.length'),0);
   const restored=app(a.json('state'));assert.equal(restored.run('state.calendar.imported.length'),1);
@@ -137,8 +137,8 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.6',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v6/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+test('service worker only caches app shell, cache bumped for V0.7',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -158,8 +158,8 @@ test('journey rolling estimate distinguishes actual and planned pace and respect
 test('journey session settlement links a note and progress once, ordinary focus still no EP',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=1;state.timer.noteDraft='synthetic thought';");
  const before=a.json('[state.coins,state.xp,energyToday().raw]');
- a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.xp'),before[1]+30);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
- a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+30);
+ a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+27);assert.equal(a.run('state.xp'),before[1]+27);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
+ a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+27);
  a.run("state.timer.end=1;state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
 });
 
@@ -176,7 +176,7 @@ test('quick matching differentiates work, learning and recovery; feedback calibr
  a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
  const before=a.json('[state.coins,state.xp,state.completions]');
  a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
- assert.equal(a.run('state.coins'),before[0]+10);assert.equal(a.run('state.xp'),before[1]+10);assert.equal(a.run('state.completions'),before[2]+1);
+ assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.xp'),before[1]+30);assert.equal(a.run('state.completions'),before[2]+1);
  assert.equal(a.run('state.log[0].estimatedEnergy'),-4);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].note'),'synthetic note');assert.equal(a.run('energyToday().raw'),33);
  assert.equal(a.run("energyOf(quickTaskDraft('备课',30))"),-3.5);
  a.run("state.tasks[0].smartEstimate=false");assert.equal(a.run('energyOf(state.tasks[0])'),-4);
@@ -222,15 +222,48 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.6.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.6.5');
+ assert.equal(a.run('APP_VERSION'),'0.7.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.6.10','0.6.5')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.6.5')"),-1);
- assert.equal(a.run("compareAppVersion('0.6.5','0.6.5')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.10','0.7.0')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.0')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.0','0.7.0')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v6\.5/);
+ assert.match(sw,/lifequest-v7\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
+});
+
+test('reward multipliers are independent, actual minutes determine auto rewards, EP unchanged',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);state.tasks.push({id:'testtask',...quickTaskDraft('百词斩',30),done:''})");
+ assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:27,xp:27});
+ a.run("setRewardMultiplier(1,'coins',2);setRewardMultiplier(-1,'xp',1)");
+ assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:36,xp:54});
+ a.run("complete('testtask',{minutes:15,energy:-1,note:'test',calibrate:true});complete('testtask')");
+ assert.equal(a.run('state.coins'),18);assert.equal(a.run('state.xp'),27);assert.equal(a.run('state.attr[1]'),27);
+ assert.equal(a.run('energyToday().raw'),39);assert.deepEqual(a.json('displayTaskReward(state.tasks[0]).coins'),18);
+ a.run("resetRewardSettings()");assert.equal(a.run('displayTaskReward(state.tasks[0]).coins'),18);
+ assert.equal(a.run('valid(state)'),true);
+});
+test('existing fixed tasks stay fixed, explicit conversion preserves historical balances and records',()=>{
+ const old=app().json('state');delete old.rewardSettings;old.coins=123;old.xp=456;delete old.tasks[0].rewardMode;
+ const a=app(old);assert.equal(a.run('state.tasks[0].rewardMode'),'manual');assert.equal(a.storage.get('lifequest-v1-pre-v07'),JSON.stringify(old));
+ a.run("setRewardMultiplier(1,'coins',3)");assert.equal(a.run('taskReward(state.tasks[0]).coins'),old.tasks[0].coins);
+ a.run('convertLegacyRewards()');assert.equal(a.run('state.tasks[0].rewardMode'),'auto');assert.equal(a.run('state.coins'),123);assert.equal(a.run('state.xp'),456);
+ assert.equal(app(a.json('state')).run('state.rewardSettings.coins[1]'),3);
+});
+test('linked focus logs minutes without duplicate payout, legacy credits offset later task reward',()=>{
+ const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=1;state.timer.remaining=0;tick()");
+ assert.equal(a.run('state.coins'),0);assert.equal(a.run('state.xp'),0);assert.equal(a.run('state.focusMinutes'),30);assert.equal(a.run('state.log[0].minutes'),30);
+ a.run("state.log.push({type:'focus',taskId:'linked',date:date(),coins:5,xp:4});complete('linked',{minutes:60,energy:-4})");
+ assert.equal(a.run('state.coins'),25);assert.equal(a.run('state.xp'),26);
+ assert.equal(a.run('displayTaskReward(state.tasks[0]).coins'),25);
+});
+test('profile reward settings use independent accessible native range inputs',()=>{
+ const a=app();const view=a.run('rewardSettingsView()');
+ assert.equal((view.match(/type="range"/g)||[]).length,16);assert.match(view,/step="0.1"/);
+ assert.match(view,/全局倍率/);assert.match(view,/木 · 学习/);assert.match(view,/土 · 生活/);
+ a.run("setRewardMultiplier(4,'xp',0);setRewardMultiplier(4,'coins',3)");
+ assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('做饭',60),cat:4})"),{coins:72,xp:0});
 });
