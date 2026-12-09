@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.7.13');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.13');
+ assert.equal(a.run('APP_VERSION'),'0.7.14');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.7.14');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.7.130','0.7.13')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.7.13')"),-1);
- assert.equal(a.run("compareAppVersion('0.7.13','0.7.13')"),0);
+ assert.equal(a.run("compareAppVersion('0.7.140','0.7.14')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.7.14')"),-1);
+ assert.equal(a.run("compareAppVersion('0.7.14','0.7.14')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v7\.13/);
+ assert.match(sw,/lifequest-v7\.14/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -640,4 +640,19 @@ test('shop icons and edit controls are fixed independently of redeem buttons; st
  assert.match(view,/class="shop-price">◈ 45<\/span>/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.shopicon\{width:48px;height:48px;min-width:48px;max-width:48px;flex:0 0 48px/);assert.match(html,/\.shopcard \.shop-edit\{width:44px;height:44px/);assert.doesNotMatch(html,/\.shopcard button\{width:100%/);
  a.run("state.inventory=[{id:'gift',name:'咖啡时光',icon:'☕',desc:'享受饮品',price:45,used:false}]");assert.match(a.run('bagView()'),/class="shopicon" aria-hidden="true">☕/);
+});
+
+test('profile folds start collapsed, preserve expansion across rendering and never change user data',()=>{
+ const a=app(),before=a.json('state'),view=a.run('profileView()');
+ for(const key of ['achievements','records','ledger','rewards','multipliers','reward-tools','appearance','updates','data']){
+  assert.ok(view.includes('data-profile-fold="'+key+'"'));assert.ok(!view.includes('data-profile-fold="'+key+'" open'));
+ }
+ assert.match(view,/七元素属性/);assert.match(view,/累计专注分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
+ assert.match(view,/onclick="exportData\(\)"/);assert.match(view,/onclick="activityTypesForm\(\)"/);assert.match(view,/onclick="smartRulesForm\(\)"/);assert.match(view,/onclick="randomSettingsForm\(\)"/);
+ assert.match(view,/onclick="taskArchive\(\)"/);assert.match(view,/onclick="focusArchive\(\)"/);
+ a.run("var foldNode={open:false};var foldEvent={preventDefault(){},currentTarget:{parentElement:foldNode}};profileToggle(foldEvent,'updates')");
+ assert.equal(a.run('foldNode.open'),true);assert.match(a.run('profileView()'),/data-profile-fold="updates" open/);
+ a.run("profileToggle(foldEvent,'updates')");assert.equal(a.run('foldNode.open'),false);assert.doesNotMatch(a.run('profileView()'),/data-profile-fold="updates" open/);
+ assert.deepEqual(a.json('state'),before);
+ assert.doesNotMatch(app(before).run('profileView()'),/data-profile-fold="updates" open/);
 });
