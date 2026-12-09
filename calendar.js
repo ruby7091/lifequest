@@ -129,7 +129,7 @@ function calendarForecastList() {
 function importCalendarEvent(index) {
   const e=todayCalendarEvents()[index];if(!e||calendarSession.busy)return;
   if(state.calendar.imported.includes(e.key)||state.tasks.some(t=>t.calendarKey===e.key)||state.log.some(l=>l.calendarKey===e.key)){toast('此日程已导入，不会重复创建或奖励。');return;}
-  const t={id:uid(),name:e.title.slice(0,100),...LifeCalendar.classify(e,state.calendar.rules),coins:10,xp:10,
+  const t={id:uid(),name:e.title.slice(0,100),...LifeCalendar.classify(e,state.calendar.rules),coins:10,xp:10,rewardMode:'auto',
     energyMode:'auto',energy:0,minutes:e.minutes,repeat:'once',done:'',calendarKey:e.key,
     scheduledDay:e.day,scheduledStart:e.allDay?null:e.start,scheduledEnd:e.end,calendarAllDay:e.allDay};
   state.tasks.push(t);state.calendar.imported.push(e.key);save();render();toast('已导入待办。手动完成后才结算奖励与 EP。');
