@@ -1151,7 +1151,7 @@ test('open home timeline separates backlog and date dots reflect planned categor
  assert.deepEqual(a.json('agendaDateCategories(date())'),[0]);assert.deepEqual(a.json('agendaDateCategories(next)'),[1]);assert.match(a.run('dateStrip()'),/agenda-date-dots/);
  assert.doesNotMatch(a.run('timelineHome()'),/未安排事项/);assert.match(a.run('homeInbox()'),/未安排事项/);
  a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/未安排事项/);a.run("setHomeMode('timeline')");assert.doesNotMatch(a.run('tasksView()'),/未安排事项/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-content\{background:transparent;border:0/);assert.match(css,/border-left:1\.5px dashed/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-content\{background:transparent;border:0/);assert.match(css,/border-left:3px dashed/);
 });
 test('create directly in a gap preserves unknown duration and rejects overlap',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[]");
