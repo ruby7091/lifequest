@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.2');
+ assert.equal(a.run('APP_VERSION'),'0.15.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.2/);
+ assert.match(sw,/lifequest-v15\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1424,7 +1424,7 @@ test('under-one-minute abandoned focus grants no ordinary rewards but explicit d
 });
 
 test('one focus control pauses into an action sheet and resumes without settling',()=>{
- const a=app();assert.match(a.run('focusView()'),/开始专注/);a.run('focusControl()');assert.ok(a.run('state.timer.end'));assert.match(a.run('focusView()'),/暂停 \/ 结束/);
+ const a=app();assert.match(a.run('focusView()'),/开始专注/);a.run('focusControl()');assert.ok(a.run('state.timer.end'));assert.match(a.run('focusView()'),/onclick="focusControl\(\)">暂停<\/button>/);
  a.run('state.timer.end=Date.now()+900000;state.timer.duration=25;state.timer.remaining=1500;focusControl()');assert.equal(a.run('state.timer.end'),null);assert.equal(a.run('focusElapsedMinutes()'),10);assert.match(a.run("el('modal').innerHTML"),/继续专注/);assert.match(a.run("el('modal').innerHTML"),/结束本轮专注/);assert.match(a.run('focusView()'),/继续 \/ 结束/);
  a.run('closeModal();focusControl();focusResume()');assert.ok(a.run('state.timer.end'));assert.equal(a.run('tomatoCount()'),0);assert.equal(a.run('state.poisonTomatoes'),0);
 });
