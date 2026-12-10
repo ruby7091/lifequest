@@ -1531,7 +1531,7 @@ test('tomato exchange actions respect balances and preserve reward coins system'
  const v=a.run("el('modal').innerHTML");assert.match(v,/食用/);assert.match(v,/兑换金币/);assert.match(v,/种子商店/);assert.match(v,/净化毒番茄/);
  assert.equal(a.run("tomatoSpend('sell',1)"),true);assert.equal(a.run('state.coins'),89);assert.equal(a.run('tomatoCount()'),2.5);assert.equal(a.run('poisonPurify(1)'),true);assert.equal(a.run('tomatoCount()'),.5);assert.equal(a.run('state.poisonTomatoes'),1);
  a.run('render();focusTomatoWallet()');assert.match(a.run("el('modal').innerHTML"),/tomato-count">0\.5/);assert.match(a.run('tomatoActions()'),/class="tomato-purify"[^>]*disabled/);assert.match(a.run("el('focus-tomato-wallet').innerHTML"),/<\/svg> 0\.5$/);
- a.run("closeModal();switchPage('reward')");assert.match(a.run('rewardView()'),/<\/svg> 89/);assert.doesNotMatch(a.run('rewardView()'),/tomatoSpendForm|poisonPurifyForm|gardenShop/);
+ a.run("closeModal();switchPage('reward')");assert.equal(a.run("el('wallet').innerHTML"),a.run("resourceIcon('coin')+' 89'"));assert.doesNotMatch(a.run('rewardView()'),/tomatoSpendForm|poisonPurifyForm|gardenShop/);
 });
 
 test('backfill accepts actual times outside the source gap, warns about plans, and confirms actual overlaps',()=>{
