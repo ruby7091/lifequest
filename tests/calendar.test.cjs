@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.3');
+ assert.equal(a.run('APP_VERSION'),'0.14.4');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.4');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.3/);
+ assert.match(sw,/lifequest-v14\.4/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1285,7 +1285,7 @@ test('completion energy uses explicit feedback only, fixed task EP cannot be ove
 });
 test('normal completion retains six feelings and a single note row, custom time displays calculated duration inline',()=>{
  const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:'',energyMode:'auto'}];taskCompletionForm('work')");let html=a.run("el('modal').innerHTML");assert.equal([...html.matchAll(/data-feeling="/g)].length,6);assert.doesNotMatch(html,/自定义实际 EP|用于校准以后预计能量|name="learn"/);assert.match(html,/class="completion-note"/);
- html=a.run("completionTimeFields(date(),null,null,48,'custom','taskcompletion')");assert.match(html,/data-actual-duration ><span>实际时长<\/span><strong data-actual-duration-value>48 分钟/);assert.match(html,/data-actual-minutes hidden/);assert.match(a.run("completionTimeFields(date(),null,null,48,'unknown','taskcompletion')"),/data-actual-duration hidden/);
+ html=a.run("completionTimeFields(date(),null,null,48,'custom','taskcompletion')");assert.match(html,/data-actual-duration-value aria-label="实际时长" aria-live="polite">—/);assert.match(html,/data-actual-minutes hidden/);assert.match(a.run("completionTimeFields(date(),null,null,48,'unknown','taskcompletion')"),/data-actual-duration hidden/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.actual-time-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.completion-note summary\{[^}]*min-height:46px/);
 });
 
@@ -1294,4 +1294,12 @@ test('moving current-time line is deep red and has no visible now label',()=>{
  const gap=a.run("agendaTimelineRows([],b2,true,s2)"),slot=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");
  assert.match(gap,/class="agenda-marker now" aria-label="当前时间 /);assert.match(gap,/<div class="agenda-marker-label"><\/div>/);assert.doesNotMatch(gap,/>现在</);assert.doesNotMatch(slot,/>现在<|agenda-now-caption/);assert.match(slot,/agenda-now-clock/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:3px/);
+});
+
+test('custom completion time puts compact duration between equal time fields, recalculates and rejects invalid times',()=>{
+ const a=app();assert.deepEqual(a.json("[0,48,60,108,180,1440,-1,NaN,null].map(compactActualDuration)"),['0m','48m','1h','1h 48m','3h','24h','—','—','—']);
+ a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T15:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planDay:date(),planTime:'09:00'}];var p={start:+new Date(date()+'T10:25:00'),end:+new Date(date()+'T12:13:00')};var disp={textContent:''},err={hidden:true,textContent:''},f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'custom'},actualStart:{value:'10:25'},actualEnd:{value:'12:13'},minutes:{value:'90'}},querySelector:k=>k==='[data-actual-duration-value]'?disp:err}");
+ try{let html=a.run("completionTimeFields(date(),null,p,108,'custom','taskcompletion')");assert.match(html,/name="actualStart"[\s\S]*actual-duration-middle[\s\S]*1h 48m[\s\S]*name="actualEnd"/);assert.doesNotMatch(html,/actual-duration-result/);assert.match(html,/data-actual-minutes hidden/);assert.equal(a.run('actualTimeRead(f).minutes'),108);assert.equal(a.run('disp.textContent'),'1h 48m');assert.equal(a.run("f.elements.actualEnd.value='10:25';actualTimeRead(f).minutes"),0);assert.equal(a.run('disp.textContent'),'0m');assert.equal(a.run("f.elements.actualEnd.value='10:00';actualTimeRead(f)"),null);assert.equal(a.run('disp.textContent'),'—');assert.equal(a.run("f.elements.actualEnd.value='';actualTimeRead(f)"),null);assert.equal(a.run('disp.textContent'),'—');assert.equal(a.run("f.elements.actualEnd.value='16:00';actualTimeRead(f)"),null);assert.equal(a.run('disp.textContent'),'—');
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.actual-time-grid\{grid-template-columns:minmax\(0,1fr\) 70px minmax\(0,1fr\)/);
+ }finally{a.run('Date.now=oldNow')}
 });
