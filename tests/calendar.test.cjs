@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.1');
+ assert.equal(a.run('APP_VERSION'),'0.17.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.1/);
+ assert.match(sw,/lifequest-v17\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1673,7 +1673,7 @@ test('actual failed completion stays recoverable without a false success toast',
 test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
 test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
 
- test('deadline reminder has readable scoped typography and centered accessible completion controls',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.home-deadlines summary\{font-size:16px/);assert.match(html,/\.home-deadlines \.statline\{align-items:center/);assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:17px[^}]*color:var\(--ink\)[^}]*overflow-wrap:anywhere/);assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:14px/);assert.match(html,/\.home-deadlines \.agenda-check\{[^}]*min-height:44px/);const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/截止提醒 · 1 项/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/taskCompletionForm\('due'\)/)});
+ test('deadline reminder has readable scoped typography and centered accessible completion controls',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.home-deadlines summary\{font-size:14px/);assert.match(html,/\.home-deadlines \.statline\{align-items:center/);assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:15px[^}]*color:var\(--ink\)[^}]*overflow-wrap:anywhere/);assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:11\.5px/);assert.match(html,/\.home-deadlines \.agenda-check\{[^}]*min-height:44px/);const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/截止提醒 · 1 项/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/taskCompletionForm\('due'\)/)});
 
  test('deadline and flexible task controls share element-colored circles and schedule calendar',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="statline" data-element="0"/);assert.match(v,/class="agenda-check" aria-label="完成任务"/);assert.doesNotMatch(v,/class="check"|>○<\/button>/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17\.5 13\.5v8M13\.5 17\.5h8/);});
 
@@ -1721,4 +1721,19 @@ test('deep review reports failed storage without falsely marking persisted and e
  const a=app();a.run("var w=bweek(date())");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
  assert.equal(a.run("deepReviewPut('week',w,{memory:'<script>x</script>',feeling:'',change:''},true)"),false);assert.equal(a.storage.get('lifequest-v1'),before);assert.match(a.run("deepReviewFormMarkup('week',w)"),/&lt;script&gt;/);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("deepReviewPut('week',w,{memory:'<script>x</script>',feeling:'',change:''},true)"),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).periodReviews.length,1);
+});
+
+
+test('deadline and flexible task typography and row spacing match on regular and narrow screens',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.home-deadlines summary\{font-size:14px;font-weight:600;min-height:44px;line-height:1\.3/);
+ assert.match(html,/\.agenda-fold-title\{font-size:14px;font-weight:600;line-height:1\.3/);
+ assert.match(html,/\.home-deadlines \.statline\{align-items:center;gap:10px;padding:2px 0;min-height:48px/);
+ assert.match(html,/\.agenda-flex-row\.compact-flexible\{padding:2px 0/);
+ assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:15px;font-weight:650;line-height:1\.3/);
+ assert.match(html,/\.compact-flexible \.agenda-title strong\{font-size:15px;line-height:1\.3/);
+ assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:11\.5px;font-weight:400;line-height:1\.3/);
+ assert.match(html,/\.compact-flexible \.agenda-meta\{[^}]*font-size:11\.5px;line-height:1\.3/);
+ assert.match(html,/\.compact-flexible \.agenda-title strong,\.home-deadlines \.plan-title\{font-size:14\.5px/);
+ assert.match(html,/\.home-deadlines \.statline>small\{font-size:11px/);
 });
