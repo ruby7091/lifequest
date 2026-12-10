@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.11.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.1');
+ assert.equal(a.run('APP_VERSION'),'0.11.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v11\.1/);
+ assert.match(sw,/lifequest-v11\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1056,4 +1056,14 @@ test('agenda compact rows keep actions and hide rewards while preserving full ta
 test('future timeline shares layout without completing recurring tasks early',()=>{
  const a=app();a.run("var next=addPlanDays(date(),1);state.tasks=[{id:'future',...quickTaskDraft('备课',60),done:'',planDay:next,planTime:'09:00'},{id:'repeat',...quickTaskDraft('阅读',30,'daily'),done:'',planTime:'10:00'}]");
  const html=a.run('futureTimeline(next)');assert.match(html,/agenda-timed-row/);assert.match(html,/提前完成/);assert.match(html,/非今日任务" disabled/);assert.doesNotMatch(html,/现在/);assert.equal(a.run('plannedActivities().length'),1);
+});
+
+test('compact flexible spacing and timed duration heading stay independent',()=>{
+ const a=app();a.run("var sample={id:'sample',...quickTaskDraft('制作复习课件',60),done:'',planDay:date(),planTime:'09:00'}");
+ const flex=a.run('compactFlexibleRow(sample)'),timed=a.run('agendaTaskContent(sample)');
+ assert.match(flex,/agenda-flex-row compact-flexible/);assert.doesNotMatch(flex,/class="agenda-duration"/);
+ assert.match(timed,/<span class="agenda-name-line"><strong>制作复习课件<\/strong><span class="agenda-duration">60 分钟<\/span><\/span>/);
+ assert.doesNotMatch(timed,/agenda-meta"><span>60 分钟/);assert.match(timed,/taskCompletionForm/);
+ assert.match(a.run('agendaTaskContent({...sample,minutes:null})'),/class="agenda-duration">时长待设/);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{height:44px;min-height:44px\}/);
 });
