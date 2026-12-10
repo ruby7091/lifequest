@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.38/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.39/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -156,11 +156,11 @@ test('journey rolling estimate distinguishes actual and planned pace and respect
  a.run("p.baseline=24");assert.equal(a.run("jforecast(p,'2026-12-09').remaining"),0);
 });
 test('journey session settlement links a note and progress once, ordinary focus still no EP',()=>{
- const a=app();a.run("state.tasks=[];state.log=[];state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=1;state.timer.noteDraft='synthetic thought';");
+ const a=app();a.run("state.tasks=[];state.log=[];state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.noteDraft='synthetic thought';");
  const before=a.json('[state.coins,state.xp,energyToday().raw]');
  a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+27);assert.equal(a.run('state.xp'),before[1]+27);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
  a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+27);
- a.run("state.timer.end=1;state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
+ a.run("state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
 });
 
 test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.38');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.38');
+ assert.equal(a.run('APP_VERSION'),'0.16.39');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.39');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.38/);
+ assert.match(sw,/lifequest-v16\.39/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -254,7 +254,7 @@ test('existing fixed tasks stay fixed, explicit conversion preserves historical 
  assert.equal(app(a.json('state')).run('state.rewardSettings.coins[1]'),3);
 });
 test('linked focus logs minutes without duplicate payout, legacy credits offset later task reward',()=>{
- const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=1;state.timer.remaining=0;tick()");
+ const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");
  assert.equal(a.run('state.coins'),0);assert.equal(a.run('state.xp'),0);assert.equal(a.run('state.focusMinutes'),30);assert.equal(a.run('state.log[0].minutes'),30);
  a.run("state.log.push({type:'focus',taskId:'linked',date:date(),coins:5,xp:4});complete('linked',{minutes:60,energy:-4})");
  assert.equal(a.run('state.coins'),25);assert.equal(a.run('state.xp'),26);
@@ -515,7 +515,7 @@ test('repeating tasks only lock a random receipt for the same occurrence; focus 
  assert.ok(a.run('lockedReceipt(state.tasks[0])'));
  assert.equal(a.run("lockedReceipt(state.tasks[0],'2000-01-01')"),null);
  a.run("state.timer.task='daily'");assert.deepEqual(a.json('timerRewardRange(state.timer)'),{coins:[0,0],xp:[0,0]});
- a.run("state.timer.task='';state.timer.cat=0;state.timer.duration=60;state.timer.end=1;state.timer.remaining=0;tick()");
+ a.run("state.timer.task='';state.timer.cat=0;state.timer.duration=60;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");
  assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].type'),'focus');assert.equal(a.run('receiptValid(state.log[0].rewardReceipt)'),true);assert.equal(a.run('state.focusMinutes'),60);
 });
 test('task reward choice validation, legacy migration and settings controls',()=>{
@@ -1667,3 +1667,8 @@ test('same-name new tasks and note-derived tasks use actual energy feedback',()=
 test('prior-day pending backfill survives reload and settles once on original day',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'pending',...quickTaskDraft('补录',null),planInbox:true,done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}];state.log=[];save()");const b=app(a.json('state'));assert.match(b.run('tasksView()'),/待确认补录/);b.run("taskCompletionForm('pending')");assert.match(b.run("el('modal').innerHTML"),/补录 /);assert.equal(b.run("complete('pending',{minutes:30,energy:-2})"),true);assert.equal(b.run('state.log[0].date'),a.run('yesterday'));assert.equal(b.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(b.run("complete('pending',{minutes:30,energy:-2})"),undefined);assert.equal(b.run('state.log.length'),1)});
 test('repeat time and duration overrides affect only one day and survive reload',()=>{const a=app();a.run("state.tasks=[{id:'repeat',...quickTaskDraft('阅读',30,'daily'),done:'',planTime:'08:00'}];var tomorrow=addPlanDays(date(),1)");assert.equal(a.run("saveTaskSchedule('repeat','10:00',45)"),true);assert.equal(a.run('state.tasks[0].minutes'),30);assert.equal(a.run('state.tasks[0].planTime'),'08:00');assert.equal(a.run('plannedMinutes(state.tasks[0])'),45);assert.equal(a.run('plannedMinutes(state.tasks[0],tomorrow)'),30);assert.equal(a.run('displayedPlacement(state.tasks[0]).end-displayedPlacement(state.tasks[0]).start'),2700000);const b=app(a.json('state'));assert.equal(b.run('plannedMinutes(state.tasks[0])'),45);assert.equal(b.run('planSnapshot(state.tasks[0]).minutes'),45)});
 test('late deadline confirmation is shared by scheduling and adding to today',()=>{const a=app();a.run("state.tasks=[{id:'late',...quickTaskDraft('逾期任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),-1)}]");let prompts=0;a.context.confirm=()=>{prompts++;return false};assert.equal(a.run("saveTaskSchedule('late','10:00',30)"),false);assert.equal(a.run("addTaskToday('late')"),false);assert.equal(prompts,2);assert.equal(a.run('state.tasks[0].planTime'),undefined)});
+
+test('late journey focus retains the original activity day and EP rather than changing today',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),end=+new Date(yesterday+'T23:30:00');state.rhythm.days[yesterday]={initial:40,cap:40,adjust:0};state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=end;state.timer.sessionStartedAt=end-1800000");a.run('tick();tick()');assert.equal(a.run('state.log[0].date'),a.run('yesterday'));assert.equal(a.run('state.journeys[0].records[0].day'),a.run('yesterday'));assert.equal(a.run('reflectEnergyDay(yesterday).raw'),38);assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.journeys[0].records.length'),1)});
+test('actual failed completion stays recoverable without a false success toast',()=>{const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',30),done:''}];save()");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run("complete('work',{minutes:30,energy:-2})");assert.equal(a.storage.get('lifequest-v1'),before);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);assert.doesNotMatch(a.run("el('toast').innerHTML"),/任务完成/);assert.equal(JSON.parse(a.storage.get(a.run('storageRecoveryKey'))).log[0].taskId,'work');a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run('save()'),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).log.filter(l=>l.taskId==='work').length,1)});
+test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
+test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
