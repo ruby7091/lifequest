@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v13\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v13\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.13.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.13.1');
+ assert.equal(a.run('APP_VERSION'),'0.13.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.13.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v13\.1/);
+ assert.match(sw,/lifequest-v13\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1216,4 +1216,14 @@ test('completion snapshots retain historical planned placement after task edits,
  assert.equal(a.run("clockLabel(record.agendaPlacement.start)"),'09:00');assert.equal(a.run("clockLabel(record.agendaPlacement.end)"),'10:00');assert.match(a.run('historyTimeline(date())'),/当时计划/);
  a.run("var now0=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[];openAgendaBackfill(date(),+new Date(date()+'T08:00:00'),+new Date(date()+'T09:00:00'))");
  try{let html=a.run("el('modal').innerHTML");assert.match(html,/data-backfill-existing hidden/);assert.match(html,/data-backfill-new/);assert.match(html,/backfill-time-grid/);assert.match(html,/name="task" disabled/)}finally{a.run('Date.now=now0')}
+});
+
+test('rolling seven-day strip starts today and stays stable when selecting a visible date',()=>{
+ const a=app(),today=a.run('date()'),dates=()=>[...a.run('dateStrip()').matchAll(/aria-label="(\d{4}-\d{2}-\d{2})" aria-pressed=/g)].map(m=>m[1]);
+ const expected=Array.from({length:7},(_,i)=>a.run('addPlanDays(date(),'+i+')'));assert.deepEqual(dates(),expected);
+ a.run('setPlanningDay(addPlanDays(date(),3))');assert.deepEqual(dates(),expected);assert.equal(a.run('previewDay()'),expected[3]);
+ a.run('shiftPlanningWeek(-1)');assert.equal(dates()[0],a.run('addPlanDays(date(),-7)'));assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),-4)'));
+ a.run('shiftPlanningWeek(1)');assert.deepEqual(dates(),expected);assert.equal(a.run('previewDay()'),expected[3]);
+ a.run('setPlanningDay(addPlanDays(date(),-20))');assert.equal(dates()[0],a.run('addPlanDays(date(),-20)'));
+ a.run('setPlanningDay(date())');assert.deepEqual(dates(),expected);assert.equal(a.run('previewDay()'),today);
 });
