@@ -7,7 +7,7 @@ function dailyChosen(){return Number.isInteger(state.rhythm.days[date()]?.mode)&
 function dailyCheckin(){
  const chosen=dailyChosen(),d=dayRecord(),presets=state.rhythm.energySettings.presets;
  if(chosen)return '<div class="card flex between"><div><strong>'+dailyIcons[d.mode]+' 今日状态 · '+dailyModes[d.mode]+'</strong><p>起始 '+d.initial+' EP</p></div><button class="ghost" onclick="dailyModeForm()">调整状态 ›</button></div>';
- return '<div class="card"><h2 style="margin:0">今天感觉怎么样？</h2><p>选择状态，开启今天的能量预算。每天只需选择一次。</p>'+dailyModeButtons(presets)+(state.rhythm.days[date()]?'<button class="ghost full" onclick="keepDailyRecord()">沿用今日已记录的能量</button>':'')+'</div>';
+ return '<div class="card daily-status-card"><h2 style="margin:0">今天感觉怎么样？</h2>'+(previewDay()===date()?journeyPreviousNotice()+dailyJourneyPanel():'')+'<p>选择状态，开启今天的能量预算。每天只需选择一次。</p>'+dailyModeButtons(presets)+(state.rhythm.days[date()]?'<button class="ghost full" onclick="keepDailyRecord()">沿用今日已记录的能量</button>':'')+'</div>';
 }
 function dailyModeButtons(presets){return '<div class="two" style="margin-top:12px">'+dailyModes.map((n,i)=>'<button style="text-align:left;min-height:70px" onclick="chooseDailyMode('+i+')">'+dailyIcons[i]+' '+n+' · '+presets[i]+' EP<br><small>'+dailyDescriptions[i]+'</small></button>').join('')+'</div>'}
 function dailyModeForm(){modal('调整今日状态','<p>更改今日起始能量与恢复上限，已完成的任务、奖励和实际 EP 流水不会撤销。</p>'+dailyModeButtons(state.rhythm.energySettings.presets))}
