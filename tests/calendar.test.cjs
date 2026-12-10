@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.9');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.9');
+ assert.equal(a.run('APP_VERSION'),'0.16.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.9/);
+ assert.match(sw,/lifequest-v16\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1330,12 +1330,12 @@ test('journey switch opens to the left and requests confirmation to the right, w
 
 test('agenda shared boundaries show once; tasks, journey markers and current line outrank gap labels',()=>{
  const a=app();a.run("var bb=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(bb.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),items=[{start:at(10,25),end:at(11,13),cat:0,html:'A',completed:true},{start:at(14,20),end:at(17,20),cat:0,html:'B'}],win={...bb,start:at(6,31),journey:{wake:'06:31',sleep:'',next:false},closed:false}");
- const html=a.run("agendaTimelineRows(items,bb,true,at(13,36)+20000,win)");for(const time of ['06:31','10:25','11:13','13:36','14:20','17:20'])assert.equal(html.split('>'+time+'<').length-1,1,time);
+ const html=a.run("agendaTimelineRows(items,bb,true,at(13,36)+20000,win)");for(const time of ['06:31','10:25','11:13','13:36','14:20','17:20'])assert.ok(html.includes(time),time);assert.match(html,/10:25 – 11:13/);assert.match(html,/14:20 – 17:20/);
  assert.match(html,/agenda-marker now/);assert.match(html,/可安排时段/);assert.match(html,/未排程/);assert.match(html,/24:00/);
  const adjacent=a.run("agendaTimelineRows([{start:at(9),end:at(10),cat:0,html:'A'},{start:at(10),end:at(11),cat:0,html:'B'}],bb,false)");assert.equal(adjacent.split('>10:00<').length-1,1);
- const overlap=a.run("agendaTimelineRows([{start:at(9),end:at(11),cat:0,html:'A'},{start:at(9),end:at(10),cat:0,html:'B'}],bb,false)");assert.equal(overlap.split('>09:00<').length-1,2);assert.match(overlap,/时间重叠/);
+ const overlap=a.run("agendaTimelineRows([{start:at(9),end:at(11),cat:0,html:'A'},{start:at(9),end:at(10),cat:0,html:'B'}],bb,false)");assert.equal(overlap.split('>09:00<').length-1,1);assert.match(overlap,/09:00 – 11:00/);assert.match(overlap,/09:00 – 10:00/);assert.match(overlap,/时间重叠/);
  const unknown=a.run("agendaTimelineRows([{start:at(9),end:null,cat:0,html:'A'}],bb,false)");assert.match(unknown,/待定/);assert.match(unknown,/间隔待确认/);
- const equal=a.run("agendaTimelineRows([],bb,true,at(6,31)+20000,win)");assert.equal(equal.split('>06:31<').length-1,1);assert.match(equal,/起床 · 开启旅程/);
+ const equal=a.run("agendaTimelineRows([],bb,true,at(6,31)+20000,win)");assert.equal((equal.match(/class="agenda-marker-time">06:31</g)||[]).length,1);assert.match(equal,/起床 · 开启旅程/);
 });
 test('rhythm adjustment scrolls to existing daily state form without rerendering unsaved fields',()=>{
  const a=app();a.run("page='rhythm';render();var heading=el('daily-state-heading'),scrolls=0,focuses=0;heading.scrollIntoView=o=>{if(o.block==='start')scrolls++};heading.focus=o=>{if(o.preventScroll)focuses++};el('dayform').unsaved='keep';var savedRender=render,rerenders=0;render=()=>rerenders++");
@@ -1463,7 +1463,7 @@ test('home add menu creates journeys and no longer duplicates Apple reminders im
 
 test('ongoing agenda keeps accurate marker and reserves independent collision-free clock placement near both boundaries',()=>{
  const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+14*3600000+20*60000,e2=s2+3*3600000");
- const late=a.run("agendaTimeRow({start:s2,end:e2,cat:0,html:'task'},b2,s2+140*60000)");assert.match(late,/agenda-current-slot/);assert.match(late,/--now-position:77\.777/);assert.match(late,/<time>14:20<\/time><small>17:20<\/small><span class="agenda-now-clock" aria-hidden="true">16:40<\/span>/);assert.match(late,/<div class="agenda-now-in-slot" aria-label="当前时间 16:40"><i/);
+ const late=a.run("agendaTimeRow({start:s2,end:e2,cat:0,html:'task'},b2,s2+140*60000)");assert.match(late,/agenda-current-slot/);assert.match(late,/--now-position:77\.777/);assert.match(late,/class="agenda-task-range"><span>计划时间<\/span> 14:20 – 17:20<\/span>/);assert.match(late,/<div class="agenda-now-in-slot" aria-label="当前时间 16:40"><i/);
  const near=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+4*60000)");assert.match(near,/--slot-height:104px;--now-position:80%/);
  const early=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+60000)");assert.match(early,/--slot-height:104px;--now-position:20%/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-current-slot \.agenda-times \.agenda-now-clock\{[^}]*top:var\(--now-position\)/);
@@ -1487,7 +1487,7 @@ test('current time stays aligned and secondary labels yield based on rendered pi
 test('current minute wins at both task boundaries, including adjoining tasks, and labels restore afterward',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),items=[{start:at(14,20),end:at(17,20),cat:0,html:'A'},{start:at(17,20),end:at(18,0),cat:1,html:'B'}]");
  for(const [h,m,t] of [[14,20,'14:20'],[17,20,'17:20'],[18,0,'18:00']]){const v=a.run('agendaTimelineRows(items,b,true,at('+h+','+m+')+20000)');assert.equal(v.split('>'+t+'<').length-1,1,t);assert.match(v,new RegExp('aria-label="当前时间 '+t+'"'));}
- const later=a.run('agendaTimelineRows(items,b,true,at(18,5))');assert.equal(later.split('>17:20<').length-1,1);assert.equal(later.split('>18:00<').length-1,1);
+ const later=a.run('agendaTimelineRows(items,b,true,at(18,5))');assert.match(later,/14:20 – 17:20/);assert.match(later,/17:20 – 18:00/);assert.equal(later.split('>18:00<').length-1,1);
 });
 
 test('active agenda capsule fills with its element color in sync with the current-time line',()=>{
@@ -1496,4 +1496,13 @@ test('active agenda capsule fills with its element color in sync with the curren
  for(const t of ['s-1','e','e+1','null']){const v=a.run('agendaTimeRow(item,b,'+t+')');assert.doesNotMatch(v,/agenda-current-slot|--now-position/);}
  const done=a.run('agendaTimeRow({...item,completed:true},b,s+60000)');assert.match(done,/agenda-timed-completed agenda-current-slot/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-current-slot:not\(\.agenda-timed-completed\) \.agenda-rail:before\{[^}]*background-image:linear-gradient\(to bottom,color-mix\(in srgb,var\(--agenda-accent\) 47%,var\(--agenda-tint\)\) 0 var\(--now-position\),var\(--agenda-tint\) var\(--now-position\) 100%\)/);assert.match(css,/background-size:100% calc\(100% \+ 8px\);background-position:center/);
+});
+
+test('hourly agenda moves precise plan and actual ranges above task titles and deduplicates ticks',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),title='<div class=\"agenda-title\"><span class=\"agenda-name-line\"><strong>阅读</strong></span></div>',items=[{start:at(14,20),end:at(17,20),kind:'plan',cat:1,html:title},{start:at(17,20),end:at(18),kind:'actual',completed:true,cat:1,html:title}]");
+ const v=a.run('agendaTimelineRows(items,b,true,at(16,40))');assert.match(v,/计划时间<\/span> 14:20 – 17:20<\/span><span class="agenda-name-line">/);assert.match(v,/实际时间<\/span> 17:20 – 18:00<\/span><span class="agenda-name-line">/);
+ const ticks=[...v.matchAll(/class="agenda-hour-tick"[^>]*>([^<]+)</g)].map(m=>m[1]);assert.ok(ticks.length>=24);assert.ok(ticks.every(t=>/^\d{2}:00$/.test(t)));assert.equal(new Set(ticks).size,ticks.length);assert.ok(ticks.includes('15:00'));assert.ok(ticks.includes('16:00'));assert.ok(!ticks.includes('14:20'));assert.match(v,/agenda-now-clock[^>]*>16:40</);
+ const exact=a.run('agendaTimelineRows(items,b,true,at(16))');assert.doesNotMatch(exact,/class="agenda-hour-tick"[^>]*>16:00</);assert.match(exact,/agenda-now-clock[^>]*>16:00</);
+ const unknown=a.run('agendaTimeRow({start:at(10,25),end:null,kind:"plan",cat:1,html:title},b)');assert.match(unknown,/10:25 – 待定/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-hour-tick\{[^}]*top:var\(--hour-position\)/);assert.match(css,/\.agenda-task-range\{display:block/);
 });
