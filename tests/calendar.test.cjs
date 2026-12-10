@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.43/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.44/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.43');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.43');
+ assert.equal(a.run('APP_VERSION'),'0.16.44');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.44');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.43/);
+ assert.match(sw,/lifequest-v16\.44/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1675,8 +1675,10 @@ test('implicit today plan uses the same deadline check as explicit date',()=>{co
 
  test('deadline reminder has readable scoped typography and centered accessible completion controls',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.home-deadlines summary\{font-size:16px/);assert.match(html,/\.home-deadlines \.statline\{align-items:center/);assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:17px[^}]*color:var\(--ink\)[^}]*overflow-wrap:anywhere/);assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:14px/);assert.match(html,/\.home-deadlines \.agenda-check\{[^}]*min-height:44px/);const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/截止提醒 · 1 项/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/taskCompletionForm\('due'\)/)});
 
- test('deadline and flexible task controls share element-colored circles and schedule calendar',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="statline" data-element="0"/);assert.match(v,/class="agenda-check" aria-label="完成任务"/);assert.doesNotMatch(v,/class="check"|>○<\/button>/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M12 12.5V18M9.25 15.25H14.75/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M12 12.5V18M9.25 15.25H14.75/);});
+ test('deadline and flexible task controls share element-colored circles and schedule calendar',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="statline" data-element="0"/);assert.match(v,/class="agenda-check" aria-label="完成任务"/);assert.doesNotMatch(v,/class="check"|>○<\/button>/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17.5 15v2.5l1.7 1/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17.5 15v2.5l1.7 1/);});
 
  test('schedule calendar has a 26px canvas and full contrast while maintaining 44px touch target',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-schedule svg,\.task-schedule svg\{width:26px;height:26px;opacity:1;flex:none\}/);assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);});
 
- test('calendar plus is only used for scheduling, not logged focus time',()=>{const a=app();assert.match(a.run('scheduleCalendarIcon()'),/<rect/);assert.match(a.run('timelineClockIcon()'),/<circle/);assert.doesNotMatch(a.run('timelineClockIcon()'),/<rect/)});
+ test('calendar-clock is only used for scheduling, not logged focus time',()=>{const a=app();assert.match(a.run('scheduleCalendarIcon()'),/M16 2v4M8 2v4M3 10h18/);assert.match(a.run('timelineClockIcon()'),/<circle/);assert.doesNotMatch(a.run('timelineClockIcon()'),/<rect/)});
+
+ test('schedule calendar-clock keeps focus duration clock distinct',()=>{const a=app(),svg=a.run('scheduleCalendarIcon()');assert.match(svg,/circle cx="17.5" cy="17.5" r="4.5"/);assert.match(svg,/M17.5 15v2.5l1.7 1/);assert.match(a.run('timelineClockIcon()'),/M12 7.5V12H16/);});
