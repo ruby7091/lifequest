@@ -932,7 +932,7 @@ test('Drive canonical baseline uses normalized snapshots; preferences remain dev
  a.run("localStorage.setItem(KEY+'-drive-auto','1')");assert.equal(a.run('driveAutoEnabled()'),true);assert.equal(a.run("JSON.stringify(state).includes('driveAuto')"),false);
 });
 test('Drive auto guard rejects unsaved changes, changed base, active timer, other window and modal',()=>{
- const a=app();a.run("var r='a'.repeat(32);driveSetBase(r);save();var raw=JSON.stringify(state)");
+ const a=app();a.run("var r='a'.repeat(32);driveSetBase(r);localStorage.setItem(KEY+'-drive-auto','1');save();var raw=JSON.stringify(state)");
  assert.equal(a.run('driveAutoGuard(raw,r)'),true);a.run("state.coins++");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("state.coins--;state.timer.remaining--");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
  a.run("state.timer.remaining++;el('modal').innerHTML='editing'");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("el('modal').innerHTML='';driveOtherTab=true");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
 });
