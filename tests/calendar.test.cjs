@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.3');
+ assert.equal(a.run('APP_VERSION'),'0.15.4');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.4');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.3/);
+ assert.match(sw,/lifequest-v15\.4/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1432,4 +1432,12 @@ test('mistake reason is offered only below 60 effective seconds and cannot erase
  const a=app();a.run("state.log=[];state.timer.duration=25;state.timer.remaining=1441;state.timer.sessionStartedAt=Date.now()-999999;var before=[state.coins,state.xp,state.focusMinutes,state.poisonTomatoes,tomatoCount()]");
  assert.equal(a.run('focusCanDiscard()'),true);a.run('focusEndForm()');assert.match(a.run("el('modal').innerHTML"),/误启动计时/);assert.equal(a.run('finishFocusEarly("mistake")'),true);assert.equal(a.run('focusLocked()'),false);assert.deepEqual(a.json('[state.coins,state.xp,state.focusMinutes,state.poisonTomatoes,tomatoCount()]'),a.json('before'));assert.equal(a.run('state.log.length'),0);
  a.run("state.timer.remaining=1440;state.timer.sessionStartedAt=Date.now()-60000;closeModal();focusEndForm()");assert.equal(a.run('focusCanDiscard()'),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/误启动计时/);assert.equal(a.run('finishFocusEarly("mistake")'),false);assert.equal(a.run('finishFocusEarly("distracted")'),true);assert.equal(a.run('state.poisonTomatoes'),1);
+});
+
+test('tomato inventory is only on rewards and accessible from both tabs; focus keeps reward preview and larger typography',()=>{
+ const a=app();a.run("state.tomatoHalfUnits=7;state.poisonTomatoes=2;state.timer.duration=45;state.timer.remaining=2700");const before=a.json('state'),v=a.run('focusView()');
+ assert.doesNotMatch(v,/tomato-panel|番茄仓库/);assert.match(v,/🍅 1\.5/);
+ for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/class="card tomato-panel"/g)||[]).length,1);assert.match(r,/番茄仓库/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/poisonPurifyForm/);assert.match(r,/gardenShop/);}
+ assert.deepEqual(a.json('state'),before);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(256px,73vw)'));assert.ok(html.includes('font-size:clamp(46px,15vw,66px)'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
 });
