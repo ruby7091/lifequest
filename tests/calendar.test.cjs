@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v13\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.13.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.13.2');
+ assert.equal(a.run('APP_VERSION'),'0.14.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v13\.2/);
+ assert.match(sw,/lifequest-v14\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1142,7 +1142,7 @@ test('complete timeline includes leading trailing and interior gaps without coun
 test('gap planning changes only chosen one-off task placement and validates available time',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),b2=LifeCalendar.bounds(new Date(day+'T12:00:00')),s2=+new Date(day+'T09:00:00'),e2=+new Date(day+'T10:00:00');state.tasks=[{id:'pool',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:'2099-01-01'},{id:'long',...quickTaskDraft('阅读',90),done:'',planInbox:true},{id:'daily',...quickTaskDraft('散步',20,'daily'),done:''}]");
  assert.equal(a.run('agendaGapTasks(day).length'),2);assert.equal(a.run("applyAgendaGapTask('long',day,s2,e2,'09:00')"),false);
- assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
+ assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),undefined);assert.equal(a.run('clockLabel(state.tasks[0].actualDraft.start)'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
  assert.equal(a.run('agendaGapWindow(day,s2,e2)'),null);assert.equal(a.run('plannedForDay(state.tasks[0])'),false);
 });
 
@@ -1178,7 +1178,7 @@ test('elapsed same-day gaps backfill without automatic reward or repeat settleme
  const settled=a.json('[state.coins,state.xp,state.completions,state.log]');
  assert.equal(a.run("backfillAgendaTask(day,+new Date(day+'T10:00:00'),+new Date(day+'T11:00:00'),'flex','',20,'10:00')"),false);
  assert.equal(a.run("backfillAgendaTask(day,+new Date(day+'T10:00:00'),+new Date(day+'T11:00:00'),'flex','',25,'10:00')"),true);
- assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.map(({agendaPlacement,...l})=>l)]'),settled);assert.equal(a.run('completionRecord(state.tasks[1]).agendaPlacement.kind'),'backfill');assert.equal(a.run('state.tasks[1].planTime'),'10:00');assert.equal(a.run('state.tasks[1].done'),a.run('day'));
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.map(({actualPlacement,...l})=>({...l,actualPlacement:null}))]'),settled);assert.equal(a.run('completionRecord(state.tasks[1]).actualPlacement.kind'),'backfill');assert.equal(a.run('state.tasks[1].planTime'),undefined);assert.equal(a.run('state.tasks[1].minutes'),20);assert.equal(a.run('state.tasks[1].done'),a.run('day'));
  assert.equal(a.run("agendaBackfillWindow(day,+new Date(day+'T13:00:00'),+new Date(day+'T14:00:00'))"),null);
  }finally{a.run('Date.now=realNow')}
 });
@@ -1227,3 +1227,22 @@ test('rolling seven-day strip starts today and stays stable when selecting a vis
  a.run('setPlanningDay(addPlanDays(date(),-20))');assert.equal(dates()[0],a.run('addPlanDays(date(),-20)'));
  a.run('setPlanningDay(date())');assert.deepEqual(dates(),expected);assert.equal(a.run('previewDay()'),today);
 });
+
+test('actual placement is separate from original plan and controls today and history without double reward',()=>{
+ const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('批改',90),done:'',planDay:date(),planTime:'09:00'}];var s=+new Date(date()+'T09:10:00'),e=+new Date(date()+'T10:00:00')");
+ try{assert.equal(a.run("complete('work',{minutes:50,energy:-3,actualPlacement:{start:s,end:e,kind:'actual'}})"),true);
+ assert.equal(a.run('state.tasks[0].minutes'),90);assert.equal(a.run('state.tasks[0].planTime'),'09:00');assert.equal(a.run('state.log[0].planSnapshot.minutes'),90);assert.equal(a.run('agendaDayData(date()).timed[0].start'),a.run('s'));assert.equal(a.run('agendaDayData(date()).timed[0].end'),a.run('e'));assert.match(a.run('historyTimeline(date())'),/实际时间/);
+ const balance=a.json('[state.coins,state.xp,state.completions]');
+ assert.equal(a.run("editCompletion(state.log[0].id,{minutes:50,energy:-3,actualPlacement:{start:s+600000,end:e+600000}})"),true);assert.deepEqual(a.json('[state.coins,state.xp,state.completions]'),balance);
+ assert.equal(a.run("editCompletion(state.log[0].id,{minutes:50,energy:-3,actualPlacement:{start:s,end:e+60000}})"),false);
+ assert.equal(a.run("editCompletion(state.log[0].id,{minutes:50,energy:-3,actualPlacement:null})"),true);assert.equal(a.run('recordedActual(state.log[0])'),null);assert.equal(a.run("clockLabel(agendaDayData(date()).timed[0].start)"),'09:00');
+ }finally{a.run('Date.now=oldNow')}
+});
+test('backfilled pending task keeps original estimates, preserves actual draft and settles once',()=>{
+ const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planInbox:true}];var s=+new Date(date()+'T09:00:00'),e=+new Date(date()+'T10:00:00')");
+ try{assert.equal(a.run("backfillAgendaTask(date(),s,e,'work','',40,'09:10')"),true);assert.equal(a.run('state.tasks[0].minutes'),90);assert.equal(a.run('state.tasks[0].planInbox'),true);assert.equal(a.run('taskToday(state.tasks[0])'),true);assert.equal(a.run('agendaDayData(date()).timed.length'),1);assert.equal(a.run('plannedActivities()[0].minutes'),40);
+ a.run("taskCompletionForm('work')");let html=a.run("el('modal').innerHTML");assert.match(html,/actual-time-grid/);assert.match(html,/实际开始时间/);assert.doesNotMatch(html,/采用系统预计|EP \/ 30分/);assert.deepEqual(a.json('completionFeelings.map(x=>x[0])'),[0,-1,1,-2,2,-3]);
+ assert.equal(a.run("complete('work',{minutes:40,energy:-2})"),true);assert.equal(a.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(a.run('state.tasks[0].actualDraft'),undefined);assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);a.run("complete('work',{minutes:40})");assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/--now-position:50%/);assert.doesNotMatch(html,/agenda-marker now/);});
