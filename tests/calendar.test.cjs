@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.5');
+ assert.equal(a.run('APP_VERSION'),'0.17.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.5/);
+ assert.match(sw,/lifequest-v17\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1770,4 +1770,20 @@ test('today timeline heading only shows title and right aligned jump with matchi
  assert.match(css,/\.agenda-heading h2\{font-size:18px;font-weight:650/);
  assert.match(css,/\.agenda-today-heading\{align-items:center;margin-bottom:4px/);
  assert.match(css,/\.agenda-today-heading \.agenda-now-jump\{font-size:18px;font-weight:650;line-height:1\.4/);
+});
+
+
+test('axis elapsed coloring follows clock instead of completion and works across dates',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),s=b.start+9*3600000,e=s+3600000");
+ assert.deepEqual(a.json('agendaAxisPhase(s,e,s+1800000)'),{phase:'current',cut:50});
+ assert.equal(a.run("agendaAxisPhase(s,e,e).phase"),'past');assert.equal(a.run("agendaAxisPhase(s,e,s).phase"),'future');
+ const html=a.run("agendaTimelineRows([{start:s,end:e,cat:0,html:'A'},{start:e+3600000,end:e+7200000,cat:1,html:'B'}],b,true,s+1800000)");
+ assert.match(html,/data-axis-mode="live"/);assert.match(html,/data-axis-phase="past"/);assert.match(html,/data-axis-phase="current" data-axis-cut="50"/);assert.match(html,/data-axis-phase="future"/);assert.match(html,/--agenda-elapsed-cut:50%/);
+ assert.match(a.run('agendaTimelineRows([],b,false,b.end+1)'),/data-axis-mode="past"/);assert.match(a.run('agendaTimelineRows([],b,false,b.start-1)'),/data-axis-mode="future"/);
+});
+test('axis split aligns with rendered now line and falls back to row boundary',()=>{
+ const a=app();a.run("var axisValue='', marker={getBoundingClientRect:()=>({top:149,height:2})}, axisRow={dataset:{axisCut:'25'},getBoundingClientRect:()=>({top:200,height:100})}, timeline={dataset:{axisMode:'live'},style:{setProperty:(k,v)=>axisValue=v},getBoundingClientRect:()=>({top:100,bottom:300,height:200}),querySelector:q=>q.includes('agenda-now')?marker:axisRow};agendaAxisPosition(timeline)");
+ assert.equal(a.run('axisValue'),'25%');a.run('marker=null;agendaAxisPosition(timeline)');assert.equal(a.run('axisValue'),'62.5%');
+ a.run("timeline.dataset.axisMode='past';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'100%');a.run("timeline.dataset.axisMode='future';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'0%');
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/width:3px;background:linear-gradient\(to bottom,var\(--agenda-axis-past\)/);assert.match(css,/border-left:3px dashed var\(--agenda-axis-future\)/);
 });
