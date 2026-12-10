@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.23/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.24/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.23');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.23');
+ assert.equal(a.run('APP_VERSION'),'0.16.24');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.24');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.23/);
+ assert.match(sw,/lifequest-v16\.24/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1640,3 +1640,5 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('daily opening confirms wake before energy and allows deferral without mutating records',()=>{const a=app(),before=a.json('state');let html=a.run('tasksView()');assert.match(html,/开启今日旅程/);assert.match(html,/补填起床时间/);assert.doesNotMatch(html,/今天感觉怎么样/);a.run('deferDailyWake()');assert.match(a.run('tasksView()'),/今日旅程尚未开启/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('wakeDailyJourney()'),true);assert.equal(a.run('dailyChosen()'),false);html=a.run('tasksView()');assert.match(html,/今天感觉怎么样/);assert.doesNotMatch(html,/开启今日旅程/);a.run('chooseDailyMode(1)');assert.equal(a.run('dailyChosen()'),true);assert.doesNotMatch(a.run('tasksView()'),/今天感觉怎么样|开启今日旅程/);const b=app(a.json('state'));assert.doesNotMatch(b.run('tasksView()'),/今天感觉怎么样|开启今日旅程/)});
 
  test('pending flexible and timed tasks hide EP; completion requires explicit feeling and completed task retains actual EP',()=>{const a=app();a.run("state.tasks=[{id:'actualep',...quickTaskDraft('备课',30),done:''}];state.log=[];var t=state.tasks[0]");for(const code of ['compactFlexibleRow(t)','agendaTaskContent(t)','taskCard(t)'])assert.doesNotMatch(a.run(code),/agenda-ep|EP 待估算|[-+]\d+ EP/);a.run("taskCompletionForm('actualep')");let html=a.run("el('modal').innerHTML");assert.match(html,/data-energy-choice="unselected"/);assert.match(html,/id="completion-ep">请选择/);assert.match(html,/id="completeReward" disabled/);a.run("complete('actualep',{minutes:30,energy:-1,calibrate:false})");assert.match(a.run('compactFlexibleRow(t)'),/-1 EP/);assert.match(a.run('taskCard(t)'),/-1 EP/)});
+
+ test('actual energy chart excludes planned forecast points',()=>{const a=app();assert.doesNotMatch(a.run('energyCurve(energyToday())'),/stroke-dasharray="5 4"|实际与预计/);assert.match(a.run('energyCurve(energyToday())'),/实际能量曲线/)});
