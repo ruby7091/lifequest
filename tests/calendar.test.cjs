@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.12/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.11');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.11');
+ assert.equal(a.run('APP_VERSION'),'0.16.12');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.12');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.11/);
+ assert.match(sw,/lifequest-v16\.12/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -747,7 +747,7 @@ test('seasonal seed choices follow inner seasons, not visual theme; existing spe
  const b=app(a.json('state'));assert.equal(b.run('state.journeys[0].plant'),'cactus');assert.equal(b.run('gardenState(state.journeys[0]).seedSeason'),-1);
 });
 test('timer-first view keeps countdown, presets, subject settings, notes and history; active sessions lock changes',()=>{
- const a=app();a.run("state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.noteDraft='';state.tasks=[{id:'study',...quickTaskDraft('阅读',30),cat:4,done:''}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}]");
+ const a=app();a.run("state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.noteDraft='';state.tasks=[{id:'study',...quickTaskDraft('阅读',30),cat:4,done:'',planDay:date(),planInbox:false}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}]");
  let v=a.run('focusView()');assert.match(v,/id="clock">25:00/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('id="clock"')<v.indexOf('专注随手记'));assert.doesNotMatch(v,/id="duration"/);
  assert.equal(a.run("applyFocusSettings(45,'task:study',0)"),true);assert.deepEqual(a.json('[state.timer.duration,state.timer.remaining,state.timer.cat,state.timer.task,state.timer.journeyId]'),[45,2700,4,'study','']);
  assert.equal(a.run("applyFocusSettings(30,'journey:learn',0)"),true);assert.deepEqual(a.json('[state.timer.cat,state.timer.task,state.timer.journeyId]'),[1,'','learn']);
@@ -1623,3 +1623,6 @@ test('agenda focus label totals saved linked sessions by task and date without e
  a.run("state.tasks=state.tasks.filter(t=>t.id!=='read')");assert.match(a.run("historyTimeline(old)"),/已专注 15 分钟/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:#e9eddf;color:#648158/);
 });
+
+ test('focus task choices follow today agenda and exclude completed or unscheduled tasks',()=>{const a=app();a.run("state.tasks=[{id:'today',name:'今日',repeat:'once',planDay:date(),planInbox:false,done:'',cat:1},{id:'inbox',name:'待办池',repeat:'once',planInbox:true,done:'',cat:1},{id:'future',name:'明天',repeat:'once',planDay:addPlanDays(date(),1),done:'',cat:1},{id:'finished',name:'完成',repeat:'once',planDay:date(),done:date(),cat:1},{id:'daily',name:'每日',repeat:'daily',done:'',cat:1},{id:'doneDaily',name:'完成重复',repeat:'daily',done:date(),cat:1}]");assert.deepEqual(a.json('state.tasks.filter(eligibleFocusTask).map(t=>t.id)'),['today','daily']);assert.equal(a.run("focusSettingTarget('task:inbox')===undefined"),true);a.run("state.timer.task='finished';normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'');a.run("state.timer.task='finished';state.timer.sessionStartedAt=Date.now();state.timer.remaining=600;normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'finished')});
+ test('global focus status follows running, paused, focus page and idle timer',()=>{const a=app();a.run("page='tasks';state.timer.task='';state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;renderGlobalFocus()");assert.equal(a.run("el('global-focus').hidden"),true);a.run("state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+600000;renderGlobalFocus()");assert.equal(a.run("el('global-focus').hidden"),false);assert.equal(a.run("el('global-focus-status').textContent"),'专注进行中');assert.match(a.run("el('global-focus-clock').textContent"),/^10:00$|^09:59$/);a.run("state.timer.end=null;state.timer.remaining=600;renderGlobalFocus()");assert.equal(a.run("el('global-focus-status').textContent"),'专注已暂停');a.run("page='focus';renderGlobalFocus()");assert.equal(a.run("el('global-focus').hidden"),true);a.run("page='journey';state.timer.sessionStartedAt=null;state.timer.remaining=1500;renderGlobalFocus()");assert.equal(a.run("el('global-focus').hidden"),true)});
