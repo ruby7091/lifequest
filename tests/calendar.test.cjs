@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js','drive-auto.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.9.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.0');
+ assert.equal(a.run('APP_VERSION'),'0.9.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.9.1','0.9.0')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.9.0')"),-1);
- assert.equal(a.run("compareAppVersion('0.9.0','0.9.0')"),0);
+ assert.equal(a.run("compareAppVersion('0.9.2','0.9.1')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.9.1')"),-1);
+ assert.equal(a.run("compareAppVersion('0.9.1','0.9.1')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v9\.0/);
+ assert.match(sw,/lifequest-v9\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -912,4 +912,27 @@ test('Drive refuses active/paused timer and recovery storage failure leaves loca
  a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery'))throw Error('quota');a.storage.set(k,v)};
  assert.throws(()=>a.run('driveApplyRestore(next,rev)'));assert.equal(a.run('JSON.stringify(state)===before'),true);
  assert.equal(a.run('driveBase()'),'');assert.match(a.run('profileView()'),/Google Drive 云存档/);
+});
+
+test('Drive smart sync only uploads known-base changes and only downloads clean local data',()=>{
+ const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32),r3='3'.repeat(32);var f=(r,p)=>({id:r,appProperties:{rev:r,p:p.join(',')}});var root=f(r1,[]),b=f(r2,[r1]),c=f(r3,[r1])");
+ assert.equal(a.run("driveAutoDecision(driveGraph([root]),r1,true)"),'same');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root]),r1,false)"),'upload');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root,b]),r1,true)"),'download');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root,b]),r1,false)"),'conflict');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root,b,c]),r1,true)"),'conflict');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root]),r2,true)"),'unbound');
+ assert.equal(a.run("driveAutoDecision(driveGraph([root]),'',false)"),'unbound');
+});
+test('Drive canonical baseline uses normalized snapshots; preferences remain device local',()=>{
+ const a=app();assert.equal(a.run('driveAutoEnabled()'),false);a.run("var r='a'.repeat(32);driveAutoRemember(r,state)");
+ assert.equal(a.run("driveAutoCanonical(state)===driveAutoCache.canonical"),true);
+ assert.equal(a.run("driveAutoCanonical({b:2,a:1})===driveAutoCanonical({a:1,b:2})"),true);
+ a.run("state.coins+=1");assert.equal(a.run("driveAutoCanonical(state)===driveAutoCache.canonical"),false);
+ a.run("localStorage.setItem(KEY+'-drive-auto','1')");assert.equal(a.run('driveAutoEnabled()'),true);assert.equal(a.run("JSON.stringify(state).includes('driveAuto')"),false);
+});
+test('Drive auto guard rejects unsaved changes, changed base, active timer, other window and modal',()=>{
+ const a=app();a.run("var r='a'.repeat(32);driveSetBase(r);save();var raw=JSON.stringify(state)");
+ assert.equal(a.run('driveAutoGuard(raw,r)'),true);a.run("state.coins++");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("state.coins--;state.timer.remaining--");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
+ a.run("state.timer.remaining++;el('modal').innerHTML='editing'");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("el('modal').innerHTML='';driveOtherTab=true");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
 });
