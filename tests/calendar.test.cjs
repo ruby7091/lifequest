@@ -637,7 +637,7 @@ test('shop icons and edit controls are fixed independently of redeem buttons; st
  const before=a.json('state'),view=a.run('shopView()');
  assert.match(view,/<div class="shopcard-head"><div class="shopicon" aria-hidden="true">☕<\/div><button class="ghost shop-edit" aria-label="编辑商品：咖啡时光"/);
  assert.match(view,/onclick="shopForm\('coffee'\)"/);assert.match(view,/class="shop-redeem"  onclick="buy\('coffee'\)"/);assert.match(view,/class="shop-redeem" disabled onclick="buy\('game'\)"/);
- assert.match(view,/class="shop-price">◈ 45<\/span>/);assert.deepEqual(a.json('state'),before);
+ assert.match(view,/class="shop-price"><svg class="resource-icon resource-coin"[^>]*>[\s\S]*?<\/svg> 45<\/span>/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.shopicon\{width:48px;height:48px;min-width:48px;max-width:48px;flex:0 0 48px/);assert.match(html,/\.shopcard \.shop-edit\{width:44px;height:44px/);assert.doesNotMatch(html,/\.shopcard button\{width:100%/);
  a.run("state.inventory=[{id:'gift',name:'咖啡时光',icon:'☕',desc:'享受饮品',price:45,used:false}]");assert.match(a.run('bagView()'),/class="shopicon" aria-hidden="true">☕/);
 });
