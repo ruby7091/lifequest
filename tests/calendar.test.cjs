@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v12\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.11.9');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.9');
+ assert.equal(a.run('APP_VERSION'),'0.12.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.12.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v11\.9/);
+ assert.match(sw,/lifequest-v12\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -860,7 +860,7 @@ test('reminder import is selected, local-only, once per identity, and preserves 
 });
 test('reminder fingerprint fallback detects same list and date, keeps distinct lists, and preview is transient',()=>{
  const a=app();a.run("state.tasks=[];reminderLoad(JSON.stringify([{title:'阅读',list:'个人',due:'2026-12-10'},{title:' 阅读 ',list:'个人',due:'2026-12-10'},{title:'阅读',list:'工作',due:'2026-12-10'}]))");assert.equal(a.run('reminderSession.rows.length'),2);assert.equal(a.run('reminderImport([0])'),1);assert.equal(a.run('reminderImport([1])'),1);
- assert.equal(a.run("reminderLoad(JSON.stringify([{title:'阅读',list:'个人',due:'2026-12-10',id:'newid'}]))"),1);assert.equal(a.run('reminderImport([0])'),0);assert.equal(a.run('JSON.stringify(state).includes("reminderSession")'),false);assert.match(a.run('tasksView()'),/苹果提醒事项/);assert.match(a.run('reminderTaskDetails(state.tasks[0])'),/原截止日期/);
+ assert.equal(a.run("reminderLoad(JSON.stringify([{title:'阅读',list:'个人',due:'2026-12-10',id:'newid'}]))"),1);assert.equal(a.run('reminderImport([0])'),0);assert.equal(a.run('JSON.stringify(state).includes("reminderSession")'),false);assert.match(a.run('tasksView()'),/导入与工具/);a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/苹果提醒事项/);a.run('closeModal()');assert.match(a.run('reminderTaskDetails(state.tasks[0])'),/原截止日期/);
 });
 test('reminder independent rules are ordered, list matching is explicit, and global mode remains the default',()=>{
  const a=app();assert.equal(a.run('state.reminderRules.mode'),'global');
@@ -1144,4 +1144,19 @@ test('gap planning changes only chosen one-off task placement and validates avai
  assert.equal(a.run('agendaGapTasks(day).length'),2);assert.equal(a.run("applyAgendaGapTask('long',day,s2,e2,'09:00')"),false);
  assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
  assert.equal(a.run('agendaGapWindow(day,s2,e2)'),null);assert.equal(a.run('plannedForDay(state.tasks[0])'),false);
+});
+
+test('open home timeline separates backlog and date dots reflect planned categories',()=>{
+ const a=app();a.run("var next=addPlanDays(date(),1);state.tasks=[{id:'one',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date()},{id:'two',...quickTaskDraft('工作',30),cat:0,done:'',planDay:date()},{id:'later',...quickTaskDraft('学习',30),cat:1,done:'',planDay:next},{id:'pool',...quickTaskDraft('未安排事项',null),cat:2,done:'',planInbox:true}]");
+ assert.deepEqual(a.json('agendaDateCategories(date())'),[0]);assert.deepEqual(a.json('agendaDateCategories(next)'),[1]);assert.match(a.run('dateStrip()'),/agenda-date-dots/);
+ assert.doesNotMatch(a.run('timelineHome()'),/未安排事项/);assert.match(a.run('homeInbox()'),/未安排事项/);
+ a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/未安排事项/);a.run("setHomeMode('timeline')");assert.doesNotMatch(a.run('tasksView()'),/未安排事项/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-content\{background:transparent;border:0/);assert.match(css,/border-left:1\.5px dashed/);
+});
+test('create directly in a gap preserves unknown duration and rejects overlap',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),2),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[]");
+ assert.equal(a.run("newAgendaGapTask(day,s,e,'太长',90,'09:00')"),false);
+ assert.equal(a.run("newAgendaGapTask(day,s,e,'备课',null,'09:15')"),true);
+ assert.equal(a.run('state.tasks[0].minutes'),null);assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].done'),'');assert.equal(a.run('state.tasks[0].planInbox'),false);
+ assert.equal(a.run("newAgendaGapTask(day,s,e,'重叠',10,'09:30')"),false);
 });
