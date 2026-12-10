@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.34/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.35/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.34');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.34');
+ assert.equal(a.run('APP_VERSION'),'0.16.35');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.35');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.34/);
+ assert.match(sw,/lifequest-v16\.35/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1656,3 +1656,6 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('energy feeling labels use four Chinese characters without changing EP rates',()=>{const a=app();assert.deepEqual(a.json("completionFeelings.map(([v,n])=>[v,n.split(' ').pop()])"),[[2,'深度恢复'],[1,'轻度恢复'],[0,'能量持平'],[-1,'轻度消耗'],[-2,'中度消耗'],[-3,'重度消耗']]);assert.equal(a.run('completionFeelingEnergy(-3,30)'),-3)});
 
  test('correction dropdown keeps original first followed by descending energy rates',()=>{const a=app();const html=a.run('correctionEnergyFields({minutes:30,energy:0})');assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['keep','2','1','0','-1','-2','-3'])});
+
+ test('ten character titles follow existing XP thresholds and show next title and collection',()=>{const a=app(),rows=[[1,"初行者"],[5,"探索者"],[10,"寻迹者"],[20,"修行者"],[30,"御境者"],[40,"守境者"],[50,"织境者"],[70,"造境者"],[90,"悟境者"],[100,"七境旅人"]];for(const [level,name] of rows){const xp=a.run('characterThreshold('+level+')');assert.equal(a.run('characterTitleProgress('+xp+').current[1]'),name);if(level>1)assert.notEqual(a.run('characterTitleProgress('+(xp-1)+').current[1]'),name)}a.run('state.xp=220');const before=a.json('state'),html=a.run('profileView()');assert.match(html,/初行者/);assert.match(html,/下一称号 · 探索者 · Lv. 5/);assert.match(html,/还需 300 XP/);assert.match(html,/data-profile-fold="titles"/);assert.match(html,/1 \/ 10 已解锁/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('characterTitleProgress(characterThreshold(100)).next'),null);assert.equal(a.run('characterTitleProgress(characterThreshold(1000)).current[1]'),'七境旅人')});
+ test('earned XP triggers title promotion without changing reward values or replaying on profile render',()=>{const a=app();a.run('state.xp=519;gain(3,1,0)');assert.equal(a.run('state.xp'),520);assert.match(a.run('characterPromotionMarkup()'),/称号晋升/);assert.equal(a.run('characterPromotionMarkup()'),'');a.run('state.xp=219;gain(0,1,0)');assert.match(a.run('characterPromotionMarkup()'),/等级提升 · Lv. 3/);assert.equal(a.run('characterPromotionMarkup()'),'');});
