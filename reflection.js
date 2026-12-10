@@ -29,16 +29,17 @@ function reflectEnergy(days=7,today=date()){days=days===30?30:7;let n=jord(today
 function reflectEnergyChart(r){let all=r.rows.filter(x=>x.known).flatMap(x=>[x.initial,x.raw,0]),max=Math.max(1,...all),min=Math.min(0,...all),x=i=>23+i*284/Math.max(1,r.rows.length-1),y=v=>12+(max-v)/(max-min||1)*112;function line(key,color){let parts=[],seg=[];for(let i=0;i<r.rows.length;i++){let d=r.rows[i];if(d.known)seg.push([x(i),y(d[key])]);else if(seg.length){parts.push(seg);seg=[]}}if(seg.length)parts.push(seg);return parts.map(p=>'<polyline points="'+p.map(a=>a.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="1.8"/>'+p.map(a=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="2.5" fill="'+color+'"/>').join('')).join('')}return '<svg viewBox="0 0 320 147" class="reflect-line" role="img" aria-label="已记录起始和剩余能量变化，缺失日期不连线"><line x1="23" x2="307" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="3" y="'+(y(0)+3)+'" font-size="9" fill="currentColor">0</text>'+line('initial','var(--green)')+line('raw','#bd9457')+'<text x="23" y="143" font-size="9" fill="currentColor">'+r.rows[0].day.slice(5)+'</text><text x="307" y="143" text-anchor="end" font-size="9" fill="currentColor">'+r.rows[r.rows.length-1].day.slice(5)+'</text></svg>'}
 function energyReport(days=7){days=days===30?30:7;let r=reflectEnergy(days),fmt=v=>v===null?'—':jf(v)+' EP',top=(key,title)=>'<h3>'+title+'</h3>'+ (r.sources.filter(s=>s[key]>0).sort((a,b)=>b[key]-a[key]).slice(0,5).map(s=>'<div class="statline"><span>'+esc(s.name)+'</span><strong class="'+(key==='recovery'?'ep-positive':'ep-negative')+'">'+(key==='recovery'?'+':'−')+jf(s[key])+' EP</strong></div>').join('')||'<p class="muted">暂无记录。</p>');modal('历史能量分析',reflectTabs([['7','近7天'],['30','近30天']],String(days),v=>'energyReport('+v+')')+'<div class="reflect-summary"><div><small>平均起始</small><strong>'+fmt(r.averageInitial)+'</strong></div><div><small>平均记录剩余</small><strong>'+fmt(r.averageEnd)+'</strong></div><div><small>曾超支天数</small><strong>'+r.overdraw+' / '+r.known+'</strong></div></div><div class="journal-card"><div class="flex between"><strong>能量趋势</strong><small>'+r.known+'/'+days+' 天有保存预算</small></div>'+(r.known?reflectEnergyChart(r):'<p>尚无保存的每日预算。</p>')+'<div class="reflect-legend"><span>● 起始</span><span>● 剩余（含今日截至目前）</span></div></div><div class="reflect-summary"><div><small>活动恢复合计</small><strong class="ep-positive">+'+jf(r.recovery)+' EP</strong></div><div><small>活动消耗合计</small><strong class="ep-negative">−'+jf(r.drain)+' EP</strong></div></div><div class="journal-card">'+top('drain','主要消耗活动')+top('recovery','主要恢复活动')+'</div><details class="garden-archive"><summary>逐日记录</summary>'+r.rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+(d.season!==null?' · '+esc(seasonInfo[d.season][1]):'')+'</span><div class="reflect-day"><strong>'+(d.known?fmt(d.initial)+' → '+fmt(d.raw):'预算未记录')+'</strong><small>恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.known&&d.adjust?' · 调整 '+epText(d.adjust):'')+'</small></div></div>').join('')+'</details><p class="muted">依据已保存的每日预算和能量流水重算，按现有上限规则保留负值，不使用今日默认值填补历史缺失。活动合计不含手动额外调整；无预算日不计算剩余或超支。自动估算与手动反馈均为游戏化记录，不是医学测量；只展示历史明确标记的季节，不倒推周期。</p>','journal-sheet')}
 const lifeKinds=[['all','全部'],['personal','随笔'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['behavior','行为']];
-function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});return s}
+function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});deepReviewMigrate(s);return s}
 function lifeEntries(){let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
  for(const l of state.log){if(l.type==='task')push({kind:'task',id:l.id,day:l.date,time:l.time,title:l.text,note:l.note,tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy});if(l.type==='focus'){let pair=pairs.get(l.id);push({kind:pair?'journey':'focus',also:pair?'focus':'',id:l.id,day:l.date,time:l.time,title:focusRecordTitle(l),note:[...new Set([l.note,pair?.r.note].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n'),tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy,edit:'focus',projectId:pair?.p.id})}}
  for(const p of state.journeys)for(const r of p.records){if(r.focusId&&focus.has(r.focusId))continue;push({kind:'journey',id:r.id,day:r.day,title:p.name,note:r.note,cat:p.cat,minutes:r.minutes,projectId:p.id,edit:r.focusId?'none':'journey'})}
  for(const [day,d] of Object.entries(state.rhythm.days))push({kind:'rhythm',id:day,day,title:'身心状态',note:d.notes,initial:d.initial});
  for(const b of state.behaviors||[])for(const e of b.entries)push({kind:'behavior',id:e.id,day:e.day,time:e.time,title:b.name,note:e.note,cat:b.cat,minutes:e.minutes,energy:e.energy,behaviorId:b.id});
  for(const n of state.lifeNotes||[])push({...n,kind:'personal'});
+ for(const n of state.periodReviews||[])if(n.saved&&deepReviewBounds(n.kind,n.start))push({id:deepReviewKey(n.kind,n.start),kind:'personal',review:n,day:deepReviewBounds(n.kind,n.start).to,time:n.updated,title:deepReviewTitle(n.kind,n.start),note:deepReviewMarkdown(n),tags:[],cat:null});
  return rows.sort((a,b)=>b.day.localeCompare(a.day)||(b.time||0)-(a.time||0))}
 function lifeKindLabel(k){return lifeKinds.find(x=>x[0]===k)?.[1]||'随笔'}
-function lifeCard(e){let label=lifeKindLabel(e.kind)+(e.also?' · 专注':''),meta='<span>'+esc(label)+'</span>'+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?'<span>'+esc(state.cats[e.cat])+'</span>':'')+journalDuration(e.minutes)+(Number.isFinite(e.initial)?'<span>起始 '+jf(e.initial)+' EP</span>':'');let action=e.kind==='personal'?journalAction('编辑随笔','pencil','lifeNoteForm',[e.id],true):e.kind==='task'?journalAction('编辑想法','pencil','editTaskNote',[e.id],true):e.edit==='focus'||e.kind==='focus'?journalAction('编辑专注','pencil','focusNoteForm',[e.id],true):e.edit==='journey'?journalAction('编辑学习记录','pencil','journeyEditRecord',[e.projectId,e.id],true):e.kind==='behavior'?journalAction('查看原记录','sliders','behaviorHistory',[e.behaviorId]):e.kind==='rhythm'&&Number.isFinite(jord(e.day))?'<button class="journal-action" onclick="lifeRhythmEdit(\''+esc(e.day)+'\')">'+journalIcon('pencil')+' 编辑感受</button>':'';return journalCard(e.title,journalMeta(meta,journalEnergy(e)),e.note,e.tags,action?'<div class="journal-actions life-journal-actions">'+action+'</div>':'')}
+function lifeCard(e){let label=lifeKindLabel(e.kind)+(e.also?' · 专注':''),meta='<span>'+esc(label)+'</span>'+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?'<span>'+esc(state.cats[e.cat])+'</span>':'')+journalDuration(e.minutes)+(Number.isFinite(e.initial)?'<span>起始 '+jf(e.initial)+' EP</span>':'');let action=e.review?'<button class="journal-action" onclick="deepReviewEditor(\''+e.review.kind+'\',\''+e.review.start+'\')">'+journalIcon('pencil')+' 编辑复盘</button>':e.kind==='personal'?journalAction('编辑随笔','pencil','lifeNoteForm',[e.id],true):e.kind==='task'?journalAction('编辑想法','pencil','editTaskNote',[e.id],true):e.edit==='focus'||e.kind==='focus'?journalAction('编辑专注','pencil','focusNoteForm',[e.id],true):e.edit==='journey'?journalAction('编辑学习记录','pencil','journeyEditRecord',[e.projectId,e.id],true):e.kind==='behavior'?journalAction('查看原记录','sliders','behaviorHistory',[e.behaviorId]):e.kind==='rhythm'&&Number.isFinite(jord(e.day))?'<button class="journal-action" onclick="lifeRhythmEdit(\''+esc(e.day)+'\')">'+journalIcon('pencil')+' 编辑感受</button>':'';return journalCard(e.title,journalMeta(meta,journalEnergy(e)),e.note,e.tags,action?'<div class="journal-actions life-journal-actions">'+action+'</div>':'')}
 let lifeFilter='all',lifeQuery='';
 function lifeFiltered(){let q=normalizeTaskName(lifeQuery);return lifeEntries().filter(e=>(lifeFilter==='all'||e.kind===lifeFilter||e.also===lifeFilter)&&[e.title,e.note,e.day,lifeKindLabel(e.kind),reflectName(e.cat),...libraryTagNames(e.tags)].some(v=>normalizeTaskName(v).includes(q)))}
 function lifeJournal(filter=lifeFilter){lifeFilter=lifeKinds.some(x=>x[0]===filter)?filter:'all';let rows=lifeFiltered();modal('人生手记',journalSearch('life-search',lifeQuery,'搜索手记、标签、日期')+reflectTabs(lifeKinds,lifeFilter,v=>"lifeJournal('"+v+"')")+'<div class="journal-toolbar flex between"><small>'+rows.length+' 条手记</small><button class="journal-action" onclick="exportLifeJournal()">'+journalIcon('export')+' 导出当前筛选</button><button class="primary" onclick="lifeNoteForm()">＋ 随笔</button></div><div class="journal-list">'+journalGroups(rows.slice(0,200),e=>e.day,lifeCard)+'</div>'+(!rows.length?'<p class="journal-empty">暂无手记。可写随笔，或从任务、专注与旅程记录中积累。</p>':'')+(rows.length>200?'<p class="journal-empty">仅展示前200条，搜索或导出可访问其余记录。</p>':''),'journal-sheet');el('life-search').onsubmit=e=>{e.preventDefault();lifeQuery=jtxt(new FormData(e.target).get('q'),200);lifeJournal()}}
@@ -101,12 +102,94 @@ function periodReview(mode='week'){
  const summary='<div class="reflect-summary"><div><small>已记录时长</small><strong>'+jf(c.totalMinutes/60)+' h</strong></div><div><small>完成任务</small><strong>'+c.totalTasks+' 项</strong></div><div><small>获得经验</small><strong>'+c.totalXP+' XP</strong></div></div>';
  const comparison='<div class="journal-card"><h3>同期对照</h3><p class="muted">'+r.previous.from+' — '+r.previous.to+'（'+r.previousDays+' 天）</p>'+(validCompare?'<div class="statline"><span>已记录时长变化</span><strong>'+reviewDelta(c.totalMinutes/60,prev.totalMinutes/60,' h')+'</strong></div><div class="statline"><span>完成任务变化</span><strong>'+reviewDelta(c.totalTasks,prev.totalTasks,' 项')+'</strong></div><div class="statline"><span>获得经验变化</span><strong>'+reviewDelta(c.totalXP,prev.totalXP,' XP')+'</strong></div>':'<p class="muted">'+(r.days!==r.previousDays?'月份天数不同，暂不直接比较总量。':'对照期间暂无可比较记录。')+'</p>')+'</div>';
  const bars='<div class="journal-card"><h3>七元素投入</h3>'+(c.totalMinutes?c.values.filter(v=>v.cat<7||v.minutes>0).map(v=>'<div class="reflect-bar-row"><div class="flex between"><span>'+esc(reflectName(v.cat))+'</span><strong>'+jf(v.minutes/60)+' h · '+jf(v.minutes/c.totalMinutes*100)+'%</strong></div><div class="reflect-bar"><span style="width:'+v.minutes/max*100+'%;background:'+(reflectColors[v.cat]||'#a0a0a0')+'"></span></div></div>').join(''):'<p class="muted">尚无投入时长记录。</p>')+'</div>';
- const insights='<div class="journal-card"><h3>旅程观察</h3>'+(top?'<p>已记录投入最多的是 '+esc(reflectName(top.cat))+'（'+jf(top.minutes/c.totalMinutes*100)+'%）。这不是生活平衡评分。</p>':'<p>暂时没有足够的时长记录。</p>')+'<div class="statline"><span>专注记录时长（已含于投入统计或与任务去重）</span><strong>'+jf(r.focusMinutes/60)+' h</strong></div><div class="statline"><span>活动恢复 / 消耗</span><strong>+'+jf(r.energy.recovery)+' / −'+jf(r.energy.drain)+' EP</strong></div><div class="statline"><span>曾超支 / 有预算记录的天数</span><strong>'+r.energy.overdraw+' / '+r.energy.known+'</strong></div><button class="ghost full" onclick="energyAtlas(\''+r.mode+'\')">查看个人能量图谱 ›</button></div>';
- const memories='<div class="journal-card"><h3>值得记住的瞬间</h3>'+(r.notes.length?r.notes.slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal()">查看人生手记 ›</button></div>';
- modal('旅程复盘',reflectTabs(reviewPeriods,r.mode,v=>"periodReview('"+v+"')")+'<p class="reflect-range">'+p.from+' — '+p.to+'（'+r.days+' 天）</p>'+summary+comparison+bars+insights+memories+'<p class="muted">投入为已记录的去重时长，不等于全天时间；独立手动行为可能重叠。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据保存的流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p><button class="primary full" onclick="reviewNoteForm(\''+r.mode+'\')">写下本期复盘</button>','journal-sheet');
+ const insights='<div class="journal-card"><h3>'+ (r.mode.endsWith('month')?(r.mode==='month'?'本月洞察':'上月洞察'):(r.mode==='week'?'本周洞察':'上周洞察'))+'</h3>'+deepReviewInsightMarkup(r)+(top?'<p>已记录投入最多的是 '+esc(reflectName(top.cat))+'（'+jf(top.minutes/c.totalMinutes*100)+'%）。这不是生活平衡评分。</p>':'<p>暂时没有足够的时长记录。</p>')+'<div class="statline"><span>专注记录时长（已含于投入统计或与任务去重）</span><strong>'+jf(r.focusMinutes/60)+' h</strong></div><div class="statline"><span>活动恢复 / 消耗</span><strong>+'+jf(r.energy.recovery)+' / −'+jf(r.energy.drain)+' EP</strong></div><div class="statline"><span>曾超支 / 有预算记录的天数</span><strong>'+r.energy.overdraw+' / '+r.energy.known+'</strong></div><button class="ghost full" onclick="energyAtlas(\''+r.mode+'\')">查看个人能量图谱 ›</button></div>';
+ const memories='<div class="journal-card"><h3>值得记住的瞬间</h3>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal()">查看人生手记 ›</button></div>';
+ modal('旅程复盘',reflectTabs(reviewPeriods,r.mode,v=>"periodReview('"+v+"')")+'<p class="reflect-range">'+p.from+' — '+p.to+'（'+r.days+' 天）</p>'+summary+comparison+bars+insights+memories+deepReviewMonthlyMarkup(r)+deepReviewPanel(r)+'<p class="muted">投入为已记录的去重时长，不等于全天时间；独立手动行为可能重叠。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据保存的流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p><button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>','journal-sheet');deepReviewBind();
 }
-function reviewNoteForm(mode='week'){
- const r=reviewData(mode),p=r.p,c=r.current;
- const note=['## 本期记录','时长 '+jf(c.totalMinutes/60)+' h · 完成 '+c.totalTasks+' 项 · 获得 '+c.totalXP+' XP','活动恢复 +'+jf(r.energy.recovery)+' EP / 消耗 −'+jf(r.energy.drain)+' EP','','## 最值得记住的事情','','## 哪些活动滋养了我，哪些让我疲惫？','','## 下一阶段想保留或调整什么？',''].join('\n');
- lifeNoteForm(undefined,{day:p.to,title:p.label+'复盘 · '+p.from+' — '+p.to,note,tags:['复盘'],cat:null});
+
+/* V0.17.1: one editable review per calendar period, including drafts. */
+const deepReviewFields=[['memory','最值得记住的事情','收获、快乐、经历，或值得珍藏的瞬间。'],['feeling','感受与发现','这一段时间过得怎么样？什么滋养了我，什么让我疲惫？'],['change','想做出的改变','想保持什么、减少什么，或者尝试什么？']];
+function deepReviewKey(kind,start){return kind+':'+start}
+function deepReviewValid(kind,start){return Number.isFinite(jord(start))&&((kind==='week'&&bweek(start)===start)||(kind==='month'&&start.endsWith('-01')))}
+function deepReviewBounds(kind,start,today=date()){
+ if(!deepReviewValid(kind,start)||start>today)return null;
+ const end=kind==='week'?jfrom(jord(start)+6):jfrom(jord(start.slice(0,7)+'-28')+4).slice(0,7)+'-01';
+ const last=kind==='week'?end:jfrom(jord(end)-1);
+ return {from:start,to:last>today?today:last,end:last};
+}
+function deepReviewMigrate(s){
+ if(s.periodReviews===undefined)return s;
+ const map=new Map();
+ for(const n of Array.isArray(s.periodReviews)?s.periodReviews:[]){
+  if(!n||!deepReviewValid(n.kind,n.start))continue;
+  const v={kind:n.kind,start:n.start,memory:jtxt(n.memory,3000),feeling:jtxt(n.feeling,3000),change:jtxt(n.change,3000),saved:n.saved===true,updated:Number.isFinite(n.updated)?n.updated:0};
+  const k=deepReviewKey(v.kind,v.start),old=map.get(k);
+  if(!old||v.updated>=old.updated)map.set(k,v);
+ }
+ s.periodReviews=[...map.values()];return s;
+}
+function deepReviewGet(kind,start){return (state.periodReviews||[]).find(n=>n.kind===kind&&n.start===start)}
+function deepReviewTitle(kind,start){return (kind==='week'?'周复盘':'月复盘')+' · '+start+(kind==='week'?' — '+jfrom(jord(start)+6):'')}
+function deepReviewMarkdown(n){return deepReviewFields.map(([k,label])=>'## '+label+'\n\n'+(n[k]||'未填写')).join('\n\n')}
+function deepReviewPut(kind,start,values,finalize=false){
+ if(!deepReviewBounds(kind,start))return false;
+ let old=deepReviewGet(kind,start),v={kind,start,memory:jtxt(values.memory,3000),feeling:jtxt(values.feeling,3000),change:jtxt(values.change,3000),saved:finalize||old?.saved===true,updated:Date.now()};
+ if(!old&&!deepReviewFields.some(([k])=>v[k].trim()))return !finalize;
+ if(finalize&&!deepReviewFields.some(([k])=>v[k].trim()))return false;
+ if(old&&!finalize&&deepReviewFields.every(([k])=>old[k]===v[k])&&!storageIssue)return true;
+ if(!Array.isArray(state.periodReviews))state.periodReviews=[];
+ if(old)Object.assign(old,v);else state.periodReviews.push(v);
+ return save();
+}
+function deepReviewPrior(kind,start){
+ const prior=kind==='week'?jfrom(jord(start)-7):jfrom(jord(start)-1).slice(0,7)+'-01';
+ return deepReviewGet(kind,prior);
+}
+function deepReviewPriorMarkup(kind,start){
+ const n=deepReviewPrior(kind,start);
+ return '<div class="journal-card"><h3>'+(kind==='week'?'上周':'上月')+'想做出的改变</h3>'+(n?.change.trim()?'<p class="deep-review-text">'+esc(n.change)+'</p><small>来自'+(n.saved?'已保存复盘':'草稿')+' · '+esc(n.start)+'，仅供回顾，不自动添加任务。</small>':'<p class="muted">上一周期还没有记录改变。</p>')+'</div>';
+}
+function deepReviewInsightMarkup(r){
+ const c=r.current,p=r.prior,rows=[],compare=r.days===r.previousDays&&p.totalMinutes>0&&c.totalMinutes>0;
+ if(compare){
+  const diff=c.values.map((v,i)=>({cat:v.cat,minutes:v.minutes-p.values[i].minutes})),up=diff.filter(v=>v.minutes>0).sort((a,b)=>b.minutes-a.minutes)[0],down=diff.filter(v=>v.minutes<0).sort((a,b)=>a.minutes-b.minutes)[0];
+  rows.push(['时间投入',[up?'较同期增加最多的是 '+reflectName(up.cat)+'（+'+jf(up.minutes/60)+'h）':'',down?'减少最多的是 '+reflectName(down.cat)+'（−'+jf(-down.minutes/60)+'h）':''].filter(Boolean).join('；')||'各元素记录时长与同期一致。']);
+ }else rows.push(['时间投入','尚无等长同期的有效时长记录，暂不判断变化。']);
+ const reliable=r.atlas.filter(g=>g.count>=3),rec=reliable.filter(g=>g.average>0).sort((a,b)=>b.average-a.average)[0],drain=reliable.filter(g=>g.average<0).sort((a,b)=>a.average-b.average)[0];
+ rows.push(['能量变化',[rec?rec.name+' 单次平均恢复 '+reviewEnergyText(rec.average)+'（'+rec.count+'次）':'',drain?drain.name+' 单次平均消耗 '+reviewEnergyText(drain.average)+'（'+drain.count+'次）':''].filter(Boolean).join('；')||'尚无至少3次的非持平活动样本，继续观察。']);
+ const journeys=(state.journeys||[]).filter(j=>j.records.some(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0)),xp=c.values.filter(v=>v.cat<7&&v.xp>0).sort((a,b)=>b.xp-a.xp)[0];
+ rows.push(['成长轨迹',(journeys.length?'有 '+journeys.length+' 个旅程记录了正完成量。':'暂无旅程完成量进展记录。')+(xp?' '+reflectName(xp.cat)+' 获得的经验最多（'+xp.xp+' XP）。':'')]);
+ return '<div class="deep-review-insights">'+rows.map(([label,value])=>'<div><strong>'+label+'</strong><p>'+esc(value)+'</p></div>').join('')+'</div>';
+}
+function deepReviewMonthlyMarkup(r){
+ if(!r.mode.endsWith('month'))return '';
+ const rows=(state.periodReviews||[]).filter(n=>n.kind==='week'&&n.saved&&n.start<=r.p.to&&jfrom(jord(n.start)+6)>=r.p.from).sort((a,b)=>a.start.localeCompare(b.start));
+ return '<div class="journal-card"><h3>本月关联周复盘</h3>'+(rows.length?rows.map(n=>'<details class="garden-archive"><summary>'+esc(deepReviewTitle(n.kind,n.start))+'</summary>'+deepReviewFields.filter(([k])=>n[k].trim()).map(([k,label])=>'<strong>'+label+'</strong><p class="deep-review-text">'+esc(n[k])+'</p>').join('')+'<button class="ghost full" onclick="deepReviewEditor(\'week\',\''+n.start+'\')">查看或编辑 ›</button></details>').join(''):'<p class="muted">暂无与本月重叠的已保存周复盘。</p>')+'<small>跨月的一周以完整周复盘显示，不拆分或重复写入。</small></div>';
+}
+function deepReviewFormMarkup(kind,start){
+ const n=deepReviewGet(kind,start)||{},k=kind==='week'?'本周':'本月',next=kind==='week'?'下周':'下月';
+ const label=(key,l)=>key==='change'?next+l:k+l;
+ return '<div class="journal-card"><h3>我的复盘</h3><form id="deep-review-form" data-kind="'+kind+'" data-start="'+start+'">'+deepReviewFields.map(([key,l,placeholder])=>'<label class="field">'+label(key,l)+'<textarea name="'+key+'" maxlength="3000" rows="4" placeholder="'+esc(placeholder)+'" oninput="deepReviewInput(this.form)">'+esc(n[key]||'')+'</textarea></label>').join('')+'<p id="deep-review-status" role="status" class="muted">'+(n.saved?'已保存 · 修改会自动保存':n.updated?'草稿已保存':'输入后自动保存草稿')+'</p><button type="button" class="ghost full" onclick="deepReviewTask(this.form)">将改变转为待办 ›</button><button class="primary full" type="submit">保存本期复盘</button></form></div>';
+}
+function deepReviewPanel(r){const kind=r.mode.endsWith('month')?'month':'week',start=r.p.from;return deepReviewPriorMarkup(kind,start)+deepReviewFormMarkup(kind,start)}
+function deepReviewRead(form){return Object.fromEntries(deepReviewFields.map(([k])=>[k,form.elements[k].value]))}
+function deepReviewInput(form,finalize=false){
+ const values=deepReviewRead(form),ok=deepReviewPut(form.dataset.kind,form.dataset.start,values,finalize),n=deepReviewGet(form.dataset.kind,form.dataset.start);
+ el('deep-review-status').textContent=ok?(n?.saved?'已保存 · 可继续编辑':n?'草稿已保存':'输入后自动保存草稿'):'未保存，请检查内容或存档警告';
+ return ok;
+}
+function deepReviewBind(){const f=el('deep-review-form');if(!f)return;f.onsubmit=e=>{e.preventDefault();if(deepReviewInput(e.target,true))toast('本期复盘已保存至人生手记。')}}
+function deepReviewEditor(kind,start){if(!deepReviewBounds(kind,start))return;modal(deepReviewTitle(kind,start),deepReviewPriorMarkup(kind,start)+deepReviewFormMarkup(kind,start)+'<button class="ghost full" onclick="deepReviewArchive()">返回复盘档案</button>'+(deepReviewGet(kind,start)?'<button class="danger full" onclick="deepReviewDelete(\''+kind+'\',\''+start+'\')">删除本期复盘</button>':''),'journal-sheet');deepReviewBind()}
+function reviewNoteForm(mode='week'){const r=reviewData(mode);deepReviewEditor(r.mode.endsWith('month')?'month':'week',r.p.from)}
+function deepReviewDelete(kind,start){if(!confirm('删除这份复盘及草稿？不影响任务或其他手记。'))return;state.periodReviews=(state.periodReviews||[]).filter(n=>n.kind!==kind||n.start!==start);if(save())deepReviewArchive()}
+function deepReviewArchive(filter='all'){
+ filter=['all','week','month'].includes(filter)?filter:'all';
+ const rows=(state.periodReviews||[]).filter(n=>filter==='all'||n.kind===filter).sort((a,b)=>b.start.localeCompare(a.start)||b.kind.localeCompare(a.kind));
+ modal('复盘档案',reflectTabs([['all','全部'],['week','周复盘'],['month','月复盘']],filter,v=>"deepReviewArchive('"+v+"')")+'<p class="muted">每个周期一份记录；草稿也可继续编辑。旧版随笔形式的复盘仍保留在人生手记。</p>'+(rows.length?rows.map(n=>'<div class="journal-card"><strong>'+esc(deepReviewTitle(n.kind,n.start))+'</strong><p class="muted">'+(n.saved?'已保存':'草稿')+'</p><p class="deep-review-text">'+esc(Array.from(n.memory||n.feeling||n.change||'尚未填写').slice(0,120).join(''))+'</p><button class="ghost full" onclick="deepReviewEditor(\''+n.kind+'\',\''+n.start+'\')">查看或编辑 ›</button></div>').join(''):'<div class="empty">尚无独立复盘。</div>')+'<button class="ghost full" onclick="periodReview()">返回旅程复盘</button>','journal-sheet');
+}
+function deepReviewTask(form){
+ const field=form.elements.change,value=field.value,selection=value.slice(field.selectionStart||0,field.selectionEnd||0).trim(),name=(selection||value.split(/\r?\n/).find(s=>s.trim())||'').trim().slice(0,100);
+ if(!name){toast('请先填写想做出的改变。');return}
+ if(!deepReviewInput(form))return;
+ taskForm(undefined,{...quickTaskDraft(name,null),planInbox:true,tags:[]});
 }
