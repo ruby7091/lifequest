@@ -222,8 +222,8 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.9.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.4');
+ assert.equal(a.run('APP_VERSION'),'0.10.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.10.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.9.4','0.9.3')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
@@ -978,4 +978,13 @@ test('resource preview retains random ranges and stable resource icons',()=>{
  const a=app();assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/resource-ep/);
  assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/10–20/);
  assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/negative/);
+});
+
+test('flexible planning separates deadline, today budget and early completion',()=>{
+ const a=app();a.run("state.tasks=[{id:'future',...quickTaskDraft('备课',60),done:'',planDay:'2099-01-01',deadline:'2099-01-02'},{id:'inbox',...quickTaskDraft('阅读',30),done:'',planInbox:true,deadline:'2099-01-02'},{id:'legacy',...quickTaskDraft('运动',30),done:''}]");
+ assert.equal(a.run('plannedActivities().length'),1);assert.equal(a.run('taskToday(state.tasks[0])'),false);
+ assert.equal(a.run('scheduledToday(state.tasks[0])'),true);a.run("complete('future')");assert.equal(a.run('state.tasks[0].done'),a.run('date()'));assert.equal(a.run('plannedActivities().length'),1);
+ assert.equal(a.run("validPlanning({repeat:'once',planDay:'2026-02-30'})"),false);
+ assert.equal(a.run("validPlanning({repeat:'once',planTime:'24:00'})"),false);
+ assert.match(a.run('tasksView()'),/今日时间线/);
 });
