@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.1');
+ assert.equal(a.run('APP_VERSION'),'0.15.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.1/);
+ assert.match(sw,/lifequest-v15\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.15\.0/);
+ assert.match(html,/journey\.js\?v=0\.15\.2/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -1376,10 +1376,10 @@ test('focus studio compact layout avoids duplicate subject and groups stats with
  a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
 });
 
-test('focus primary action is centered in symmetric grid tracks with reset to its right',()=>{
+test('focus primary action is centered and unifies pause and end',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
- assert.ok(html.includes(".focus-controls{display:grid;grid-template-columns:minmax(64px,1fr) minmax(0,3fr) minmax(64px,1fr);gap:8px;align-items:center}.focus-controls .focus-start{grid-column:2;grid-row:1;min-width:0;padding-inline:8px}.focus-controls .focus-reset{grid-column:3;grid-row:1;min-width:0;padding-inline:4px;white-space:nowrap}"));
- assert.match(a.run('focusView()'),/class="primary focus-start" onclick="toggleTimer\(\)"/);assert.match(a.run('focusView()'),/class="ghost focus-reset" onclick="resetTimer\(\)"/);
+ assert.ok(html.includes(".focus-controls{display:flex;justify-content:center;align-items:center}.focus-controls .focus-start{width:60%;min-width:0;padding-inline:8px}"));
+ assert.match(a.run('focusView()'),/class="primary focus-start" onclick="focusControl\(\)"/);assert.doesNotMatch(a.run('focusView()'),/focus-reset|focus-finish|resetTimer/);
 });
 
 test('tomato half-units, atomic spending, and permanent seed unlocks survive migration',()=>{
@@ -1397,7 +1397,7 @@ test('all species use unique mature emoji and appropriate six-stage category cop
 });
 test('timer and rewarded manual focus issue tomatoes exactly once; nonrewarded manual focus does not',()=>{
  const a=app();a.run("state.tomatoHalfUnits=0;state.timer.duration=45;state.timer.remaining=2700;state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-2700000;tick();tick()");
- assert.equal(a.run('tomatoCount()'),1.5);a.run("resetTimer();state.log=[];var d={name:'reading',minutes:20,cat:1,subject:'',tags:[],reward:true}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);assert.equal(a.run('tomatoCount()'),2);assert.ok(a.run('recordManualFocus({...d,name:"other",reward:false})'));assert.equal(a.run('tomatoCount()'),2);
+ assert.equal(a.run('tomatoCount()'),1.5);a.run("closeModal();state.log=[];var d={name:'reading',minutes:20,cat:1,subject:'',tags:[],reward:true}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);assert.equal(a.run('tomatoCount()'),2);assert.ok(a.run('recordManualFocus({...d,name:"other",reward:false})'));assert.equal(a.run('tomatoCount()'),2);
 });
 
 test('early finish uses effective whole minutes, excludes paused time and only explicit distraction adds poison',()=>{
@@ -1406,10 +1406,10 @@ test('early finish uses effective whole minutes, excludes paused time and only e
  for(const reason of ['rest','interrupt','distracted']){a.run('state.timer.remaining=2280;state.timer.sessionStartedAt=Date.now()-9900000;closeModal()');assert.equal(a.run('finishFocusEarly('+JSON.stringify(reason)+')'),true)}
  assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes,state.log[0].poisonEarned]'),[111,3,1,1]);assert.match(a.run('focusJournalCard(state.log[0])'),/毒番茄 \+1/);
 });
-test('early finish while running, cancellation, reset and normal expiration keep rewards consistent',()=>{
+test('early finish while running, cancellation, mistake eligibility and expiration keep rewards consistent',()=>{
  const a=app();a.run("state.log=[];state.timer.duration=60;state.timer.remaining=3600;state.timer.end=Date.now()+900000;state.timer.sessionStartedAt=Date.now()-2700000;state.tomatoHalfUnits=0;var before=state.focusMinutes");
  a.run('focusEndForm()');assert.equal(a.run('state.timer.end'),null);assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/请选择结束原因/);assert.match(a.run("el('modal').innerHTML"),/取消并继续专注/);assert.equal(a.run('state.poisonTomatoes'),0);a.run('closeModal();toggleTimer()');assert.ok(a.run('state.timer.end'));
- a.run('resetTimer()');assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[0,0,0]);
+ assert.equal(a.run('discardFocusMistake()'),false);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[0,0,0]);
  a.run('state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-3600000');assert.equal(a.run('finishFocusEarly("distracted")'),false);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[60,2,0]);a.run('tick()');assert.equal(a.run('tomatoCount()'),2);
 });
 test('poison purification is atomic, persists, and never affects other resources',()=>{
@@ -1421,4 +1421,15 @@ test('poison purification is atomic, persists, and never affects other resources
 test('under-one-minute abandoned focus grants no ordinary rewards but explicit distraction is recorded',()=>{
  const a=app();a.run("state.timer.duration=25;state.timer.remaining=1490;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-10000;var before=[state.coins,state.xp,state.focusMinutes,energyToday().raw];state.tomatoHalfUnits=0");
  assert.equal(a.run('finishFocusEarly("distracted")'),true);assert.deepEqual(a.json('[state.coins,state.xp,state.focusMinutes,energyToday().raw]'),a.json('before'));assert.deepEqual(a.json('[tomatoCount(),state.poisonTomatoes,state.log[0].poisonEarned]'),[0,1,1]);assert.equal(a.run('finishFocusEarly("distracted")'),false);
+});
+
+test('one focus control pauses into an action sheet and resumes without settling',()=>{
+ const a=app();assert.match(a.run('focusView()'),/开始专注/);a.run('focusControl()');assert.ok(a.run('state.timer.end'));assert.match(a.run('focusView()'),/暂停 \/ 结束/);
+ a.run('state.timer.end=Date.now()+900000;state.timer.duration=25;state.timer.remaining=1500;focusControl()');assert.equal(a.run('state.timer.end'),null);assert.equal(a.run('focusElapsedMinutes()'),10);assert.match(a.run("el('modal').innerHTML"),/继续专注/);assert.match(a.run("el('modal').innerHTML"),/结束本轮专注/);assert.match(a.run('focusView()'),/继续 \/ 结束/);
+ a.run('closeModal();focusControl();focusResume()');assert.ok(a.run('state.timer.end'));assert.equal(a.run('tomatoCount()'),0);assert.equal(a.run('state.poisonTomatoes'),0);
+});
+test('mistake reason is offered only below 60 effective seconds and cannot erase longer focus',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=25;state.timer.remaining=1441;state.timer.sessionStartedAt=Date.now()-999999;var before=[state.coins,state.xp,state.focusMinutes,state.poisonTomatoes,tomatoCount()]");
+ assert.equal(a.run('focusCanDiscard()'),true);a.run('focusEndForm()');assert.match(a.run("el('modal').innerHTML"),/误启动计时/);assert.equal(a.run('finishFocusEarly("mistake")'),true);assert.equal(a.run('focusLocked()'),false);assert.deepEqual(a.json('[state.coins,state.xp,state.focusMinutes,state.poisonTomatoes,tomatoCount()]'),a.json('before'));assert.equal(a.run('state.log.length'),0);
+ a.run("state.timer.remaining=1440;state.timer.sessionStartedAt=Date.now()-60000;closeModal();focusEndForm()");assert.equal(a.run('focusCanDiscard()'),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/误启动计时/);assert.equal(a.run('finishFocusEarly("mistake")'),false);assert.equal(a.run('finishFocusEarly("distracted")'),true);assert.equal(a.run('state.poisonTomatoes'),1);
 });

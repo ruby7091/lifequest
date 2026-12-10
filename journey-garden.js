@@ -25,7 +25,7 @@ function gardenPlantField(p,existing=false,season=gardenSeedSeason()){
 }
 function gardenTogglePause(id){
  let p=jproject(id);if(!p||gardenComplete(p))return false;
- let t=state.timer;if(t.journeyId===id&&(t.end||t.remaining!==t.duration*60)){toast('请先完成或重置关联专注。');return false}
+ let t=state.timer;if(t.journeyId===id&&(focusLocked(t))){toast('请先结束关联专注。');return false}
  if(!p.paused&&t.journeyId===id){t.journeyId=''}
  p.paused=!p.paused;if(!p.paused)p.gardenSince=date();save();closeModal();render();toast(p.paused?'旅程已暂停，生命休养中。':'旅程已恢复，生命重新获得滋养。');return true;
 }
