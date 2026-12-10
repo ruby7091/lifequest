@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.8.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.2');
+ assert.equal(a.run('APP_VERSION'),'0.8.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.8.3','0.8.2')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.8.2')"),-1);
- assert.equal(a.run("compareAppVersion('0.8.2','0.8.2')"),0);
+ assert.equal(a.run("compareAppVersion('0.8.4','0.8.3')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.8.3')"),-1);
+ assert.equal(a.run("compareAppVersion('0.8.3','0.8.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v8\.2/);
+ assert.match(sw,/lifequest-v8\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -861,4 +861,32 @@ test('reminder import is selected, local-only, once per identity, and preserves 
 test('reminder fingerprint fallback detects same list and date, keeps distinct lists, and preview is transient',()=>{
  const a=app();a.run("state.tasks=[];reminderLoad(JSON.stringify([{title:'阅读',list:'个人',due:'2026-12-10'},{title:' 阅读 ',list:'个人',due:'2026-12-10'},{title:'阅读',list:'工作',due:'2026-12-10'}]))");assert.equal(a.run('reminderSession.rows.length'),2);assert.equal(a.run('reminderImport([0])'),1);assert.equal(a.run('reminderImport([1])'),1);
  assert.equal(a.run("reminderLoad(JSON.stringify([{title:'阅读',list:'个人',due:'2026-12-10',id:'newid'}]))"),1);assert.equal(a.run('reminderImport([0])'),0);assert.equal(a.run('JSON.stringify(state).includes("reminderSession")'),false);assert.match(a.run('tasksView()'),/苹果提醒事项/);assert.match(a.run('reminderTaskDetails(state.tasks[0])'),/原截止日期/);
+});
+test('reminder independent rules are ordered, list matching is explicit, and global mode remains the default',()=>{
+ const a=app();assert.equal(a.run('state.reminderRules.mode'),'global');
+ a.run("state.tasks=[];state.reminderRules.mode='custom';var base={cat:0,rewardType:'work',level:-1,minutes:20,tags:['重要']}");
+ assert.equal(a.run("reminderRuleSave('fallback',base)"),true);
+ assert.equal(a.run("reminderRuleSave('',{...base,keywords:'阅读',list:'工作',minutes:60})"),true);
+ assert.equal(a.run("reminderRuleSave('',{...base,keywords:'阅读',list:'',cat:4,rewardType:'study',minutes:45,tags:['阅读']})"),true);
+ a.run("reminderLoad(JSON.stringify([{title:'阅读资料',list:'工作'},{title:'阅读书籍'},{title:'缴费'}]))");
+ assert.deepEqual(a.json('reminderSession.rows.map(r=>[reminderDraft(r).cat,r.minutes,reminderDraft(r).tags])'),[[0,60,['重要']],[4,45,['阅读']],[0,20,['重要']]]);
+ a.run("state.reminderRules.rules.reverse();reminderRefreshDefaults()");assert.equal(a.run('reminderSession.rows[0].minutes'),45);
+ const b=app(a.json('state'));assert.equal(b.run('state.reminderRules.rules.length'),2);assert.equal(b.run('state.reminderRules.mode'),'custom');
+ assert.equal(b.run("reminderMatching({title:'阅读书籍',list:''}).minutes"),45);
+});
+test('reminder item overrides retain tags, reward settings and edited duration; import does not settle rewards',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];reminderLoad('LQ-REMINDER-TITLES/1\\n事项甲\\n事项乙');var before=JSON.stringify([state.coins,state.xp,state.completions,energyToday().raw]);var v={cat:4,rewardType:'study',energyLevel:-2,minutes:50,coins:12,xp:8,rewardMode:'manual',randomMode:'inherit',tags:['自定义'],smartEstimate:false}");
+ assert.equal(a.run('reminderOverride(0,v)'),true);assert.equal(a.run("reminderOverride(1,{...v,minutes:-1})"),false);
+ a.run("state.reminderRules.mode='custom';reminderRuleSave('fallback',{cat:2,rewardType:'life',level:0,minutes:15,tags:['默认']})");
+ assert.deepEqual(a.json("reminderSession.rows.map(r=>[reminderDraft(r).cat,r.minutes,reminderDraft(r).tags])"),[[4,50,['自定义']],[2,15,['默认']]]);
+ assert.equal(a.run('reminderImport([0,1])'),2);assert.deepEqual(a.json('state.tasks.map(t=>[t.cat,t.minutes,t.rewardMode,t.tags])'),[[4,50,'manual',['自定义']],[2,15,'auto',['默认']]]);
+ assert.equal(a.run('JSON.stringify([state.coins,state.xp,state.completions,energyToday().raw])===before'),true);
+ assert.equal(a.run('valid(state)'),true);
+ a.run("reminderView()");assert.match(a.run("el('modal').innerHTML"),/导入规则设置/);
+});
+test('reminder rules share tags and protect referenced custom activity types',()=>{
+ const a=app();a.run("saveActivityType('', '测试类别',1,1);var typ=activityTypes().find(r=>r[1]==='测试类别')[0];reminderRuleSave('fallback',{cat:0,rewardType:typ,level:-1,minutes:20,tags:['重要']})");
+ assert.equal(a.run('deleteActivityType(typ)'),false);
+ assert.equal(a.run("changeTag(taskTagKey('重要'),'待办')"),true);assert.deepEqual(a.json('state.reminderRules.fallback.tags'),['待办']);
+ assert.equal(a.run("changeTag(taskTagKey('待办'),null)"),true);assert.deepEqual(a.json('state.reminderRules.fallback.tags'),[]);
 });

@@ -32,7 +32,7 @@ function keywordMatch(name,rules=state.matchRules){let key=normalizeTaskName(nam
 function calendarMatch(e){let title=e.title,key=normalizeTaskName(title);if(state.matchCalendarOverrides){let r=state.calendar.rules.find(r=>matchKeywords(r.keywords).some(k=>key.includes(k)));if(r)return {cat:r.cat,energyLevel:r.level,rewardType:inferLegacyRewardType({name:title,cat:r.cat,energyLevel:r.level})}}
  let r=keywordMatch(title);return r?{cat:r.cat,energyLevel:r.level,rewardType:r.rewardType}:{cat:state.matchFallback.cat,energyLevel:0,rewardType:state.matchFallback.rewardType}
 }
-function matchRuleUsed(id){return state.matchRules.filter(r=>r.rewardType===id).length+(state.matchFallback.rewardType===id?1:0)}
+function matchRuleUsed(id){return state.matchRules.filter(r=>r.rewardType===id).length+(state.matchFallback.rewardType===id?1:0)+reminderRuleUsed(id)}
 function matchRuleSave(id,v){let list=state.matchRules;if(!id&&list.length>=60)return false;let i=list.findIndex(x=>x.id===id);if(id&&i<0)return false;let r={...v,id:id||uid(),enabled:v.enabled!==false};if(!validMatchRule(r))return false;if(i>=0)list[i]=r;else list.push(r);save();return true}
 function matchRuleMove(id,d){let i=state.matchRules.findIndex(r=>r.id===id),j=i+d;if(i<0||![-1,1].includes(d)||j<0||j>=state.matchRules.length)return false;let rs=state.matchRules;[rs[i],rs[j]]=[rs[j],rs[i]];save();return true}
 function matchRuleDelete(id){if(!state.matchRules.some(r=>r.id===id))return false;state.matchRules=state.matchRules.filter(r=>r.id!==id);save();return true}
