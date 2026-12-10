@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.7');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.7');
+ assert.equal(a.run('APP_VERSION'),'0.15.8');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.8');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.7/);
+ assert.match(sw,/lifequest-v15\.8/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1466,10 +1466,26 @@ test('ongoing agenda keeps accurate marker and reserves independent collision-fr
  const late=a.run("agendaTimeRow({start:s2,end:e2,cat:0,html:'task'},b2,s2+140*60000)");assert.match(late,/agenda-current-slot/);assert.match(late,/--now-position:77\.777/);assert.match(late,/<time>14:20<\/time><small>17:20<\/small><span class="agenda-now-clock" aria-hidden="true">16:40<\/span>/);assert.match(late,/<div class="agenda-now-in-slot" aria-label="当前时间 16:40"><i/);
  const near=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+4*60000)");assert.match(near,/--slot-height:104px;--now-position:80%/);
  const early=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+60000)");assert.match(early,/--slot-height:104px;--now-position:20%/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/top:clamp\(37px,var\(--now-position\),calc\(100% - 35px\)\)/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-current-slot \.agenda-times \.agenda-now-clock\{[^}]*top:var\(--now-position\)/);
 });
 test('unified reward resource card shows three independent balances without duplicating the global wallet',()=>{
  const a=app();a.run("state.coins=84;state.tomatoHalfUnits=7;state.poisonTomatoes=2;switchPage('reward')");const before=a.json('state');assert.equal(a.run("el('wallet').hidden"),true);
  for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/资源仓库/g)||[]).length,1);assert.match(r,/resource-coin-count">84/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/tomatoSpendForm/);assert.match(r,/poisonPurifyForm/);}
  a.run("switchPage('focus')");assert.equal(a.run("el('wallet').hidden"),false);assert.deepEqual(a.json('state'),before);
+});
+
+test('current time stays aligned and secondary labels yield based on rendered pixel bounds and recover',()=>{
+ const a=app();a.run("var rect=(top,bottom,left=0,right=43)=>({top,bottom,left,right});var label=(text,top,bottom)=>({textContent:text,style:{},getBoundingClientRect:()=>rect(top,bottom)});var startLabel=label('14:20',10,27),endLabel=label('17:20',101,114),nextLabel=label('18:00',145,160),nowTop=91,nowLabel={textContent:'16:40',getBoundingClientRect:()=>rect(nowTop,nowTop+16)};var labels=[startLabel,endLabel,nextLabel],timeline={querySelectorAll:s=>s.startsWith('.agenda-now-clock')?[nowLabel]:labels},root={querySelectorAll:()=>[timeline]};agendaAvoidNowLabels(root)");
+ assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','hidden','']);
+ a.run('nowTop=10;agendaAvoidNowLabels(root)');assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['hidden','','']);
+ a.run('nowTop=48;agendaAvoidNowLabels(root)');assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','']);
+ a.run("nowTop=140;agendaAvoidNowLabels(root)");assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','hidden']);
+ a.run("timeline.querySelectorAll=s=>s.startsWith('.agenda-now-clock')?[]:labels;agendaAvoidNowLabels(root)");assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','']);
+ assert.equal(a.run('agendaClockCollision(rect(10,20),rect(24,40))'),false);
+ assert.equal(a.run('agendaClockCollision(rect(10,20),rect(23,40))'),true);
+});
+test('current minute wins at both task boundaries, including adjoining tasks, and labels restore afterward',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),items=[{start:at(14,20),end:at(17,20),cat:0,html:'A'},{start:at(17,20),end:at(18,0),cat:1,html:'B'}]");
+ for(const [h,m,t] of [[14,20,'14:20'],[17,20,'17:20'],[18,0,'18:00']]){const v=a.run('agendaTimelineRows(items,b,true,at('+h+','+m+')+20000)');assert.equal(v.split('>'+t+'<').length-1,1,t);assert.match(v,new RegExp('aria-label="当前时间 '+t+'"'));}
+ const later=a.run('agendaTimelineRows(items,b,true,at(18,5))');assert.equal(later.split('>17:20<').length-1,1);assert.equal(later.split('>18:00<').length-1,1);
 });
