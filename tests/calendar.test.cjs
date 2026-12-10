@@ -1844,7 +1844,7 @@ test('energy timeline markers split visual intervals without changing task or ga
  assert.match(html,/agenda-energy-continuation/);assert.match(html,/energy-neutral/);assert.match(html,/20 → 22 EP/);assert.match(html,/22 → 21 EP/);
  const during=a.run('agendaTimelineRows([task],b,true,at(10,30))');assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
  assert.equal(a.run('agendaSegments([task],b).filter(x=>x.kind==="task").length'),1);
- assert.match(a.run('historyTimeline(b.day)'),/FIRST/);
+ a.run("var oldNow=Date.now;Date.now=()=>at(12)");try{assert.match(a.run('historyTimeline(b.day)'),/FIRST/)}finally{a.run('Date.now=oldNow')}
 });
 test('energy event time is editable, rejects future, keeps rewards and sorts the energy balance',()=>{
  const a=app();a.run("var now=Date.now;Date.now=()=>+new Date(date()+'T15:00:00');var d=date();state.log=[];state.rhythm.days[d]={initial:39,cap:40,adjust:0}");
