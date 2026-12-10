@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.11.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.2');
+ assert.equal(a.run('APP_VERSION'),'0.11.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v11\.2/);
+ assert.match(sw,/lifequest-v11\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1066,4 +1066,14 @@ test('compact flexible spacing and timed duration heading stay independent',()=>
  assert.doesNotMatch(timed,/agenda-meta"><span>60 分钟/);assert.match(timed,/taskCompletionForm/);
  assert.match(a.run('agendaTaskContent({...sample,minutes:null})'),/class="agenda-duration">时长待设/);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{height:44px;min-height:44px\}/);
+});
+
+test('timed tasks use centered rail completion node without changing flexible controls',()=>{
+ const a=app();a.run("state.tasks=[{id:'timed',...quickTaskDraft('备课',60),done:'',planDay:date(),planTime:'09:00'},{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
+ const before=a.json('state'),html=a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],date()),LifeCalendar.bounds())');
+ assert.match(html,/agenda-rail"><button[^>]*class="agenda-node-action/);assert.match(html,/taskCompletionForm\('timed'\)/);assert.doesNotMatch(html,/class="agenda-check"/);
+ assert.match(a.run('compactFlexibleRow(state.tasks[1])'),/class="agenda-check"/);assert.deepEqual(a.json('state'),before);
+ a.run("complete('timed',{minutes:60,energy:-4})");
+ assert.match(a.run('agendaCompletionNode(state.tasks[0])'),/node-completed/);assert.match(a.run('agendaCompletionNode(state.tasks[0])'),/completedTaskOptions\('timed'\)/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-rail\{align-items:center;justify-content:center;padding:0\}/);
 });
