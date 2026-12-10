@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.8');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.8');
+ assert.equal(a.run('APP_VERSION'),'0.16.9');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.9');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.8/);
+ assert.match(sw,/lifequest-v16\.9/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1141,7 +1141,7 @@ test('complete timeline includes leading trailing and interior gaps without coun
 });
 test('gap planning changes only chosen one-off task placement and validates available time',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),b2=LifeCalendar.bounds(new Date(day+'T12:00:00')),s2=+new Date(day+'T09:00:00'),e2=+new Date(day+'T10:00:00');state.tasks=[{id:'pool',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:'2099-01-01'},{id:'long',...quickTaskDraft('阅读',90),done:'',planInbox:true},{id:'daily',...quickTaskDraft('散步',20,'daily'),done:''}]");
- assert.equal(a.run('agendaGapTasks(day).length'),2);assert.equal(a.run("applyAgendaGapTask('long',day,s2,e2,'09:00')"),false);
+ assert.equal(a.run('agendaGapTasks(day).length'),3);assert.equal(a.run("applyAgendaGapTask('long',day,s2,e2,'09:00')"),false);
  assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
  assert.equal(a.run('agendaGapWindow(day,s2,e2)'),null);assert.equal(a.run('plannedForDay(state.tasks[0])'),false);
 });
@@ -1588,4 +1588,13 @@ test('timeline duration matches title typography at normal and narrow widths and
  for(let cat=0;cat<7;cat++){const v=a.run('agendaTimeRow({...item,cat:'+cat+'},b,s+60000)');assert.ok(v.includes('--agenda-remaining-color:'+palette[cat]));assert.match(v,/剩余 59 分钟/);}
  for(const expr of ['agendaTimeRow(item,b,e)','agendaTimeRow({...item,completed:true},b,s+60000)','agendaTimeRow(item,b,s-1)'])assert.doesNotMatch(a.run(expr),/--agenda-remaining-color|agenda-remaining"/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-title strong,\.agenda-timed-row \.agenda-duration\{font-size:16px;line-height:1\.45\}/);assert.match(css,/\.agenda-timed-row \.agenda-title strong,\.agenda-timed-row \.agenda-duration\{font-size:14px\}/);assert.match(css,/\.agenda-duration\{[^}]*color:var\(--muted\)/);assert.deepEqual(a.json('state'),before);
+});
+
+test('flexible recurring tasks are eligible on their own dates and gap scheduling changes only one occurrence',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),2),next=addPlanDays(day,1),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[{id:'daily',...quickTaskDraft('散步',20,'daily'),done:date()},{id:'weekly',...quickTaskDraft('阅读',20,'weekly'),weekdays:[localWeekday(day)],done:''},{id:'monthly',...quickTaskDraft('月度',20,'monthly'),monthDay:Number(day.slice(-2)),done:''},{id:'interval',...quickTaskDraft('间隔',20,'interval'),intervalDays:3,intervalStart:day,done:''},{id:'wrongday',...quickTaskDraft('其他日',20,'weekly'),weekdays:[localWeekday(next)],done:''},{id:'fixed',...quickTaskDraft('固定时间',20,'daily'),planTime:'11:00',done:''}]");
+ assert.deepEqual(a.json('agendaGapTasks(day).map(t=>t.id)'),['daily','weekly','monthly','interval']);assert.ok(!a.json('agendaGapTasks(date()).map(t=>t.id)').includes('daily'));
+ a.run('openAgendaGap(day,s,e)');assert.match(a.run("el('modal').innerHTML"),/散步 · 20 分钟 · 每日/);
+ assert.equal(a.run("applyAgendaGapTask('daily',day,s,e,'09:10')"),true);assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],day))"),'09:10');assert.equal(a.run('localPlanStart(state.tasks[0],next)'),null);assert.equal(a.run('state.tasks[0].planTime'),undefined);assert.equal(a.run('state.tasks[0].repeat'),'daily');assert.equal(a.run('state.tasks[0].done'),a.run('date()'));assert.equal(a.run('agendaDayData(day).timed[0].start'),a.run("s+10*60000"));assert.ok(!a.json('agendaGapTasks(day).map(t=>t.id)').includes('daily'));assert.equal(a.run('valid(state)'),true);
+ const b=app(a.json('state'));assert.equal(b.run("clockLabel(localPlanStart(state.tasks[0],addPlanDays(date(),2)))"),'09:10');assert.equal(b.run("localPlanStart(state.tasks[0],addPlanDays(date(),3))"),null);
+ a.run("setPlanningDay(day)");assert.match(a.run("planningFields(state.tasks[0],'edit')"),/调整本次安排/);a.run("openOccurrenceScheduling('daily',day)");assert.match(a.run("el('modal').innerHTML"),/09:10/);a.run("el('occurrence-schedule').onsubmit({preventDefault(){},target:{elements:{start:{value:''}}}})");assert.equal(a.run('localPlanStart(state.tasks[0],day)'),null);
 });
