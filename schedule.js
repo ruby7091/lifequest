@@ -255,21 +255,53 @@ function initModalTimeControls(root=el('modal')){if(typeof document.createElemen
 const energyEventDefaults=['午休','休息放松','散步','用餐','做饭','洗碗','家务','陪伴家人','陪伴宠物','通勤','社交','情绪波动','身体不适'];
 function energyEventRows(day=date()){return state.log.filter(l=>l.type==='energy_event'&&l.date===day)}
 function energyEventNames(){return [...new Set([...energyEventDefaults,...state.log.filter(l=>l.type==='energy_event').slice(0,30).map(l=>String(l.text||'').trim()).filter(Boolean)])]}
-function energyEventPut(id,day,name,energy){
- name=String(name??'').trim();energy=Number(energy);
- if(!/^[a-z0-9]+$/.test(id||'')||!validPlanDay(day)||day>date()||!name||name.length>100||!Number.isFinite(energy)||Math.abs(energy)>200||epRound(energy)===0)return false;
+// Feeling-to-EP mapping is independent of task duration.
+const energyEventFeelings=[
+ ['deep-recovery','🌿','深度恢复','明显恢复精力，重新有活力',5],
+ ['light-recovery','🪷','轻度恢复','放松了一些，比之前更有精神',2],
+ ['neutral','🫧','能量持平','没有明显的精力变化',0],
+ ['light-drain','🕯️','轻度消耗','有一点累，不影响接下来的事情',-1],
+ ['medium-drain','🔥','中度消耗','明显疲惫，想休息一下',-3],
+ ['heavy-drain','🌋','重度消耗','身心俱疲，不太想继续做其他事情',-5]
+];
+function energyEventFeelingValue(feeling,amount){
+ const preset=energyEventFeelings.find(x=>x[0]===feeling);
+ if(preset)return preset[4];
+ if(feeling!=='custom'||amount==null||String(amount).trim()==='')return null;
+ const n=Number(amount);return Number.isFinite(n)&&Math.abs(n)<=200&&epRound(n)!==0?epRound(n):null;
+}
+function energyEventFeelingChoice(old){
+ if(!old)return '';
+ if(old.energyFeeling==='custom')return 'custom';
+ const preset=energyEventFeelings.find(x=>x[0]===old.energyFeeling&&x[4]===old.energy)||energyEventFeelings.find(x=>x[4]===old.energy);
+ return preset?preset[0]:'custom';
+}
+function energyEventPut(id,day,name,energy,feeling='custom'){
+ name=String(name??'').trim();const value=energyEventFeelingValue(feeling,energy);
+ if(!/^[a-z0-9]+$/.test(id||'')||!validPlanDay(day)||day>date()||!name||name.length>100||value===null)return false;
  const old=state.log.find(l=>l.id===id);
  if(old&&(old.type!=='energy_event'||old.date!==day)||!old&&day!==date())return false;
  if(!state.rhythm.days[day])state.rhythm.days[day]={...dayRecord()};
- const v={id,text:name,type:'energy_event',date:day,time:old?.time??Date.now(),energy:epRound(energy),coins:0,xp:0};
+ const v={id,text:name,type:'energy_event',date:day,time:old?.time??Date.now(),energy:value,energyFeeling:feeling,coins:0,xp:0};
  if(old)Object.assign(old,v);else state.log.unshift(v);
  return save();
 }
+function energyEventFeelingMarkup(choice,old){
+ const radio=(key,emoji,label,description)=>'<label class="energy-event-option"><input type="radio" name="feeling" value="'+key+'" '+(choice===key?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span><strong>'+emoji+' '+label+'</strong><small>'+description+'</small></span></label>';
+ const value=energyEventFeelingValue(choice,old?.energy);
+ return '<fieldset class="energy-event-feelings"><legend>这件事让你感觉怎么样？</legend>'+energyEventFeelings.map(x=>radio(x[0],x[1],x[2],x[3])).join('')+'<label class="energy-event-custom-choice"><input type="radio" name="feeling" value="custom" '+(choice==='custom'?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)">自定义数值（高级）</label></fieldset><label class="field" id="energy-event-amount" '+(choice==='custom'?'':'hidden')+'>实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old&&choice==='custom'?old.energy:'')+'" '+(choice==='custom'?'required':'disabled')+' oninput="energyEventFeelingChanged(this.form)"></label><div class="energy-event-result flex between" aria-live="polite"><span>系统自动换算</span><strong id="energy-event-value">'+(value===null?'请选择感受':epText(value)+' EP')+'</strong></div>';
+}
+function energyEventFeelingChanged(form){
+ const fields=form.elements,choice=fields.feeling.value,custom=choice==='custom',amount=fields.amount;
+ el('energy-event-amount').hidden=!custom;amount.disabled=!custom;amount.required=custom;
+ const value=energyEventFeelingValue(choice,amount.value);
+ el('energy-event-value').textContent=value===null?(custom?'请输入非零数值':'请选择感受'):epText(value)+' EP';
+}
 function energyEventForm(editId=''){
  const old=editId?state.log.find(l=>l.id===editId&&l.type==='energy_event'):null;if(editId&&!old)return;
- const day=old?.date||date(),id=old?.id||uid(),names=energyEventNames(),selected=old?.text||'',e=energyToday();
- modal(old?'修改能量事件':'记录能量变化','<div class="card flex between"><span>当前剩余能量</span><strong>'+e.remaining+' / '+e.cap+' EP</strong></div><form id="energy-event-form" data-id="'+esc(id)+'" data-day="'+esc(day)+'"><label class="field">发生了什么？<select name="event" required onchange="energyEventCustom(this.form)"><option value="">请选择事件</option>'+names.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join('')+'<option value="__custom__" '+(selected&&!names.includes(selected)?'selected':'')+'>自定义事件…</option></select></label><label class="field" id="energy-event-custom" '+(selected&&!names.includes(selected)?'':'hidden')+'>事件名称<input name="custom" maxlength="100" value="'+esc(selected&&!names.includes(selected)?selected:'')+'" placeholder="例如：和家人聊天"></label><label class="field">实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old?old.energy:2)+'" required></label><div class="energy-event-presets">'+[-5,-3,-1,1,3,5].map(n=>'<button type="button" class="'+(n>0?'ep-positive':'ep-negative')+'" onclick="this.form.elements.amount.value='+n+'">'+epText(n)+'</button>').join('')+'</div><p class="muted">正数为恢复，负数为消耗。按实际感受填写，不需要时长，不创建任务、不结算奖励。恢复不会超过当日能量上限。</p><button class="primary full" type="submit">保存能量变化</button>'+(old?'<button type="button" class="danger full" onclick="energyEventDelete(\''+id+'\')">删除此记录</button>':'')+'</form><button class="ghost full" onclick="energyEventHistory()">查看能量事件记录 ›</button>','journal-sheet');
- const form=el('energy-event-form');form.onsubmit=e=>{e.preventDefault();const f=e.target.elements,name=f.event.value==='__custom__'?f.custom.value:f.event.value;if(!name.trim()||!f.amount.value||Number(f.amount.value)===0){toast('请选择事件并填写非零能量变化。');return}if(energyEventPut(id,day,name,f.amount.value)){closeModal();render();toast('能量变化已记录')}else if(!storageIssue)toast('请检查事件、数值及记录日期。')};
+ const day=old?.date||date(),id=old?.id||uid(),names=energyEventNames(),selected=old?.text||'',e=energyToday(),choice=energyEventFeelingChoice(old);
+ modal(old?'修改能量事件':'记录能量变化',(day===date()?'<div class="card flex between"><span>当前剩余能量</span><strong>'+e.remaining+' / '+e.cap+' EP</strong></div>':'<p class="muted">记录日期：'+esc(day)+'</p>')+'<form id="energy-event-form" data-id="'+esc(id)+'" data-day="'+esc(day)+'"><label class="field">发生了什么？<select name="event" required onchange="energyEventCustom(this.form)"><option value="">请选择事件</option>'+names.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join('')+'<option value="__custom__" '+(selected&&!names.includes(selected)?'selected':'')+'>自定义事件…</option></select></label><label class="field" id="energy-event-custom" '+(selected&&!names.includes(selected)?'':'hidden')+'>事件名称<input name="custom" maxlength="100" value="'+esc(selected&&!names.includes(selected)?selected:'')+'" placeholder="例如：和家人聊天"></label>'+energyEventFeelingMarkup(choice,old)+'<p class="muted">根据活动前后的实际精力变化选择。无需填写时长，不创建任务、不结算奖励。持平可记录为 0 EP；恢复不会超过当日能量上限。</p><button class="primary full" type="submit">保存能量变化</button>'+(old?'<button type="button" class="danger full" onclick="energyEventDelete(\''+id+'\')">删除此记录</button>':'')+'</form><button class="ghost full" onclick="energyEventHistory()">查看能量事件记录 ›</button>','journal-sheet');
+ const form=el('energy-event-form');form.onsubmit=e=>{e.preventDefault();const f=e.target.elements,name=f.event.value==='__custom__'?f.custom.value:f.event.value,feeling=f.feeling.value,energy=energyEventFeelingValue(feeling,f.amount.value);if(!name.trim()||energy===null){toast('请选择事件及能量感受，或填写自定义数值。');return}if(energyEventPut(id,day,name,energy,feeling)){closeModal();render();toast('能量变化已记录')}else if(!storageIssue)toast('请检查事件、数值及记录日期。')};
 }
 function energyEventCustom(form){const custom=form.elements.event.value==='__custom__';el('energy-event-custom').hidden=!custom;form.elements.custom.required=custom;if(custom)form.elements.custom.focus?.()}
 function energyEventHistory(day=date()){
