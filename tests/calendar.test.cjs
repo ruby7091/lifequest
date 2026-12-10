@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.2');
+ assert.equal(a.run('APP_VERSION'),'0.16.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.2/);
+ assert.match(sw,/lifequest-v16\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1434,10 +1434,10 @@ test('mistake reason is offered only below 60 effective seconds and cannot erase
  a.run("state.timer.remaining=1440;state.timer.sessionStartedAt=Date.now()-60000;closeModal();focusEndForm()");assert.equal(a.run('focusCanDiscard()'),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/误启动计时/);assert.equal(a.run('finishFocusEarly("mistake")'),false);assert.equal(a.run('finishFocusEarly("distracted")'),true);assert.equal(a.run('state.poisonTomatoes'),1);
 });
 
-test('tomato inventory is only on rewards and accessible from both tabs; focus keeps reward preview and larger typography',()=>{
+test('tomato inventory is in focus popup; focus keeps reward preview and larger typography',()=>{
  const a=app();a.run("state.tomatoHalfUnits=7;state.poisonTomatoes=2;state.timer.duration=45;state.timer.remaining=2700");const before=a.json('state'),v=a.run('focusView()');
  assert.doesNotMatch(v,/tomato-panel|番茄仓库|资源仓库/);assert.match(v,/resource-tomato tomato-icon[\s\S]*?<\/svg> 1\.5/);
- for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/class="card tomato-panel"/g)||[]).length,1);assert.match(r,/资源仓库/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/poisonPurifyForm/);assert.match(r,/gardenShop/);}
+ for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.match(r,/资源仓库/);assert.doesNotMatch(r,/tomato-count|poison-count|poisonPurifyForm|gardenShop|tomatoSpendForm/);}a.run("switchPage('focus');focusTomatoWallet()");const popup=a.run("el('modal').innerHTML");assert.match(popup,/番茄仓库/);assert.match(popup,/tomato-count">3\.5/);assert.match(popup,/poison-count">2/);assert.match(popup,/poisonPurifyForm/);assert.match(popup,/gardenShop/);
  assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(256px,73vw)'));assert.ok(html.includes('font-size:clamp(46px,15vw,66px)'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
 });
@@ -1445,7 +1445,7 @@ test('tomato inventory is only on rewards and accessible from both tabs; focus k
 test('ordinary and poison tomatoes share custom SVG silhouette and render consistently across views',()=>{
  const a=app();a.run("state.tomatoHalfUnits=9;state.poisonTomatoes=1;state.timer.duration=45;state.timer.remaining=2700");
  const normal=a.run('tomatoIcon()'),poison=a.run('poisonIcon()');assert.match(normal,/resource-tomato tomato-icon/);assert.match(poison,/resource-poison poison-icon/);assert.match(normal,/#c87d69/);assert.match(poison,/#786b91/);assert.equal(normal.match(/<path d="([^"]+)"/)[1],poison.match(/<path d="([^"]+)"/)[1]);
- for(const v of [a.run('focusView()'),a.run('rewardView()'),a.run("focusRecordMeta({minutes:45,tomatoHalfUnits:3,poisonEarned:1})")]){assert.match(v,/resource-tomato/);assert.doesNotMatch(v,/🍅/);}
+ for(const v of [a.run('focusView()'),a.run('focusTomatoBalances()'),a.run("focusRecordMeta({minutes:45,tomatoHalfUnits:3,poisonEarned:1})")]){assert.match(v,/resource-tomato/);assert.doesNotMatch(v,/🍅/);}
  a.run('gardenShop()');assert.match(a.run("el('modal').innerHTML"),/resource-tomato/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/🍅/);
  a.run("focusEndPreview('distracted',45)");assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-tomato/);assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-poison/);
  for(const name of ['index.html','journey-garden.js','journal-layout.js','manual-focus.js'])assert.doesNotMatch(fs.readFileSync(require.resolve('../'+name),'utf8'),/🍅/);
@@ -1468,9 +1468,9 @@ test('ongoing agenda keeps accurate marker and reserves independent collision-fr
  const early=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+60000)");assert.match(early,/--slot-height:104px;--now-position:20%/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-current-slot \.agenda-times \.agenda-now-clock\{[^}]*top:var\(--now-position\)/);
 });
-test('unified reward resource card shows three independent balances without duplicating the global wallet',()=>{
+test('reward resource card shows only coins without duplicating the global wallet',()=>{
  const a=app();a.run("state.coins=84;state.tomatoHalfUnits=7;state.poisonTomatoes=2;switchPage('reward')");const before=a.json('state');assert.equal(a.run("el('wallet').hidden"),true);
- for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/资源仓库/g)||[]).length,1);assert.match(r,/resource-coin-count">84/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/tomatoSpendForm/);assert.match(r,/poisonPurifyForm/);}
+ for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/资源仓库/g)||[]).length,1);assert.match(r,/class="coin"><svg[\s\S]*?resource-coin[\s\S]*?<\/svg> 84/);assert.doesNotMatch(r,/tomato-count|poison-count|tomatoSpendForm|poisonPurifyForm|gardenShop/);}
  a.run("switchPage('focus')");assert.equal(a.run("el('wallet').hidden"),true);assert.equal(a.run("el('focus-tomato-wallet').hidden"),false);assert.deepEqual(a.json('state'),before);
 });
 
@@ -1515,13 +1515,21 @@ test('ongoing planned task displays remaining minutes instead of total duration 
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-duration\.agenda-remaining\{color:var\(--agenda-accent\);font-weight:600\}/);
 });
 
-test('focus header replaces coins with clickable tomato balance, both counts are read-only and other pages retain their wallet',()=>{
+test('focus header opens tomato inventory with exchange actions and other pages retain their wallet',()=>{
  const a=app();a.run("state.coins=84;state.tomatoHalfUnits=7;state.poisonTomatoes=2;switchPage('focus')");const before=a.json('state');
  assert.equal(a.run("el('wallet').hidden"),true);assert.equal(a.run("el('focus-tomato-wallet').hidden"),false);
  const header=a.run("el('focus-tomato-wallet').innerHTML");assert.match(header,/resource-tomato/);assert.match(header,/<\/svg> 3\.5$/);assert.doesNotMatch(header,/resource-coin|resource-poison|🍅/);
- a.run('focusTomatoWallet()');const modal=a.run("el('modal').innerHTML");assert.match(modal,/番茄余额/);assert.match(modal,/普通番茄/);assert.match(modal,/tomato-count">3\.5/);assert.match(modal,/毒番茄/);assert.match(modal,/poison-count">2/);assert.doesNotMatch(modal,/tomatoSpendForm|poisonPurifyForm|gardenShop/);assert.deepEqual(a.json('state'),before);
+ a.run('focusTomatoWallet()');const modal=a.run("el('modal').innerHTML");assert.match(modal,/番茄仓库/);assert.match(modal,/普通番茄/);assert.match(modal,/tomato-count">3\.5/);assert.match(modal,/毒番茄/);assert.match(modal,/poison-count">2/);for(const action of ['tomatoSpendForm','poisonPurifyForm','gardenShop'])assert.ok(modal.includes(action));assert.doesNotMatch(modal,/resource-coin-count/);assert.deepEqual(a.json('state'),before);
  a.run("closeModal();switchPage('tasks')");assert.equal(a.run("el('wallet').hidden"),false);assert.equal(a.run("el('focus-tomato-wallet').hidden"),true);assert.equal(a.run("el('wallet').innerHTML"),a.run("resourceIcon('coin')+' 84'"));
  a.run("switchPage('reward')");assert.equal(a.run("el('wallet').hidden"),true);assert.equal(a.run("el('focus-tomato-wallet').hidden"),true);assert.deepEqual(a.json('state'),before);
  a.run("switchPage('focus');state.tomatoHalfUnits+=2;state.poisonTomatoes++;render()");assert.match(a.run("el('focus-tomato-wallet').innerHTML"),/<\/svg> 4\.5$/);a.run('focusTomatoWallet()');assert.match(a.run("el('modal').innerHTML"),/poison-count">3/);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/id="focus-tomato-wallet" type="button" hidden onclick="focusTomatoWallet\(\)"/);
+});
+
+test('tomato exchange actions respect balances and preserve reward coins system',()=>{
+ const a=app();a.run("state.coins=84;state.tomatoHalfUnits=7;state.poisonTomatoes=2;switchPage('focus');focusTomatoWallet()");
+ const v=a.run("el('modal').innerHTML");assert.match(v,/食用/);assert.match(v,/兑换金币/);assert.match(v,/种子商店/);assert.match(v,/净化毒番茄/);
+ assert.equal(a.run("tomatoSpend('sell',1)"),true);assert.equal(a.run('state.coins'),89);assert.equal(a.run('tomatoCount()'),2.5);assert.equal(a.run('poisonPurify(1)'),true);assert.equal(a.run('tomatoCount()'),.5);assert.equal(a.run('state.poisonTomatoes'),1);
+ a.run('render();focusTomatoWallet()');assert.match(a.run("el('modal').innerHTML"),/tomato-count">0\.5/);assert.match(a.run('tomatoActions()'),/class="tomato-purify"[^>]*disabled/);assert.match(a.run("el('focus-tomato-wallet').innerHTML"),/<\/svg> 0\.5$/);
+ a.run("closeModal();switchPage('reward')");assert.match(a.run('rewardView()'),/<\/svg> 89/);assert.doesNotMatch(a.run('rewardView()'),/tomatoSpendForm|poisonPurifyForm|gardenShop/);
 });
