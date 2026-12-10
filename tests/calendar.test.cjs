@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v12\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v12\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.12.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.12.0');
+ assert.equal(a.run('APP_VERSION'),'0.12.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.12.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v12\.0/);
+ assert.match(sw,/lifequest-v12\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1159,4 +1159,26 @@ test('create directly in a gap preserves unknown duration and rejects overlap',(
  assert.equal(a.run("newAgendaGapTask(day,s,e,'备课',null,'09:15')"),true);
  assert.equal(a.run('state.tasks[0].minutes'),null);assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].done'),'');assert.equal(a.run('state.tasks[0].planInbox'),false);
  assert.equal(a.run("newAgendaGapTask(day,s,e,'重叠',10,'09:30')"),false);
+});
+
+test('behavior observation lives in rhythm and profile, not import tools',()=>{
+ const a=app();a.run("var observed=bdefault();observed.name='观察阅读';state.behaviors=[observed]");
+ assert.match(a.run('rhythmView()'),/行为观察/);assert.match(a.run('rhythmBehaviorSummary()'),/观察阅读/);assert.match(a.run('rhythmBehaviorSummary()'),/本周/);assert.match(a.run('reflectionLinks()'),/行为观察/);a.run('homeSources()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/行为观察/);
+ a.run("openBehaviorFrom('profile')");assert.match(a.run('behaviorView()'),/返回角色/);a.run("openBehaviorFrom('rhythm')");assert.match(a.run('behaviorView()'),/返回节律/);
+});
+test('elapsed same-day gaps backfill without automatic reward or repeat settlement',()=>{
+ const a=app();a.run("var realNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');var day=date(),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[]");
+ try{
+ assert.match(a.run('agendaGapRow(s,e,LifeCalendar.bounds(),false,false)'),/补录/);assert.doesNotMatch(a.run('agendaGapRow(s,e,LifeCalendar.bounds(),true,false)'),/补录/);
+ assert.equal(a.run("backfillAgendaTask(day,s,e,'','阅读',90,'09:00')"),false);
+ const balance=a.json('[state.coins,state.xp,state.completions,state.log.length]');
+ assert.equal(a.run("backfillAgendaTask(day,s,e,'','阅读',30,'09:15')"),true);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.length]'),balance);assert.equal(a.run('state.tasks[0].done'),'');assert.equal(a.run('state.tasks[0].planTime'),'09:15');
+ a.run("state.tasks.push({id:'flex',...quickTaskDraft('备课',20),done:'',planDay:date()});complete('flex',{minutes:25,energy:-3})");
+ const settled=a.json('[state.coins,state.xp,state.completions,state.log]');
+ assert.equal(a.run("backfillAgendaTask(day,+new Date(day+'T10:00:00'),+new Date(day+'T11:00:00'),'flex','',20,'10:00')"),false);
+ assert.equal(a.run("backfillAgendaTask(day,+new Date(day+'T10:00:00'),+new Date(day+'T11:00:00'),'flex','',25,'10:00')"),true);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),settled);assert.equal(a.run('state.tasks[1].planTime'),'10:00');assert.equal(a.run('state.tasks[1].done'),a.run('day'));
+ assert.equal(a.run("agendaBackfillWindow(day,+new Date(day+'T13:00:00'),+new Date(day+'T14:00:00'))"),null);
+ }finally{a.run('Date.now=realNow')}
 });
