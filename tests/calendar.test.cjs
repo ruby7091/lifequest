@@ -936,3 +936,20 @@ test('Drive auto guard rejects unsaved changes, changed base, active timer, othe
  assert.equal(a.run('driveAutoGuard(raw,r)'),true);a.run("state.coins++");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("state.coins--;state.timer.remaining--");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
  a.run("state.timer.remaining++;el('modal').innerHTML='editing'");assert.equal(a.run('driveAutoGuard(raw,r)'),false);a.run("el('modal').innerHTML='';driveOtherTab=true");assert.equal(a.run('driveAutoGuard(raw,r)'),false);
 });
+
+test('Drive smart sync integration uploads saved changes then downloads newer cloud snapshot',async()=>{
+ const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32),r3='3'.repeat(32);var file=(rev,parents)=>({id:rev,appProperties:{rev,p:parents.join(',')}});var cloud=[file(r1,[])],snapshots={};snapshots[r1]=JSON.parse(JSON.stringify(state));driveSetBase(r1);driveSession.token='test-token';driveSession.expires=Date.now()+60000;driveList=async()=>{driveSession.files=cloud;driveSession.checked=true;return driveGraph(cloud)};driveRead=async f=>JSON.parse(JSON.stringify(snapshots[f.rev]));driveWrite=async(s,parents)=>{snapshots[r2]=s;cloud.push(file(r2,parents));return r2};state.coins+=5;save()");
+ await a.run('driveAutoSync(true)');
+ assert.equal(a.run('driveBase()'),'2'.repeat(32));assert.equal(a.run('snapshots[r2].coins'),5);assert.equal(a.run('driveAutoStatus'),'已同步');
+ a.run("snapshots[r3]=JSON.parse(JSON.stringify(snapshots[r2]));snapshots[r3].coins+=7;cloud.push(file(r3,[r2]))");
+ await a.run('driveAutoSync(true)');
+ assert.equal(a.run('state.coins'),12);assert.equal(a.run('driveBase()'),'3'.repeat(32));assert.equal(JSON.parse(a.storage.get('lifequest-v1-drive-recovery')).coins,5);
+});
+test('Drive smart sync integration pauses when both sides changed and never overwrites edits during download',async()=>{
+ const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32);var file=(rev,parents)=>({id:rev,appProperties:{rev,p:parents.join(',')}});var cloud=[file(r1,[]),file(r2,[r1])],original=JSON.parse(JSON.stringify(state)),remote=JSON.parse(JSON.stringify(state));remote.coins=20;driveSetBase(r1);driveSession.token='test-token';driveSession.expires=Date.now()+60000;driveList=async()=>{driveSession.files=cloud;driveSession.checked=true;return driveGraph(cloud)};driveRead=async f=>f.rev===r1?original:remote;driveWrite=async()=>{throw Error('unexpected upload')};state.coins=3;save()");
+ await a.run('driveAutoSync(true)');
+ assert.equal(a.run('driveAutoBlocked'),true);assert.equal(a.run('state.coins'),3);assert.equal(a.run('driveBase()'),'1'.repeat(32));
+ a.run("state.coins=original.coins;save();driveAutoBlocked=false;driveRead=async f=>{if(f.rev===r2){state.coins=6;save();return remote}return original}");
+ await a.run('driveAutoSync(true)');
+ assert.equal(a.run('state.coins'),6);assert.equal(a.run('driveBase()'),'1'.repeat(32));assert.equal(a.storage.has('lifequest-v1-drive-recovery'),false);
+});
