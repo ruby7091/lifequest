@@ -1012,3 +1012,10 @@ test('compact planning exposes fast date choices and independent clearable field
  a.run("choosePlanDate(planForm,'flex')");assert.equal(a.run('readPlanning(planForm,"once").planInbox'),false);assert.equal(a.run('readPlanning(planForm,"once").planDay'),'');
  a.run("clearPlanField(planForm,'deadline')");assert.equal(a.run('readPlanning(planForm,"once").deadline'),'');
 });
+
+test('custom date picker retains existing date if dismissed, no date clears stale time',()=>{
+ const a=app();a.run("var form={elements:{repeat:{value:'once'},planPlacement:{value:'dated',dataset:{}},planDay:{value:'2099-03-05'},planTime:{value:'10:30'},deadline:{value:'2099-04-01'}}}");
+ a.run("choosePlanDate(form,'custom')");assert.equal(a.run('form.elements.planDay.value'),'2099-03-05');assert.equal(a.run('form.elements.planTime.value'),'10:30');
+ a.run("choosePlanDate(form,'flex')");assert.equal(a.run('form.elements.planTime.value'),'');assert.equal(a.run('form.elements.deadline.value'),'2099-04-01');
+ a.run("choosePlanDate(form,'today');clearPlanField(form,'planDay')");assert.equal(a.run('readPlanning(form,"once").planDay'),'');
+});
