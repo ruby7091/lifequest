@@ -1135,7 +1135,7 @@ test('complete timeline includes leading trailing and interior gaps without coun
  assert.deepEqual(a.json('agendaSegments(items,bb).filter(s=>s.kind==="gap").map(s=>[(s.start-bb.start)/3600000,(s.end-bb.start)/3600000,s.uncertain])'),[[0,9,false],[12,15,false],[16,24,false]]);
  const html=a.run('agendaTimelineRows(items,bb,false)');assert.match(html,/00:00/);assert.match(html,/24:00/);assert.match(html,/时间重叠/);
  assert.equal(a.run('agendaSegments([],bb).length'),1);assert.match(a.run('agendaTimelineRows([],bb,false)'),/24小时/);
- const now=a.run('agendaTimelineRows(items,bb,true,at(13))');assert.match(now,/现在/);assert.match(now,/可安排时段/);assert.match(now,/未排程/);
+ const now=a.run('agendaTimelineRows(items,bb,true,at(13))');assert.match(now,/agenda-marker now/);assert.doesNotMatch(now,/>现在</);assert.match(now,/可安排时段/);assert.match(now,/未排程/);
  assert.deepEqual(a.json('agendaSegments([{start:at(9),end:null,cat:0}],bb).filter(s=>s.kind==="gap").map(s=>s.uncertain)'),[false,true]);
  assert.match(a.run('agendaTimelineRows([{start:at(9),end:null,cat:0,html:"X"}],bb,false)'),/间隔待确认/);
 });
@@ -1271,7 +1271,7 @@ test('modal time display uses a fixed shell, keeps native control and synchroniz
 test('only the current time marker is emphasized in gaps and inside task slots',()=>{
  const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");
  assert.match(a.run("agendaTimelineRows([],b2,true,s2)"),/agenda-marker now/);
- let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/agenda-now-clock/);assert.match(html,/agenda-now-caption/);assert.doesNotMatch(html,/agenda-marker now/);
+ let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/agenda-now-clock/);assert.doesNotMatch(html,/agenda-now-caption|>现在</);assert.match(html,/aria-label="当前时间 /);assert.doesNotMatch(html,/agenda-marker now/);
  assert.doesNotMatch(a.run("agendaTimelineRows([],b2,false,s2)"),/agenda-marker now|agenda-now-in-slot/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-line-width:3px/);assert.match(css,/\.agenda-marker.now .agenda-marker-label:after\{[^}]*height:var\(--agenda-now-line-width\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-line-width\) solid/);
 });
@@ -1287,4 +1287,11 @@ test('normal completion retains six feelings and a single note row, custom time 
  const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:'',energyMode:'auto'}];taskCompletionForm('work')");let html=a.run("el('modal').innerHTML");assert.equal([...html.matchAll(/data-feeling="/g)].length,6);assert.doesNotMatch(html,/自定义实际 EP|用于校准以后预计能量|name="learn"/);assert.match(html,/class="completion-note"/);
  html=a.run("completionTimeFields(date(),null,null,48,'custom','taskcompletion')");assert.match(html,/data-actual-duration ><span>实际时长<\/span><strong data-actual-duration-value>48 分钟/);assert.match(html,/data-actual-minutes hidden/);assert.match(a.run("completionTimeFields(date(),null,null,48,'unknown','taskcompletion')"),/data-actual-duration hidden/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.actual-time-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.completion-note summary\{[^}]*min-height:46px/);
+});
+
+test('moving current-time line is deep red and has no visible now label',()=>{
+ const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");
+ const gap=a.run("agendaTimelineRows([],b2,true,s2)"),slot=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");
+ assert.match(gap,/class="agenda-marker now" aria-label="当前时间 /);assert.match(gap,/<div class="agenda-marker-label"><\/div>/);assert.doesNotMatch(gap,/>现在</);assert.doesNotMatch(slot,/>现在<|agenda-now-caption/);assert.match(slot,/agenda-now-clock/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:3px/);
 });
