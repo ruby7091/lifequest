@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.7');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.7');
+ assert.equal(a.run('APP_VERSION'),'0.17.8');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.8');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.7/);
+ assert.match(sw,/lifequest-v17\.8/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1804,4 +1804,33 @@ test('energy events respect cap, validate input and render quick entry',()=>{
  for(const expr of ["energyEventPut('b',d,'',2)","energyEventPut('b',d,'家务',0)","energyEventPut('b',d,'家务',201)","energyEventPut('b',addPlanDays(d,1),'休息',2)"])assert.equal(a.run(expr),false);
  assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-label="记录能量变化"/);
  a.run('energyEventForm()');assert.match(a.run("el('modal').innerHTML"),/陪伴家人/);assert.match(a.run("el('modal').innerHTML"),/自定义事件/);
+});
+
+
+test('energy event six feelings use fixed EP without duration, neutral records and no default choice',()=>{
+ const a=app();a.run("state.log=[];state.rhythm.days[date()]={initial:20,cap:40,adjust:0};var d=date()");
+ assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
+ assert.equal(a.run("energyEventFeelingValue('',2)"),null);
+ assert.equal(a.run("energyEventFeelingValue('custom','')"),null);
+ assert.equal(a.run("energyEventFeelingValue('custom',0)"),null);
+ assert.equal(a.run("energyEventFeelingValue('custom',1.7)"),1.7);
+ assert.equal(a.run("energyEventPut('neutral',d,'用餐',0,'neutral')"),true);
+ assert.equal(a.run('energyToday().raw'),20);assert.equal(a.run('energyEventRows().length'),1);
+ assert.equal(a.run("energyEventPut('recover',d,'午休',99,'light-recovery')"),true);
+ assert.equal(a.run('energyToday().raw'),22);
+ assert.equal(a.run("energyEventPut('drain',d,'家务',0,'heavy-drain')"),true);
+ assert.equal(a.run('energyToday().raw'),17);
+ assert.equal(a.run('reviewEnergyAtlas(d,d).find(x=>x.name==="用餐").neutral'),1);
+ assert.equal(a.run('state.log[0].energyFeeling'),'heavy-drain');
+ assert.equal(app(a.json('state')).run('energyToday().raw'),17);
+ a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/这件事让你感觉怎么样/);assert.equal((html.match(/name="feeling"/g)||[]).length,7);assert.doesNotMatch(html,/name="feeling"[^>]*checked/);assert.match(html,/id="energy-event-amount" hidden/);assert.match(html,/name="amount"[^>]*disabled/);
+});
+test('energy event editing preserves previous numeric value and advanced input is optional',()=>{
+ const a=app();
+ assert.equal(a.run("energyEventFeelingChoice({energy:5})"),'deep-recovery');
+ assert.equal(a.run("energyEventFeelingChoice({energy:3})"),'custom');
+ assert.equal(a.run("energyEventFeelingChoice({energy:2,energyFeeling:'custom'})"),'custom');
+ assert.equal(a.run("energyEventFeelingChoice({energy:0,energyFeeling:'neutral'})"),'neutral');
+ a.run("energyEventPut('legacy',date(),'午休',3);energyEventForm('legacy')");
+ const html=a.run("el('modal').innerHTML");assert.match(html,/value="custom" checked/);assert.match(html,/name="amount"[^>]*value="3"/);assert.doesNotMatch(html,/id="energy-event-amount" hidden/);
 });
