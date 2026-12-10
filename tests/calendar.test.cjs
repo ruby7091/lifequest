@@ -1142,7 +1142,7 @@ test('complete timeline includes leading trailing and interior gaps without coun
 test('gap planning changes only chosen one-off task placement and validates available time',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),b2=LifeCalendar.bounds(new Date(day+'T12:00:00')),s2=+new Date(day+'T09:00:00'),e2=+new Date(day+'T10:00:00');state.tasks=[{id:'pool',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:'2099-01-01'},{id:'long',...quickTaskDraft('阅读',90),done:'',planInbox:true},{id:'daily',...quickTaskDraft('散步',20,'daily'),done:''}]");
  assert.equal(a.run('agendaGapTasks(day).length'),2);assert.equal(a.run("applyAgendaGapTask('long',day,s2,e2,'09:00')"),false);
- assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),undefined);assert.equal(a.run('clockLabel(state.tasks[0].actualDraft.start)'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
+ assert.equal(a.run("applyAgendaGapTask('pool',day,s2,e2,'09:15')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('day'));assert.equal(a.run('state.tasks[0].planTime'),'09:15');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),'2099-01-01');assert.equal(a.run('state.tasks[0].done'),'');
  assert.equal(a.run('agendaGapWindow(day,s2,e2)'),null);assert.equal(a.run('plannedForDay(state.tasks[0])'),false);
 });
 
@@ -1173,7 +1173,7 @@ test('elapsed same-day gaps backfill without automatic reward or repeat settleme
  assert.equal(a.run("backfillAgendaTask(day,s,e,'','阅读',90,'09:00')"),false);
  const balance=a.json('[state.coins,state.xp,state.completions,state.log.length]');
  assert.equal(a.run("backfillAgendaTask(day,s,e,'','阅读',30,'09:15')"),true);
- assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.length]'),balance);assert.equal(a.run('state.tasks[0].done'),'');assert.equal(a.run('state.tasks[0].planTime'),'09:15');
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.length]'),balance);assert.equal(a.run('state.tasks[0].done'),'');assert.equal(a.run('state.tasks[0].planTime'),undefined);assert.equal(a.run('clockLabel(state.tasks[0].actualDraft.start)'),'09:15');
  a.run("state.tasks.push({id:'flex',...quickTaskDraft('备课',20),done:'',planDay:date()});complete('flex',{minutes:25,energy:-3})");
  const settled=a.json('[state.coins,state.xp,state.completions,state.log]');
  assert.equal(a.run("backfillAgendaTask(day,+new Date(day+'T10:00:00'),+new Date(day+'T11:00:00'),'flex','',20,'10:00')"),false);
@@ -1246,3 +1246,12 @@ test('backfilled pending task keeps original estimates, preserves actual draft a
  }finally{a.run('Date.now=oldNow')}
 });
 test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/--now-position:50%/);assert.doesNotMatch(html,/agenda-marker now/);});
+
+test('actual time controls derive custom duration, accept explicit unknown time and reject future or reversed intervals',()=>{
+ const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planDay:date(),planTime:'09:00'}];var f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'custom'},actualStart:{value:'09:10'},actualEnd:{value:'10:00'},minutes:{value:'90'}}}");
+ try{assert.equal(a.run('actualTimeRead(f,false).minutes'),50);assert.equal(a.run('f.elements.minutes.value'),'50');assert.equal(a.run("f.elements.actualEnd.value='08:00';actualTimeRead(f,false)"),null);assert.equal(a.run("f.elements.actualEnd.value='13:00';actualTimeRead(f,false)"),null);
+ assert.equal(a.run("f.elements.timeMode.value='unknown';f.elements.minutes.value='35';actualTimeRead(f,false).actualPlacement"),null);assert.equal(a.run("actualTimeRead(f,false).minutes"),35);assert.equal(a.run("f.elements.timeMode.value='plan';actualTimeRead(f,false).actualPlacement.end"),a.run("+new Date(date()+'T09:35:00')"));
+ let html=a.run("completionTimeFields(date(),planSnapshot(state.tasks[0]),null,90,'custom','taskcompletion')");assert.match(html,/data-actual-plan hidden/);assert.match(html,/data-actual-custom /);assert.match(html,/name="minutes"[^>]*readonly/);assert.match(html,/actual-time-grid/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-feedback button,\.energy-feedback button\.active\{display:flex;align-items:center;justify-content:center;text-align:center/);assert.match(css,/\.energy-feedback button\[data-feeling="2"\]\.active\{background:#bdd6b6/);assert.match(css,/\.energy-feedback button\[data-feeling="-3"\]\.active\{background:#dda39d/);
+ }finally{a.run('Date.now=oldNow')}
+});
