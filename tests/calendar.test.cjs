@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.8');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.8');
+ assert.equal(a.run('APP_VERSION'),'0.14.9');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.9');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.8/);
+ assert.match(sw,/lifequest-v14\.9/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1348,4 +1348,11 @@ test('rhythm and historical energy headings reuse the shared EP crystal SVG',()=
  assert.ok(rhythm.includes('<strong>'+ep+' 今日能量</strong>'));
  assert.ok(history.includes('<span>'+ep+'</span><div><strong>历史能量分析</strong>'));
  assert.ok(!rhythm.includes('⚡ 今日能量'));assert.ok(!history.includes('<span>⚡</span>'));
+});
+
+test('compact EP icons use larger scoped sizing without changing other resource icons',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.ok(html.includes(".home-energy-main .resource-ep,.rhythmcard .resource-ep,.reflection-links .resource-ep{width:30px;height:30px;vertical-align:middle}"));
+ assert.ok(html.includes(".resource-icon{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.23em;flex:none}"));
+ assert.ok(html.includes('.resource-cell .resource-icon{width:40px;height:40px}'));
 });
