@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.6');
+ assert.equal(a.run('APP_VERSION'),'0.16.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.6/);
+ assert.match(sw,/lifequest-v16\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1568,4 +1568,17 @@ test('backfill completes by default using actual duration and one ordinary settl
  assert.equal(a.run("backfillAgendaTask(day,s,e,'','阅读',5,'17:40',false)"),true);assert.equal(a.run('state.tasks[1].done'),'');assert.equal(a.run('state.tasks[1].actualDraft.minutes'),5);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log.length]'),settled);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-marker\.overlap\{min-height:18px;margin:0 0 2px\}/);
  }finally{a.run('Date.now=realNow')}
+});
+
+test('timeline time captions appear once, original plan appears only when different, pending backfill remains operable',()=>{
+ const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T18:00:00');var day=date(),at=t=>+new Date(day+'T'+t+':00');state.tasks=[{id:'same',...quickTaskDraft('文1',180),done:'',planDay:day,planTime:'14:20',planInbox:false},{id:'changed',...quickTaskDraft('阅读',30),done:'',planDay:day,planTime:'09:00',planInbox:false}]");
+ try{
+ a.run("complete('same',{minutes:180,actualPlacement:{start:at('14:20'),end:at('17:20'),kind:'actual'}});complete('changed',{minutes:30,actualPlacement:{start:at('09:10'),end:at('09:40'),kind:'actual'}});backfillAgendaTask(day,at('17:20'),at('18:00'),'','通勤',18,'17:17',false)");
+ const row=i=>a.run('agendaTimeRow(agendaTaskItem(state.tasks['+i+'],day),LifeCalendar.bounds())');
+ const same=row(0);assert.match(same,/实际时间<\/span> 14:20 – 17:20/);assert.equal((same.match(/实际时间/g)||[]).length,1);assert.doesNotMatch(same,/原计划/);
+ const changed=row(1);assert.match(changed,/原计划 09:00 – 09:30/);assert.match(changed,/实际时间<\/span> 09:10 – 09:40/);
+ const pending=row(2);assert.match(pending,/补录时间<\/span> 17:17 – 17:35/);assert.doesNotMatch(pending,/补录待确认|agenda-timed-completed/);assert.match(pending,/taskCompletionForm/);
+ const historySame=a.run("historyTaskContent(state.log.find(l=>l.taskId==='same'),true)");assert.doesNotMatch(historySame,/实际时间|原计划/);const historyChanged=a.run("historyTaskContent(state.log.find(l=>l.taskId==='changed'),true)");assert.match(historyChanged,/原计划 09:00 – 09:30/);assert.doesNotMatch(historyChanged,/实际时间/);
+ const before=a.json('state');row(0);row(1);row(2);a.run('historyTimeline(day)');assert.deepEqual(a.json('state'),before);
+ }finally{a.run('Date.now=oldNow')}
 });
