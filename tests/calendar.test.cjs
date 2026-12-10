@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.11.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.5');
+ assert.equal(a.run('APP_VERSION'),'0.11.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v11\.5/);
+ assert.match(sw,/lifequest-v11\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1096,4 +1096,18 @@ test('completed timeline rail is muted without changing element glyph or other t
  assert.doesNotMatch(a.run('compactFlexibleRow(state.tasks[0])'),/agenda-timed-completed/);
  assert.doesNotMatch(a.run("agendaTimeRow(agendaTaskItem(state.tasks[0],date(),true),LifeCalendar.bounds())"),/agenda-timed-completed/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-completed \.agenda-rail\{--agenda-accent:var\(--muted\);--agenda-tint:var\(--line\)\}/);
+});
+
+test('timeline-first home defaults flexible tasks to collapsed and remembers explicit toggles',()=>{
+ const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
+ const html=a.run('timelineHome()');assert.match(html,/<details class="agenda-section flexible-agenda" ontoggle=/);assert.match(html,/今日灵活任务/);assert.match(html,/1 项/);assert.match(html,/taskCompletionForm\('flex'\)/);assert.match(html,/今日时间线/);
+ a.run("rememberFlexibleAgenda({isConnected:true,open:true},'today')");assert.match(a.run('timelineHome()'),/<details class="agenda-section flexible-agenda" open ontoggle=/);
+ a.run("rememberFlexibleAgenda({isConnected:false,open:false},'today')");assert.equal(a.run('flexibleAgendaExpanded.today'),true);assert.equal(a.run('flexibleAgendaExpanded.future'),false);
+ a.run("rememberFlexibleAgenda({isConnected:true,open:false},'today')");assert.doesNotMatch(a.run('timelineHome()'),/<details class="agenda-section flexible-agenda" open/);
+});
+test('themed date selector keeps native date input and return-to-today behavior',()=>{
+ const a=app();const today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/type="date"/);assert.match(html,new RegExp('min="'+today+'" value="'+today+'"'));assert.doesNotMatch(html,/回到今天/);
+ a.run('setPlanningDay(addPlanDays(date(),1))');assert.match(a.run('dateStrip()'),/回到今天/);assert.match(a.run('dateStrip()'),/aria-pressed="true"/);assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),1)'));
+ a.run('setPlanningDay(date())');assert.equal(a.run('previewDay()'),today);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.planning-date \.planning-date-chip input\[type=date\]\{[^}]*opacity:0/);
 });
