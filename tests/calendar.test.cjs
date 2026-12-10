@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.11.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.6');
+ assert.equal(a.run('APP_VERSION'),'0.11.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v11\.6/);
+ assert.match(sw,/lifequest-v11\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1110,4 +1110,14 @@ test('themed date selector keeps native date input and return-to-today behavior'
  a.run('setPlanningDay(addPlanDays(date(),1))');assert.match(a.run('dateStrip()'),/回到今天/);assert.match(a.run('dateStrip()'),/aria-pressed="true"/);assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),1)'));
  a.run('setPlanningDay(date())');assert.equal(a.run('previewDay()'),today);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.planning-date \.planning-date-chip input\[type=date\]\{[^}]*opacity:0/);
+});
+
+test('element emoji extraction preserves complete clusters and plain labels fall back to line icons',()=>{
+ const a=app();for(const [label,want] of [['金 · 💼 工作','💼'],['学习 📚🌱','📚'],['👩🏽‍💻 工作','👩🏽‍💻'],['🇨🇳 探索','🇨🇳'],['1️⃣ 学习','1️⃣'],['水 · 身心 2',''],['❤️ 身心','❤️']])assert.equal(a.run('elementEmoji('+JSON.stringify(label)+')'),want);
+ a.run("state.cats[0]='💼 金 · 工作';state.tasks=[{id:'work',...quickTaskDraft('备课',60),cat:0,done:'',planDay:date(),planTime:'09:00'}]");
+ assert.match(a.run('agendaCompletionNode(state.tasks[0])'),/class="element-emoji"[^>]*>💼/);assert.match(a.run('compactFlexibleRow(state.tasks[0])'),/class="element-emoji"[^>]*>💼/);
+ const inbox=a.run('inboxTaskRow(state.tasks[0])');assert.match(inbox,/inbox-element-icon/);assert.equal((inbox.match(/💼/g)||[]).length,1);
+ a.run("complete('work',{minutes:60,energy:-4})");assert.match(a.run('agendaCompletionNode(state.tasks[0])'),/💼/);assert.match(a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],date()),LifeCalendar.bounds())'),/agenda-timed-completed/);
+ a.run("state.cats[0]='金 · 工作'");assert.match(a.run('timelineGlyph(0)'),/<svg/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-completed \.agenda-rail \.element-emoji\{filter:grayscale\(1\)/);
 });
