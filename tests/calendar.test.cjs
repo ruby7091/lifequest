@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.10/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.9');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.9');
+ assert.equal(a.run('APP_VERSION'),'0.16.10');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.10');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.9/);
+ assert.match(sw,/lifequest-v16\.10/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1593,8 +1593,20 @@ test('timeline duration matches title typography at normal and narrow widths and
 test('flexible recurring tasks are eligible on their own dates and gap scheduling changes only one occurrence',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),next=addPlanDays(day,1),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[{id:'daily',...quickTaskDraft('散步',20,'daily'),done:date()},{id:'weekly',...quickTaskDraft('阅读',20,'weekly'),weekdays:[localWeekday(day)],done:''},{id:'monthly',...quickTaskDraft('月度',20,'monthly'),monthDay:Number(day.slice(-2)),done:''},{id:'interval',...quickTaskDraft('间隔',20,'interval'),intervalDays:3,intervalStart:day,done:''},{id:'wrongday',...quickTaskDraft('其他日',20,'weekly'),weekdays:[localWeekday(next)],done:''},{id:'fixed',...quickTaskDraft('固定时间',20,'daily'),planTime:'11:00',done:''}]");
  assert.deepEqual(a.json('agendaGapTasks(day).map(t=>t.id)'),['daily','weekly','monthly','interval']);assert.ok(!a.json('agendaGapTasks(date()).map(t=>t.id)').includes('daily'));
- a.run('openAgendaGap(day,s,e)');assert.match(a.run("el('modal').innerHTML"),/散步 · 20 分钟 · 每日/);
+ a.run('openAgendaGap(day,s,e)');assert.match(a.run("el('modal').innerHTML"),/>散步<\/option>/);
  assert.equal(a.run("applyAgendaGapTask('daily',day,s,e,'09:10')"),true);assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],day))"),'09:10');assert.equal(a.run('localPlanStart(state.tasks[0],next)'),null);assert.equal(a.run('state.tasks[0].planTime'),undefined);assert.equal(a.run('state.tasks[0].repeat'),'daily');assert.equal(a.run('state.tasks[0].done'),a.run('date()'));assert.equal(a.run('agendaDayData(day).timed[0].start'),a.run("s+10*60000"));assert.ok(!a.json('agendaGapTasks(day).map(t=>t.id)').includes('daily'));assert.equal(a.run('valid(state)'),true);
  const b=app(a.json('state'));assert.equal(b.run("clockLabel(localPlanStart(state.tasks[0],addPlanDays(date(),2)))"),'09:10');assert.equal(b.run("localPlanStart(state.tasks[0],addPlanDays(date(),3))"),null);
  a.run("setPlanningDay(day)");assert.match(a.run("planningFields(state.tasks[0],'edit')"),/调整本次安排/);a.run("openOccurrenceScheduling('daily',day)");assert.match(a.run("el('modal').innerHTML"),/09:10/);a.run("el('occurrence-schedule').onsubmit({preventDefault(){},target:{elements:{start:{value:''}}}})");assert.equal(a.run('localPlanStart(state.tasks[0],day)'),null);
+});
+
+test('gap task picker only shows names and computes read-only duration and end from selected task and start',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),1),at=t=>+new Date(day+'T'+t+':00'),s=at('18:45'),e=LifeCalendar.bounds(new Date(day+'T12:00:00')).end;state.tasks=[{id:'daily',...quickTaskDraft('快乐小事',2,'daily'),done:''},{id:'unknown',...quickTaskDraft('阅读',null),planInbox:true,done:''},{id:'long',...quickTaskDraft('长任务',600),planInbox:true,done:''}]");
+ a.run('openAgendaGap(day,s,e)');const v=a.run("el('modal').innerHTML");assert.match(v,/>快乐小事<\/option>/);assert.match(v,/>阅读<\/option>/);assert.match(v,/value="long" disabled>长任务<\/option>/);assert.doesNotMatch(v,/快乐小事 ·|阅读 ·/);assert.match(v,/data-gap-duration/);assert.match(v,/<output class="gap-end-value" data-gap-end/);assert.match(v,/data-gap-submit disabled/);
+ const preview=(id,time)=>a.json('agendaGapPreview(day,s,e,'+JSON.stringify(id)+','+JSON.stringify(time)+')');
+ assert.deepEqual(preview('daily','18:45'),{duration:'2m',end:'18:47',valid:true,message:''});
+ assert.deepEqual(preview('daily','23:58'),{duration:'2m',end:'24:00',valid:true,message:''});
+ assert.equal(preview('daily','23:59').valid,false);assert.equal(preview('daily','18:44').valid,false);
+ assert.deepEqual(preview('unknown','18:45'),{duration:'待定',end:'待定',valid:true,message:''});
+ assert.equal(preview('','18:45').valid,false);assert.equal(preview('long','18:45').valid,false);
+ const before=a.json('state');a.run("var fields={},f={dataset:{day,start:String(s),end:String(e)},elements:{task:{value:'daily'},start:{value:'20:00'}},querySelector:k=>fields[k]||(fields[k]={})};refreshAgendaGapPreview(f)");assert.equal(a.run("fields['[data-gap-end]'].textContent"),'20:02');assert.equal(a.run("fields['[data-gap-submit]'].disabled"),false);assert.deepEqual(a.json('state'),before);
 });
