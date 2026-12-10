@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.20/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.21/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -164,7 +164,7 @@ test('journey session settlement links a note and progress once, ordinary focus 
 });
 
 test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
- const a=app();assert.equal(a.run('dailyChosen()'),false);assert.match(a.run('tasksView()'),/今天感觉怎么样/);
+ const a=app();assert.equal(a.run('dailyChosen()'),false);assert.match(a.run('tasksView()'),/今天已经起床了吗/);assert.doesNotMatch(a.run('tasksView()'),/今天感觉怎么样/);a.run('wakeDailyJourney()');assert.match(a.run('tasksView()'),/今天感觉怎么样/);
  a.run("chooseDailyMode(2)");assert.equal(a.run('dailyChosen()'),true);assert.equal(a.run('energyToday().raw'),30);assert.equal(a.run('energyToday().cap'),30);
  a.run("state.log.unshift({date:date(),energy:-5,type:'task',coins:0,xp:0,text:'test'});chooseDailyMode(3)");
  assert.equal(a.run('energyToday().raw'),15);assert.equal(a.run('state.log.length'),1);
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.20');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.20');
+ assert.equal(a.run('APP_VERSION'),'0.16.21');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.21');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.20/);
+ assert.match(sw,/lifequest-v16\.21/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1636,3 +1636,5 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('minimal garden card shows six growth stages and reveals species emoji only on completion',()=>{const a=app();a.run("var gp={...journeyDefault('例'),plant:'sunflower',total:8,baseline:6}");let html=a.run('gardenCard(gp)');assert.match(html,/garden-minimal/);assert.match(html,/生长 · 4\/6/);assert.match(html,/下一阶段：含苞/);assert.match(html,/aria-valuenow="4"/);assert.equal((html.match(/class="reached"/g)||[]).length,3);assert.equal((html.match(/class="current"/g)||[]).length,1);assert.doesNotMatch(html,/🌻|garden-illustration|尚无学习记录/);a.run("gp.plant='phoenix'");html=a.run('gardenCard(gp)');assert.match(html,/成形 · 4\/6/);assert.match(html,/下一阶段：蜕变/);assert.doesNotMatch(html,/garden-illustration/);a.run("gp.baseline=8;gp.plant='sunflower'");html=a.run('gardenCard(gp)');assert.match(html,/🌻/);assert.match(html,/盛放 · 6\/6/);assert.match(html,/最终形态已揭晓/);assert.match(html,/aria-valuenow="6"/)});
 
  test('global focus strip is compact and raises the home add button by its full occupied height',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#global-focus\{[^}]*margin:0 auto 4px;[^}]*height:44px;min-height:44px;max-height:44px/);assert.match(css,/#global-focus \.global-focus-copy\{[^}]*display:flex;align-items:center/);assert.match(css,/#global-focus \.global-focus-name\{[^}]*white-space:nowrap;text-overflow:ellipsis/);assert.match(css,/body\.global-focus-visible \.task-dock\{bottom:calc\(136px \+ env\(safe-area-inset-bottom\)\)/)});
+
+ test('daily opening confirms wake before energy and allows deferral without mutating records',()=>{const a=app(),before=a.json('state');let html=a.run('tasksView()');assert.match(html,/今天已经起床了吗/);assert.match(html,/已起床 · 补填时间/);assert.doesNotMatch(html,/今天感觉怎么样/);a.run('deferDailyWake()');assert.match(a.run('tasksView()'),/今日旅程尚未开启/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('wakeDailyJourney()'),true);assert.equal(a.run('dailyChosen()'),false);html=a.run('tasksView()');assert.match(html,/今天感觉怎么样/);assert.doesNotMatch(html,/今天已经起床了吗/);a.run('chooseDailyMode(1)');assert.equal(a.run('dailyChosen()'),true);assert.doesNotMatch(a.run('tasksView()'),/今天感觉怎么样|今天已经起床了吗/);const b=app(a.json('state'));assert.doesNotMatch(b.run('tasksView()'),/今天感觉怎么样|今天已经起床了吗/)});
