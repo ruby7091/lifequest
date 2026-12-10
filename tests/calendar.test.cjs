@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.8.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.0');
+ assert.equal(a.run('APP_VERSION'),'0.8.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.8.1','0.8.0')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.8.0')"),-1);
- assert.equal(a.run("compareAppVersion('0.8.0','0.8.0')"),0);
+ assert.equal(a.run("compareAppVersion('0.8.2','0.8.1')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.8.1')"),-1);
+ assert.equal(a.run("compareAppVersion('0.8.1','0.8.1')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v8\.0/);
+ assert.match(sw,/lifequest-v8\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -833,4 +833,13 @@ test('unified journal deduplicates linked focus, includes original notes, suppor
  const before=a.json('[state.coins,state.xp,energyToday().raw]');assert.equal(a.run("lifeSaveNote('',{day:date(),title:'随笔',note:'<私人记录>',cat:null,tags:['记录']})"),true);assert.equal(a.run('lifeEntries().length'),6);assert.deepEqual(a.json('[state.coins,state.xp,energyToday().raw]'),before);assert.match(a.run('lifeMarkdown()'),/<私人记录>/);
  a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);a.run("lifeJournal('personal')");assert.match(a.run("el('modal').innerHTML"),/&lt;私人记录&gt;/);
  const b=app(a.json('state'));assert.equal(b.run('state.lifeNotes.length'),1);assert.equal(b.run("changeTag(taskTagKey('记录'),'随记')"),true);assert.deepEqual(b.json('state.lifeNotes[0].tags'),['随记']);
+});
+
+test('life journal aligns card actions right without changing shared archive actions',()=>{
+ const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.life-journal-actions\{justify-content:flex-end\}/);
+ a.run("var e={kind:'personal',id:'sample',title:'随笔',note:'示例',day:date(),tags:[]}");
+ assert.match(a.run('lifeCard(e)'),/class="journal-actions life-journal-actions"[^>]*><button[^>]*onclick="lifeNoteForm\('sample'\)"/);
+ assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-journal-actions/);
+ assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-journal-actions/);
 });
