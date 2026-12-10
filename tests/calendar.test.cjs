@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.0');
+ assert.equal(a.run('APP_VERSION'),'0.17.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.0/);
+ assert.match(sw,/lifequest-v17\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1697,4 +1697,28 @@ test('period reports use existing deduplication, preserve state, and offer exist
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.lifeNotes=[];var d=date();state.log=[{id:'task1',type:'task',date:d,taskId:'t',text:'备课',cat:0,minutes:60,energy:-3,xp:12},{id:'focus1',type:'focus',date:d,taskId:'t',focusTitle:'备课',cat:0,minutes:25,xp:0}];");
  const before=a.json('state');const r=a.json("reviewData('week')");assert.equal(r.current.totalMinutes,60);assert.equal(r.focusMinutes,25);assert.equal(r.current.totalTasks,1);assert.equal(r.current.totalXP,12);assert.equal(r.atlas.length,1);
  a.run("periodReview('week')");assert.match(a.run("el('modal').innerHTML"),/旅程复盘|本期复盘/);a.run("energyAtlas('week')");assert.match(a.run("el('modal').innerHTML"),/样本不足/);assert.match(a.run('reflectionLinks()'),/个人能量图谱/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('deep reviews have stable period keys, optional drafts, and one saved journal projection',()=>{
+ const a=app();a.run("var w=bweek(date());state.lifeNotes=[];delete state.periodReviews");assert.equal(a.run("deepReviewPut('week',w,{memory:'',feeling:'',change:''})"),true);assert.equal(a.run('state.periodReviews'),undefined);
+ assert.equal(a.run("deepReviewPut('week',w,{memory:'记忆',feeling:'',change:'散步'})"),true);assert.equal(a.run('state.periodReviews.length'),1);assert.equal(a.run('lifeEntries().filter(e=>e.review).length'),0);
+ assert.equal(a.run("deepReviewPut('week',w,{memory:'记忆',feeling:'发现',change:'散步'},true)"),true);assert.equal(a.run('lifeEntries().filter(e=>e.review).length'),1);
+ const b=app(a.json('state'));assert.equal(b.run('state.periodReviews.length'),1);assert.equal(b.run('state.periodReviews[0].feeling'),'发现');assert.equal(b.run('lifeEntries().filter(e=>e.review).length'),1);assert.match(b.run('lifeMarkdown(lifeEntries().filter(e=>e.review))'),/散步/);
+});
+test('deep review links previous week and overlapping saved weeks, with guarded calendar boundaries',()=>{
+ const a=app();a.run("var w=bweek(date()),prev=jfrom(jord(w)-7);deepReviewPut('week',prev,{memory:'',feeling:'',change:'保留休息'},true);");
+ assert.equal(a.run("deepReviewPrior('week',w).change"),'保留休息');assert.match(a.run("deepReviewPriorMarkup('week',w)"),/保留休息/);
+ assert.deepEqual(a.json("deepReviewBounds('month','2024-02-01','2024-03-01')"),{from:'2024-02-01',to:'2024-02-29',end:'2024-02-29'});
+ assert.equal(a.run("deepReviewBounds('week','2026-12-08','2026-12-10')"),null);assert.equal(a.run("deepReviewBounds('month','2099-01-01')"),null);
+ a.run("state.periodReviews=[{kind:'week',start:'2024-01-29',memory:'跨月记录',feeling:'',change:'',saved:true,updated:1}]");assert.match(a.run("deepReviewMonthlyMarkup({mode:'month',p:{from:'2024-02-01',to:'2024-02-29'}})"),/跨月记录/);
+});
+test('deep review renders independent fields without changing state or granting rewards',()=>{
+ const a=app();const before=a.json('state');a.run("periodReview('week')");const html=a.run("el('modal').innerHTML");
+ for(const label of ['本周洞察','本周最值得记住的事情','本周感受与发现','下周想做出的改变','保存本期复盘','复盘档案'])assert.ok(html.includes(label),label);assert.match(html,/name="memory"/);assert.match(html,/name="feeling"/);assert.match(html,/name="change"/);assert.deepEqual(a.json('state'),before);
+});
+test('deep review reports failed storage without falsely marking persisted and escapes user text',()=>{
+ const a=app();a.run("var w=bweek(date())");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("deepReviewPut('week',w,{memory:'<script>x</script>',feeling:'',change:''},true)"),false);assert.equal(a.storage.get('lifequest-v1'),before);assert.match(a.run("deepReviewFormMarkup('week',w)"),/&lt;script&gt;/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("deepReviewPut('week',w,{memory:'<script>x</script>',feeling:'',change:''},true)"),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).periodReviews.length,1);
 });
