@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.28/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.29/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.28');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.28');
+ assert.equal(a.run('APP_VERSION'),'0.16.29');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.29');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.28/);
+ assert.match(sw,/lifequest-v16\.29/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1025,7 +1025,7 @@ test('unknown duration differs from zero and preserves known fixed rewards',()=>
  assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),null);assert.equal(a.run('taskEstimateReward(state.tasks[0])'),null);
  assert.equal(a.run('taskEstimateEnergy(state.tasks[1])'),0);assert.equal(a.run('energyToday().unknown'),0);
  assert.equal(a.run('addTaskToday("unknown")'),true);assert.equal(a.run('energyToday().unknown'),1);assert.equal(a.run('energyToday().planned'),0);
- assert.match(a.run('tasksView()'),/时长待设/);assert.equal(a.run('state.tasks[0].minutes'),null);
+ assert.match(a.run('tasksView()'),/时长未预设/);assert.equal(a.run('state.tasks[0].minutes'),null);
  assert.deepEqual(a.json("taskEstimateReward({...state.tasks[0],rewardMode:'manual',coins:12,xp:9})"),{coins:[12,12],xp:[9,9]});
  a.run("complete('unknown')");assert.equal(a.run('state.tasks[0].done'),'');
  a.run("complete('unknown',{minutes:60,energy:-4})");assert.equal(a.run('state.log[0].minutes'),60);assert.equal(a.run('state.log[0].estimatedEnergy'),null);assert.equal(a.run('energyToday().unknown'),0);
@@ -1064,7 +1064,7 @@ test('compact flexible spacing and timed duration heading stay independent',()=>
  assert.match(flex,/agenda-flex-row compact-flexible/);assert.doesNotMatch(flex,/class="agenda-duration"/);
  assert.match(timed,/<span class="agenda-name-line"><strong>制作复习课件<\/strong><span class="agenda-duration">60 分钟<\/span><\/span>/);
  assert.doesNotMatch(timed,/agenda-meta"><span>60 分钟/);assert.match(timed,/taskCompletionForm/);
- assert.match(a.run('agendaTaskContent({...sample,minutes:null})'),/class="agenda-duration">时长待设/);
+ assert.match(a.run('agendaTaskContent({...sample,minutes:null})'),/class="agenda-duration">时长未预设/);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{height:44px;min-height:44px\}/);
 });
 
@@ -1643,8 +1643,10 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('actual energy chart excludes planned forecast points',()=>{const a=app();assert.doesNotMatch(a.run('energyCurve(energyToday())'),/stroke-dasharray="5 4"|实际与预计/);assert.match(a.run('energyCurve(energyToday())'),/实际能量曲线/)});
 
- test('flexible task scheduling displays three fields and immediately moves task into today timeline',()=>{const a=app();a.run("state.tasks=[{id:'flexschedule',...quickTaskDraft('阅读',30),done:'',planDay:date(),planTime:'',planInbox:false}];state.log=[];homeMode='list'");assert.equal(a.run('agendaDayData(date()).flex.length'),1);a.run("openTaskScheduling('flexschedule')");let html=a.run("el('modal').innerHTML");assert.match(html,/class="actual-time-grid gap-preview-grid"/);assert.match(html,/class="actual-duration-arrow"/);assert.match(html,/M2 5h59m-5-4 5 4-5 4/);assert.match(html,/name="start" type="time"/);assert.match(html,/name="minutes" type="number"[^>]*value="30"/);assert.match(html,/预计结束<\/span><output class="gap-end-value"/);assert.equal(a.run("scheduleFinishPreview(date(),'15:30',45).text"),'16:15');assert.equal(a.run("scheduleFinishPreview(date(),'23:30',60).text"),'次日 00:30');assert.equal(a.run("scheduleFinishPreview(date(),'15:30',null).text"),'待估算');assert.equal(a.run("saveTaskSchedule('flexschedule','15:30',45)"),true);assert.equal(a.run('homeMode'),'timeline');assert.equal(a.run('agendaDayData(date()).flex.length'),0);assert.equal(a.run('agendaDayData(date()).timed.length'),1);assert.equal(a.run('state.tasks[0].minutes'),45);assert.equal(a.run('agendaDayData(date()).timed[0].end-agendaDayData(date()).timed[0].start'),2700000)});
+ test('flexible task scheduling displays three fields and immediately moves task into today timeline',()=>{const a=app();a.run("state.tasks=[{id:'flexschedule',...quickTaskDraft('阅读',30),done:'',planDay:date(),planTime:'',planInbox:false}];state.log=[];homeMode='list'");assert.equal(a.run('agendaDayData(date()).flex.length'),1);a.run("openTaskScheduling('flexschedule')");let html=a.run("el('modal').innerHTML");assert.match(html,/class="actual-time-grid gap-preview-grid"/);assert.match(html,/class="actual-duration-arrow"/);assert.match(html,/M2 5h59m-5-4 5 4-5 4/);assert.match(html,/name="start" type="time"/);assert.match(html,/name="minutes" type="number"[^>]*value="30"/);assert.match(html,/预计结束<\/span><output class="gap-end-value"/);assert.equal(a.run("scheduleFinishPreview(date(),'15:30',45).text"),'16:15');assert.equal(a.run("scheduleFinishPreview(date(),'23:30',60).text"),'次日 00:30');assert.equal(a.run("scheduleFinishPreview(date(),'15:30',null).text"),'不预设');assert.equal(a.run("saveTaskSchedule('flexschedule','15:30',45)"),true);assert.equal(a.run('homeMode'),'timeline');assert.equal(a.run('agendaDayData(date()).flex.length'),0);assert.equal(a.run('agendaDayData(date()).timed.length'),1);assert.equal(a.run('state.tasks[0].minutes'),45);assert.equal(a.run('agendaDayData(date()).timed[0].end-agendaDayData(date()).timed[0].start'),2700000)});
 
  test('task editor unifies duration and time range with one canonical minutes field and independent deadline',()=>{const a=app();let html=a.run("planningFields({repeat:'once',planDay:date(),planTime:'19:45',minutes:90},'edit')");assert.match(html,/今天 · 19:45–21:15/);assert.equal((html.match(/name="minutes"/g)||[]).length,1);assert.match(html,/data-plan-minutes/);assert.match(html,/actual-time-grid gap-preview-grid/);assert.match(html,/预计结束<\/span><output[^>]*>21:15/);assert.ok(html.indexOf('data-plan-deadline')>html.indexOf('data-plan-end'));let flex=a.run("planningFields({repeat:'once',planDay:date(),minutes:30},'edit')");assert.match(flex,/data-plan-time-panel hidden/);assert.match(flex,/安排具体时间/);a.run("var pf={elements:{repeat:{value:'once'},planPlacement:{value:'dated',dataset:{}},planDay:{value:date()},planTime:{value:'19:45'},deadline:{value:'2099-01-01'},minutes:{value:'90'}}};clearPlanField(pf,'planTime')");assert.equal(a.run('readPlanning(pf,"once").planDay'),a.run('date()'));assert.equal(a.run('readPlanning(pf,"once").planTime'),'');assert.equal(a.run('readPlanning(pf,"once").deadline'),'2099-01-01');assert.equal(a.run('readTaskMinutes(pf)'),90)});
 
  test('planning shows only one duration editor at a time and preserves quick choices',()=>{const a=app();let timed=a.run("planningFields({repeat:'daily',planTime:'09:00',minutes:30},'edit')");assert.match(timed,/data-duration-standalone hidden/);assert.match(timed,/data-duration-choice="30"/);assert.match(timed,/data-plan-minutes/);let flex=a.run("planningFields({repeat:'daily',minutes:30},'edit')");assert.doesNotMatch(flex,/data-duration-standalone hidden/);assert.match(flex,/data-plan-time-panel hidden/);let inbox=a.run("planningFields({repeat:'once',planInbox:true,minutes:30},'quick')");assert.doesNotMatch(inbox,/data-duration-standalone hidden/);a.run("var durationToggleNodes={'[data-plan-time-panel]':{dataset:{expanded:'1'}},'[data-plan-time-toggle]':{},'[data-duration-standalone]':{},'[data-plan-minutes]':{value:''},'[data-plan-end]':{dataset:{}}};var durationRoot={querySelector:k=>durationToggleNodes[k]};var durationForm={elements:{minutes:{value:'30'},planTime:{value:''}}};refreshPlanTimeEditor(durationForm,durationRoot,true,'flex',date(),'')");assert.equal(a.run("durationToggleNodes['[data-duration-standalone]'].hidden"),true);assert.equal(a.run("durationToggleNodes['[data-plan-minutes]'].value"),'30');a.run("delete durationToggleNodes['[data-plan-time-panel]'].dataset.expanded;refreshPlanTimeEditor(durationForm,durationRoot,true,'flex',date(),'')");assert.equal(a.run("durationToggleNodes['[data-duration-standalone]'].hidden"),false);assert.equal(a.run('durationForm.elements.minutes.value'),'30')});
+
+ test('unknown duration choice is explicitly not preset and remains null',()=>{const a=app();let html=a.run("durationFields({minutes:null},'edit')");assert.match(html,/data-duration-choice="unknown"[^>]*>不预设/);assert.doesNotMatch(html,/待估算/);assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);assert.equal(a.run("scheduleFinishPreview(date(),'09:00',null).text"),'不预设')});
