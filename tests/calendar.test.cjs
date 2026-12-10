@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.45/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.45');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.45');
+ assert.equal(a.run('APP_VERSION'),'0.17.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.45/);
+ assert.match(sw,/lifequest-v17\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1682,3 +1682,19 @@ test('implicit today plan uses the same deadline check as explicit date',()=>{co
  test('calendar-plus is only used for scheduling, not logged focus time',()=>{const a=app();assert.match(a.run('scheduleCalendarIcon()'),/M16 2v4M8 2v4M3 10h18/);assert.match(a.run('timelineClockIcon()'),/<circle/);assert.doesNotMatch(a.run('timelineClockIcon()'),/<rect/)});
 
  test('schedule calendar-plus keeps focus duration clock distinct',()=>{const a=app(),svg=a.run('scheduleCalendarIcon()');assert.doesNotMatch(svg,/<circle/);assert.match(svg,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(a.run('timelineClockIcon()'),/M12 7.5V12H16/);});
+
+
+test('period review compares equal elapsed calendar days and avoids short-month overflow',()=>{
+ const a=app();assert.deepEqual(a.json("reviewPrevious(reviewPeriod('week','2026-12-10'),'week')"),{from:'2026-11-30',to:'2026-12-03'});
+ assert.deepEqual(a.json("reviewPrevious(reviewPeriod('month','2026-03-31'),'month')"),{from:'2026-02-01',to:'2026-02-28'});
+ assert.deepEqual(a.json("reviewPrevious(reviewPeriod('lastmonth','2026-01-10'),'lastmonth')"),{from:'2025-11-01',to:'2025-11-30'});
+});
+test('energy atlas includes explicit zero, excludes absent EP and rewards, normalizes only timed samples',()=>{
+ const a=app();a.run("state.log=[{type:'task',date:'2026-12-09',text:'阅读',cat:1,energy:4,minutes:60},{type:'task',date:'2026-12-08',text:'阅读',cat:1,energy:0,minutes:30},{type:'task',date:'2026-12-07',text:'阅读',cat:1,energy:-2,minutes:0},{type:'task',date:'2026-12-07',text:'阅读',cat:1,minutes:30},{type:'behavior_week',date:'2026-12-07',text:'阅读',cat:1,energy:9,minutes:30},{type:'task',date:'2026-12-07',text:'阅读',cat:2,energy:-3,minutes:30},{type:'task',date:'2026-11-30',text:'阅读',cat:1,energy:10,minutes:30}]");
+ const rows=a.json("reviewEnergyAtlas('2026-12-07','2026-12-10')");assert.equal(rows.length,2);assert.equal(rows[0].count,3);assert.equal(rows[0].total,2);assert.equal(rows[0].timedCount,2);assert.equal(rows[0].timedMinutes,90);assert.equal(rows[0].per30,a.run('epRound(4*30/90)'));assert.equal(rows[0].neutral,1);assert.equal(rows[1].count,1);
+});
+test('period reports use existing deduplication, preserve state, and offer existing journal editor',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.lifeNotes=[];var d=date();state.log=[{id:'task1',type:'task',date:d,taskId:'t',text:'备课',cat:0,minutes:60,energy:-3,xp:12},{id:'focus1',type:'focus',date:d,taskId:'t',focusTitle:'备课',cat:0,minutes:25,xp:0}];");
+ const before=a.json('state');const r=a.json("reviewData('week')");assert.equal(r.current.totalMinutes,60);assert.equal(r.focusMinutes,25);assert.equal(r.current.totalTasks,1);assert.equal(r.current.totalXP,12);assert.equal(r.atlas.length,1);
+ a.run("periodReview('week')");assert.match(a.run("el('modal').innerHTML"),/旅程复盘|本期复盘/);a.run("energyAtlas('week')");assert.match(a.run("el('modal').innerHTML"),/样本不足/);assert.match(a.run('reflectionLinks()'),/个人能量图谱/);assert.deepEqual(a.json('state'),before);
+});
