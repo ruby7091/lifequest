@@ -971,3 +971,5 @@ test('Task energy setup is implicit, preserves legacy settings, and actual feeli
 test('Task reward preview separates coin and XP results without multiplier formulas',()=>{
  const a=app();assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计金币/);assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计经验/);a.run("compactRewardPreview({coins:[10,20],xp:[8,8]})");assert.equal(a.run("el('rewardCoinsPreview').textContent"),'10–20');assert.equal(a.run("el('rewardXpPreview').textContent"),'8');assert.equal(a.run("el('rewardPreview').textContent"),'');
 });
+
+test('Zero energy is represented by bubble icon consistently in task and feedback labels',()=>{const a=app();assert.equal(a.run("levels.find(x=>x[0]===0)[1]"),'🫧 能量持平');assert.equal(a.run("completionFeelings.find(x=>x[0]===0)[1]"),'🫧 能量持平');assert.equal(a.run("completionFeelingEnergy(0,60)"),0)});
