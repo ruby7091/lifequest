@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.5');
+ assert.equal(a.run('APP_VERSION'),'0.14.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.5/);
+ assert.match(sw,/lifequest-v14\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1186,12 +1186,12 @@ test('elapsed same-day gaps backfill without automatic reward or repeat settleme
 test('daily journey wake and sleep are non-settlement boundaries and can be corrected',()=>{
  const a=app();a.run("var originalNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[]");
  try{const before=a.json('[state.coins,state.xp,state.completions,state.log]');
- assert.match(a.run('dailyJourneyPanel()'),/起床 · 开启今日旅程/);
+ assert.match(a.run('journeyHeaderButton()'),/起床/);
  assert.equal(a.run("setJourneyBoundary(date(),'07:30')"),true);
  assert.equal(a.run('dailyJourney().wake'),'07:30');assert.equal(a.run('dailyChosen()'),false);
  assert.match(a.run('timelineHome()'),/07:30/);assert.match(a.run('timelineHome()'),/开启旅程/);
  assert.equal(a.run("setJourneyBoundary(date(),'07:30','13:00')"),false);
- assert.equal(a.run('sleepDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'12:00');assert.match(a.run('dailyJourneyPanel()'),/今日旅程结束/);
+ assert.equal(a.run('sleepDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'12:00');assert.match(a.run('journeyHeaderButton()'),/已结束/);
  assert.doesNotMatch(a.run('timelineHome()'),/在此空档安排任务/);
  assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);
  const restored=app(a.json('state'));assert.equal(restored.run('dailyJourney().wake'),'07:30');
@@ -1304,15 +1304,17 @@ test('custom completion time puts compact duration between equal time fields, re
  }finally{a.run('Date.now=oldNow')}
 });
 
-test('journey actions live in daily status; boundary time appears only on timeline; note remains editable',()=>{
+test('journey title uses three states, requires explicit confirmation and preserves boundary editing',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T14:00:00');state.tasks=[];state.log=[];delete state.rhythm.days[date()]");
  try{
- let h=a.run('dailyCheckin()');assert.match(h,/daily-status-card[\s\S]*wakeDailyJourney\(\)/);
- a.run("setJourneyBoundary(date(),'06:31','',false, 'hello <note>')");assert.equal(a.run('dailyChosen()'),false);
- h=a.run('dailyCheckin()');assert.match(h,/sleepDailyJourney\(\)/);assert.doesNotMatch(h,/06:31|wakeDailyJourney\(\)/);
- a.run('chooseDailyMode(1)');h=a.run('compactHomeEnergy([],0,0)');assert.match(h,/home-energy-details[\s\S]*sleepDailyJourney\(\)[\s\S]*<\/details>/);assert.doesNotMatch(h,/06:31|journey-active|journey-day-panel/);assert.match(a.run('timelineHome()'),/06:31/);
+ let h=a.run('journeyHeaderButton()');assert.match(h,/ready[\s\S]*wakeDailyJourney\(\)[\s\S]*起床/);assert.doesNotMatch(a.run('dailyCheckin()'),/wakeDailyJourney|sleepDailyJourney/);
+ a.run("setJourneyBoundary(date(),'06:31','',false,'hello <note>')");assert.equal(a.run('dailyChosen()'),false);
+ h=a.run('journeyHeaderButton()');assert.match(h,/active[\s\S]*journeyStatusForm\(\)[\s\S]*已开启/);assert.doesNotMatch(h,/入睡|sleepDailyJourney|06:31/);assert.match(a.run('tasksView()'),/home-title-actions[\s\S]*已开启/);
+ a.run('journeyStatusForm()');h=a.run("el('modal').innerHTML");assert.match(h,/是否结束今日旅程/);assert.match(h,/sleepDailyJourney\(\)/);assert.match(h,/closeModal\(\)">继续今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run('closeModal()');assert.equal(a.run('dailyJourney().sleep'),'');
+ a.run('chooseDailyMode(1)');assert.doesNotMatch(a.run('compactHomeEnergy([],0,0)'),/sleepDailyJourney|06:31|journeyStatusForm/);assert.match(a.run('timelineHome()'),/06:31/);assert.match(a.run('timelineHome()'),/journey-marker-edit/);
  a.run('journeyBoundaryForm()');h=a.run("el('modal').innerHTML");assert.match(h,/今日随记（选填）<textarea name="note"[^>]*>hello &lt;note&gt;<\/textarea>/);
- a.run("setJourneyBoundary(date(),'06:31','13:45',false,'hello')");h=a.run('compactHomeEnergy([],0,0)');assert.match(h,/今日旅程结束/);assert.match(h,/reopenDailyJourney/);assert.doesNotMatch(h,/06:31|13:45/);assert.match(a.run('timelineHome()'),/13:45/);
+ a.run('journeyStatusForm()');assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/已结束/);assert.doesNotMatch(a.run('journeyHeaderButton()'),/06:31|14:00/);assert.match(a.run('timelineHome()'),/14:00/);a.run('journeyStatusForm()');assert.match(a.run("el('modal').innerHTML"),/重新开启旅程/);assert.equal(a.run('reopenDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/已开启/);
+ a.run("setPlanningDay(addPlanDays(date(),1))");assert.equal(a.run('journeyHeaderButton()'),'');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.sheet \.field textarea\{display:block;width:100%;min-width:0;max-width:100%/);
  }finally{a.run('Date.now=oldNow')}
 });
