@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.6');
+ assert.equal(a.run('APP_VERSION'),'0.17.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.6/);
+ assert.match(sw,/lifequest-v17\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1786,4 +1786,22 @@ test('axis split aligns with rendered now line and falls back to row boundary',(
  assert.equal(a.run('axisValue'),'25%');a.run('marker=null;agendaAxisPosition(timeline)');assert.equal(a.run('axisValue'),'62.5%');
  a.run("timeline.dataset.axisMode='past';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'100%');a.run("timeline.dataset.axisMode='future';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'0%');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/width:3px;background:linear-gradient\(to bottom,var\(--agenda-axis-past\)/);assert.match(css,/border-left:3px dashed var\(--agenda-axis-future\)/);
+});
+
+
+test('manual energy events update chronological EP and reports without creating tasks or rewards',()=>{
+ const a=app();a.run("state.log=[];state.rhythm.days[date()]={initial:20,cap:40,adjust:0};var d=date(),before=[state.tasks.length,state.coins,state.xp,state.completions,state.focusMinutes]");
+ assert.equal(a.run("energyEventPut('eventa',d,'午休',5)"),true);assert.equal(a.run('energyToday().raw'),25);
+ assert.equal(a.run("energyEventPut('eventb',d,'家务',-3)"),true);assert.equal(a.run('energyToday().raw'),22);
+ assert.deepEqual(a.json('[state.tasks.length,state.coins,state.xp,state.completions,state.focusMinutes]'),a.json('before'));
+ assert.equal(a.run('reflectEnergyDay(d).raw'),22);assert.equal(a.run('reflectElements(d,d).totalMinutes'),0);assert.equal(a.run('reflectElements(d,d).totalTasks'),0);assert.equal(a.run('reviewEnergyAtlas(d,d).length'),2);
+ assert.equal(a.run("energyEventPut('eventa',d,'午休',3)"),true);assert.equal(a.run('energyToday().raw'),20);assert.equal(a.run('energyEventRows(d).length'),2);
+ const b=app(a.json('state'));assert.equal(b.run('energyToday().raw'),20);assert.equal(b.run('energyEventRows().length'),2);
+});
+test('energy events respect cap, validate input and render quick entry',()=>{
+ const a=app();a.run("state.log=[];state.rhythm.days[date()]={initial:39,cap:40,adjust:0};var d=date()");
+ assert.equal(a.run("energyEventPut('a',d,'休息',5)"),true);assert.equal(a.run('energyToday().raw'),40);
+ for(const expr of ["energyEventPut('b',d,'',2)","energyEventPut('b',d,'家务',0)","energyEventPut('b',d,'家务',201)","energyEventPut('b',addPlanDays(d,1),'休息',2)"])assert.equal(a.run(expr),false);
+ assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-label="记录能量变化"/);
+ a.run('energyEventForm()');assert.match(a.run("el('modal').innerHTML"),/陪伴家人/);assert.match(a.run("el('modal').innerHTML"),/自定义事件/);
 });
