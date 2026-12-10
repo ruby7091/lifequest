@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.7');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.7');
+ assert.equal(a.run('APP_VERSION'),'0.16.8');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.8');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.7/);
+ assert.match(sw,/lifequest-v16\.8/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1512,7 +1512,7 @@ test('ongoing planned task displays remaining minutes instead of total duration 
  for(const [elapsed,remaining] of [[0,60],[17,43],[45,15],[59,1],[59.9,1]]){const v=a.run('agendaTimeRow(item,b,s+'+elapsed+'*60000)');assert.match(v,new RegExp('class="agenda-duration agenda-remaining" aria-label="计划剩余 '+remaining+' 分钟">剩余 '+remaining+' 分钟<'));assert.doesNotMatch(v,/class="agenda-duration">60 分钟/);assert.match(v,/agenda-task-range/);}
  for(const expr of ['agendaTimeRow(item,b,s-1)','agendaTimeRow(item,b,e)','agendaTimeRow(item,b,e+1)','agendaTimeRow(item,b)','agendaTimeRow({...item,completed:true},b,s+1200000)','agendaTimeRow({...item,kind:"actual"},b,s+1200000)','agendaTimeRow({...item,end:null},b,s+1200000)']){const v=a.run(expr);assert.doesNotMatch(v,/agenda-remaining/);assert.match(v,/class="agenda-duration">60 分钟/);}
  assert.deepEqual(a.json('state'),before);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-duration\.agenda-remaining\{color:var\(--agenda-accent\);font-weight:600\}/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-duration\.agenda-remaining\{color:var\(--agenda-remaining-color,var\(--agenda-accent\)\);font-weight:600\}/);
 });
 
 test('focus header opens tomato inventory with exchange actions and other pages retain their wallet',()=>{
@@ -1581,4 +1581,11 @@ test('timeline time captions appear once, original plan appears only when differ
  const historySame=a.run("historyTaskContent(state.log.find(l=>l.taskId==='same'),true)");assert.doesNotMatch(historySame,/实际时间|原计划/);const historyChanged=a.run("historyTaskContent(state.log.find(l=>l.taskId==='changed'),true)");assert.match(historyChanged,/原计划 09:00 – 09:30/);assert.doesNotMatch(historyChanged,/实际时间/);
  const before=a.json('state');row(0);row(1);row(2);a.run('historyTimeline(day)');assert.deepEqual(a.json('state'),before);
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('timeline duration matches title typography at normal and narrow widths and active duration shares element report palette',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),s=b.start+9*3600000,e=s+60*60000,item={start:s,end:e,kind:'plan',cat:1,html:'<span class=\"agenda-name-line\"><strong>阅读</strong><span class=\"agenda-duration\">60 分钟</span></span>'}");const before=a.json('state'),palette=a.json('reflectColors');
+ for(let cat=0;cat<7;cat++){const v=a.run('agendaTimeRow({...item,cat:'+cat+'},b,s+60000)');assert.ok(v.includes('--agenda-remaining-color:'+palette[cat]));assert.match(v,/剩余 59 分钟/);}
+ for(const expr of ['agendaTimeRow(item,b,e)','agendaTimeRow({...item,completed:true},b,s+60000)','agendaTimeRow(item,b,s-1)'])assert.doesNotMatch(a.run(expr),/--agenda-remaining-color|agenda-remaining"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-title strong,\.agenda-timed-row \.agenda-duration\{font-size:16px;line-height:1\.45\}/);assert.match(css,/\.agenda-timed-row \.agenda-title strong,\.agenda-timed-row \.agenda-duration\{font-size:14px\}/);assert.match(css,/\.agenda-duration\{[^}]*color:var\(--muted\)/);assert.deepEqual(a.json('state'),before);
 });
