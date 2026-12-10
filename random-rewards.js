@@ -18,7 +18,7 @@ function receiptRange(r,m,q){let b=baseReceiptAmount(r,m);function bounds(k,cred
 function taskRewardRange(t,m=t.minutes){let old=lockedReceipt(t);return old?receiptRange(old,m,old.random):receiptRange(completionReceipt(t),m,randomConfig(t))}
 function rangeText(a){return a[0]===a[1]?String(a[0]):a[0]+'–'+a[1]}
 function rewardRangeText(r){return '+'+rangeText(r.coins)+' 金币 · +'+rangeText(r.xp)+' XP'}
-function taskRewardDisplay(t,key){let l=done(t)?completionRecord(t):null;return l?String(l[key]):rangeText(taskRewardRange(t)[key])}
+function taskRewardDisplay(t,key){let l=done(t)?completionRecord(t):null;let r=taskEstimateReward(t);return l?String(l[key]):r?rangeText(r[key]):'—'}
 function timerRewardTask(t){let p=jproject(t.journeyId);return {name:p?.name||'自由专注',cat:t.cat,energyLevel:p?.level??-2,rewardMode:'auto'}}
 function timerRewardRange(t,m=t.duration){if(state.tasks.some(x=>x.id===t.task)&&!t.journeyId)return {coins:[0,0],xp:[0,0]};return taskRewardRange(timerRewardTask(t),m)}
 function timerSettlement(t,m){if(state.tasks.some(x=>x.id===t.task)&&!t.journeyId)return {coins:0,xp:0,receipt:null};let r=settlementReceipt(timerRewardTask(t));return {...receiptAmount(r,m),receipt:r}}

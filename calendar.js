@@ -121,9 +121,9 @@ function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>plan
 function calendarForecastList() {
   let balance=energyToday().raw;
   return plannedActivities().map(t=>{
-    const ep=energyOf(t);balance=epRound(Math.min(dayCap(),balance+ep));
+    const ep=taskEstimateEnergy(t);if(ep!==null)balance=epRound(Math.min(dayCap(),balance+ep));
     const time=Number.isFinite(t.order)?new Date(t.order).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):'无定时 / 全天';
-    return `<div class="statline"><div class="grow"><small>${esc(time)}</small><br>${esc(t.name)}</div><span>${epText(ep)} EP<br><small>预计余 ${balance}</small></span></div>`;
+    return `<div class="statline"><div class="grow"><small>${esc(time)}</small><br>${esc(t.name)}</div><span>${ep===null?'EP 待估算':epText(ep)+' EP'}<br><small>${ep===null?'未计入预测':'已知预计余 '+balance}</small></span></div>`;
   }).join('')||'<p>今天没有待估算的活动。</p>';
 }
 function importCalendarEvent(index) {
