@@ -137,8 +137,8 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.9',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+test('service worker only caches app shell, cache bumped for V0.10',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v10\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -225,12 +225,12 @@ test('version checker reads explicit release metadata and compares numeric versi
  assert.equal(a.run('APP_VERSION'),'0.10.0');
  assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.10.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.9.4','0.9.3')"),1);
+ assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v9\.4/);
+ assert.match(sw,/lifequest-v10\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -987,4 +987,17 @@ test('flexible planning separates deadline, today budget and early completion',(
  assert.equal(a.run("validPlanning({repeat:'once',planDay:'2026-02-30'})"),false);
  assert.equal(a.run("validPlanning({repeat:'once',planTime:'24:00'})"),false);
  assert.match(a.run('tasksView()'),/今日时间线/);
+});
+
+test('future preview does not change today budget and recurring tasks stay recurring',()=>{
+ const a=app();a.run("var nextPlanDay=addPlanDays(date(),1);state.tasks=[{id:'future',...quickTaskDraft('备课',60),done:'',planDay:nextPlanDay,planTime:'09:00'},{id:'daily',...quickTaskDraft('阅读',30,'daily'),done:'',planTime:'10:00'}]");
+ assert.equal(a.run('futureTasks(nextPlanDay).length'),2);assert.equal(a.run('plannedActivities().length'),1);
+ a.run('setPlanningDay(nextPlanDay)');assert.match(a.run('tasksView()'),/计划预览/);assert.equal(a.run('plannedActivities().length'),1);
+ a.run("complete('future')");assert.equal(a.run('futureTasks(nextPlanDay).length'),1);
+});
+test('calendar source plan remains unmodified on unrelated edit, including cross-midnight',()=>{
+ const a=app();a.run("var calCross={calendarKey:'k',scheduledDay:'2026-12-10',scheduledStart:+new Date('2026-12-09T23:00:00')}");
+ assert.equal(a.run('sourcePlanTime(calCross)'),'00:00');
+ assert.equal(a.run("preserveCalendarPlan(calCross,{planDay:'2026-12-10',planTime:'00:00',deadline:'',planInbox:false}).planDay"),undefined);
+ assert.equal(a.run("preserveCalendarPlan(calCross,{planDay:'2026-12-11',planTime:'08:00',deadline:'',planInbox:false}).planDay"),'2026-12-11');
 });
