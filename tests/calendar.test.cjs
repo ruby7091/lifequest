@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.16/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.17/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.16');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.16');
+ assert.equal(a.run('APP_VERSION'),'0.16.17');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.17');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.16/);
+ assert.match(sw,/lifequest-v16\.17/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1273,7 +1273,7 @@ test('only the current time marker is emphasized in gaps and inside task slots',
  assert.match(a.run("agendaTimelineRows([],b2,true,s2)"),/agenda-marker now/);
  let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/agenda-now-clock/);assert.doesNotMatch(html,/agenda-now-caption|>现在</);assert.match(html,/aria-label="当前时间 /);assert.doesNotMatch(html,/agenda-marker now/);
  assert.doesNotMatch(a.run("agendaTimelineRows([],b2,false,s2)"),/agenda-marker now|agenda-now-in-slot/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-line-width:5px/);assert.match(css,/\.agenda-marker\.now:after\{[^}]*height:var\(--agenda-now-line-width\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-line-width:3px/);assert.match(css,/\.agenda-marker\.now:after\{[^}]*height:var\(--agenda-now-line-width\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid/);
 });
 
 test('completion energy uses explicit feedback only, fixed task EP cannot be overridden by learned feedback',()=>{
@@ -1293,7 +1293,7 @@ test('moving current-time line is deep red and has no visible now label',()=>{
  const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");
  const gap=a.run("agendaTimelineRows([],b2,true,s2)"),slot=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");
  assert.match(gap,/class="agenda-marker now" aria-label="当前时间 /);assert.match(gap,/<div class="agenda-marker-label"><\/div>/);assert.doesNotMatch(gap,/>现在</);assert.doesNotMatch(slot,/>现在<|agenda-now-caption/);assert.match(slot,/agenda-now-clock/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:5px/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:3px/);
 });
 
 test('custom completion time puts compact duration between equal time fields, recalculates and rejects invalid times',()=>{
@@ -1629,4 +1629,4 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('now indicator uses one continuous line and a subdued overlay behind ongoing task text',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-marker\.now:after\{[^}]*left:calc\(var\(--agenda-time-width\) \+ var\(--agenda-gap\) \+ var\(--agenda-rail-width\)\/2\)[^}]*right:0/);assert.doesNotMatch(css,/\.agenda-marker\.now \.agenda-marker-(rail|label):after\{/);assert.match(css,/\.agenda-marker\.now \.agenda-marker-rail i\{[^}]*box-shadow:none;z-index:1/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid var\(--agenda-now-slot-line-color\)/);assert.match(css,/\.agenda-current-slot \.agenda-content\{position:relative;z-index:4\}/)});
 
- test('now line is wider and dark in gaps and thinner and translucent in ongoing tasks',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:5px;--agenda-now-slot-line-width:3px;--agenda-now-slot-line-color:rgba\(165,40,55,\.25\)/);assert.match(css,/\.agenda-marker\.now:after\{[^}]*background:var\(--agenda-now-color\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid var\(--agenda-now-slot-line-color\)/)});
+ test('now line is wider and dark in gaps and thinner and translucent in ongoing tasks',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:3px;--agenda-now-slot-line-width:2px;--agenda-now-slot-line-color:rgba\(165,40,55,\.25\)/);assert.match(css,/\.agenda-marker\.now:after\{[^}]*background:var\(--agenda-now-color\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid var\(--agenda-now-slot-line-color\)/)});
