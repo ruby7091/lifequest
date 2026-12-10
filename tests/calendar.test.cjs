@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v12\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v13\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.12.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.12.1');
+ assert.equal(a.run('APP_VERSION'),'0.13.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.13.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v12\.1/);
+ assert.match(sw,/lifequest-v13\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1181,4 +1181,27 @@ test('elapsed same-day gaps backfill without automatic reward or repeat settleme
  assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),settled);assert.equal(a.run('state.tasks[1].planTime'),'10:00');assert.equal(a.run('state.tasks[1].done'),a.run('day'));
  assert.equal(a.run("agendaBackfillWindow(day,+new Date(day+'T13:00:00'),+new Date(day+'T14:00:00'))"),null);
  }finally{a.run('Date.now=realNow')}
+});
+
+test('daily journey wake and sleep are non-settlement boundaries and can be corrected',()=>{
+ const a=app();a.run("var originalNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[]");
+ try{const before=a.json('[state.coins,state.xp,state.completions,state.log]');
+ assert.match(a.run('dailyJourneyPanel()'),/起床 · 开启今日旅程/);
+ assert.equal(a.run("setJourneyBoundary(date(),'07:30')"),true);
+ assert.equal(a.run('dailyJourney().wake'),'07:30');assert.equal(a.run('dailyChosen()'),false);
+ assert.match(a.run('timelineHome()'),/07:30/);assert.match(a.run('timelineHome()'),/开启旅程/);
+ assert.equal(a.run("setJourneyBoundary(date(),'07:30','13:00')"),false);
+ assert.equal(a.run('sleepDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'12:00');assert.match(a.run('dailyJourneyPanel()'),/今日旅程结束/);
+ assert.doesNotMatch(a.run('timelineHome()'),/在此空档安排任务/);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);
+ const restored=app(a.json('state'));assert.equal(restored.run('dailyJourney().wake'),'07:30');
+ assert.equal(a.run('reopenDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'');
+ }finally{a.run('Date.now=originalNow')}
+});
+test('journey bounds do not delete out-of-window tasks, and cross-midnight close stays on previous day',()=>{
+ const a=app();a.run("var originalNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');var yesterday=addPlanDays(date(),-1);state.rhythm.days[yesterday]={initial:40,cap:40,wakeTime:'07:00'};state.tasks=[{id:'early',...quickTaskDraft('早班',30),done:'',planDay:date(),planTime:'06:00'}]");
+ try{assert.equal(a.run("setJourneyBoundary(yesterday,'07:00','00:30',true)"),true);assert.equal(a.run('dailyJourney(yesterday).next'),true);assert.equal(a.run('dailyJourney().wake'),'');
+ assert.equal(a.run("setJourneyBoundary(date(),'07:30')"),true);assert.match(a.run('timelineHome()'),/早班/);assert.equal(a.run('dailyJourneyWindow().start'),a.run("+new Date(date()+'T07:30:00')"));
+ assert.equal(a.run("agendaBackfillWindow(date(),+new Date(date()+'T05:00:00'),+new Date(date()+'T06:00:00'))"),null);
+ }finally{a.run('Date.now=originalNow')}
 });
