@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.1');
+ assert.equal(a.run('APP_VERSION'),'0.14.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.1/);
+ assert.match(sw,/lifequest-v14\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1260,4 +1260,18 @@ test('gap creation uses equal-column start and optional duration; planning label
  const a=app();a.run("var day=addPlanDays(date(),2),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[];openNewAgendaGapTask(day,s,e)");
  const html=a.run("el('modal').innerHTML");assert.match(html,/<div class="planned-time-grid"><label class="field">计划开始时间<input type="time" name="start"[^>]*required><\/label><label class="field">预计时长（分钟）<input type="number" name="minutes"[^>]*><\/label><\/div>/);assert.doesNotMatch(html,/name="minutes"[^>]*required/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.planned-time-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.sheet \.field input\[type=time\]::-webkit-date-and-time-value,[^{]+\{[^}]*text-align:center/);assert.match(css,/\.plan-row\{grid-template-columns:max-content minmax\(0,1fr\) 44px/);assert.match(css,/\.plan-row label\{white-space:nowrap/);
+});
+
+test('modal time display uses a fixed shell, keeps native control and synchronizes values',()=>{
+ const a=app();a.run("var toggles=[],display={textContent:'',classList:{toggle:(name,on)=>toggles.push([name,on])}},input={value:'12:50',parentElement:{querySelector:()=>display}};syncTimeControl(input)");
+ assert.equal(a.run('display.textContent'),'12:50');a.run("input.value='';syncTimeControl(input)");assert.equal(a.run('display.textContent'),'未设置');assert.deepEqual(a.json('toggles'),[['time-control-placeholder',false],['time-control-placeholder',true]]);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.sheet \.field \.time-control\{[^}]*height:46px;min-height:46px;max-height:46px/);assert.match(css,/\.sheet \.field \.time-control input\[type=time\]\{[^}]*opacity:0;[^}]*min-height:0!important/);assert.match(css,/#agenda-gap-form \.field select\{[^}]*height:46px;min-height:46px;max-height:46px/);assert.match(css,/;\s*initModalTimeControls\(\)/);
+ a.run("var day=addPlanDays(date(),1),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[{...quickTaskDraft('阅读',20,'once'),id:'pick',done:'',planInbox:true}];openAgendaGap(day,s,e)");assert.match(a.run("el('modal').innerHTML"),/type="time" name="start" value="09:00" required/);
+});
+test('only the current time marker is emphasized in gaps and inside task slots',()=>{
+ const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");
+ assert.match(a.run("agendaTimelineRows([],b2,true,s2)"),/agenda-marker now/);
+ let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/agenda-now-clock/);assert.match(html,/agenda-now-caption/);assert.doesNotMatch(html,/agenda-marker now/);
+ assert.doesNotMatch(a.run("agendaTimelineRows([],b2,false,s2)"),/agenda-marker now|agenda-now-in-slot/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-line-width:3px/);assert.match(css,/\.agenda-marker.now .agenda-marker-label:after\{[^}]*height:var\(--agenda-now-line-width\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-line-width\) solid/);
 });
