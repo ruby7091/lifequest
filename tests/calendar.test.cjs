@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.4');
+ assert.equal(a.run('APP_VERSION'),'0.17.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.5');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.4/);
+ assert.match(sw,/lifequest-v17\.5/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1758,4 +1758,16 @@ test('fold cards use the EP metric surface even when expanded',()=>{
  assert.match(html,/\.flexible-agenda \.agenda-list\{[^}]*background:transparent;box-shadow:none/);
  assert.match(html,/\.flexible-agenda \.agenda-empty\{[^}]*background:transparent/);
  assert.match(html,/\.home-energy-compact,\.flexible-agenda\{padding:0 7px/);
+});
+
+
+test('today timeline heading only shows title and right aligned jump with matching typography',()=>{
+ const a=app(),html=a.run('timelineHome()');
+ assert.match(html,/<div class="agenda-heading agenda-today-heading"><h2>今日时间线<\/h2><button type="button" class="ghost agenda-now-jump" onclick="jumpToNow\(\)">回到现在<\/button><\/div>/);
+ assert.doesNotMatch(html,/项定时|留白无需填满|含已同步日程|agenda-day-note/);
+ assert.match(html,/id="today-journey-timeline"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-heading h2\{font-size:18px;font-weight:650/);
+ assert.match(css,/\.agenda-today-heading\{align-items:center;margin-bottom:4px/);
+ assert.match(css,/\.agenda-today-heading \.agenda-now-jump\{font-size:18px;font-weight:650;line-height:1\.4/);
 });
