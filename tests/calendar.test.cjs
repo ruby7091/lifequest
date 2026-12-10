@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.18/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.19/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.18');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.18');
+ assert.equal(a.run('APP_VERSION'),'0.16.19');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.19');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.18/);
+ assert.match(sw,/lifequest-v16\.19/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1632,3 +1632,5 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('now line is wider and dark in gaps and thinner and translucent in ongoing tasks',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837;--agenda-now-line-width:3px;--agenda-now-slot-line-width:2px;--agenda-now-slot-line-color:rgba\(165,40,55,\.25\)/);assert.match(css,/\.agenda-marker\.now:after\{[^}]*background:var\(--agenda-now-color\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-slot-line-width\) solid var\(--agenda-now-slot-line-color\)/)});
 
  test('journey editor groups fields, keeps date inputs native and weekday values intact',()=>{const a=app();a.run('journeyForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/进度与计量/);assert.match(html,/时间安排/);assert.match(html,/学习计划/);assert.match(html,/class="journey-date-control"/);assert.match(html,/type="date" name="start"[^>]* required/);assert.match(html,/type="date" name="target"/);assert.equal((html.match(/name="weekday"/g)||[]).length,7);assert.match(html,/class="weekday-grid" role="group"/);assert.match(html,/name="level"/);const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#jform \.fieldgrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/#jform \.journey-date-control input\[type=date\]\{[^}]*width:100%!important[^}]*min-width:0!important/)});
+
+ test('minimal garden card shows six growth stages and reveals species emoji only on completion',()=>{const a=app();a.run("var gp={...journeyDefault('例'),plant:'sunflower',total:8,baseline:6}");let html=a.run('gardenCard(gp)');assert.match(html,/garden-minimal/);assert.match(html,/生长 · 4\/6/);assert.match(html,/下一阶段：含苞/);assert.match(html,/aria-valuenow="4"/);assert.equal((html.match(/class="reached"/g)||[]).length,3);assert.equal((html.match(/class="current"/g)||[]).length,1);assert.doesNotMatch(html,/🌻|garden-illustration|尚无学习记录/);a.run("gp.plant='phoenix'");html=a.run('gardenCard(gp)');assert.match(html,/成形 · 4\/6/);assert.match(html,/下一阶段：蜕变/);assert.doesNotMatch(html,/garden-illustration/);a.run("gp.baseline=8;gp.plant='sunflower'");html=a.run('gardenCard(gp)');assert.match(html,/🌻/);assert.match(html,/盛放 · 6\/6/);assert.match(html,/最终形态已揭晓/);assert.match(html,/aria-valuenow="6"/)});
