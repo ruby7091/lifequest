@@ -68,7 +68,7 @@ function journeyForm(id){
 }
 function journeyStart(id){
  let p=jproject(id);if(!p||p.paused||!p.total||jdone(p)>=p.total)return;
- if(state.timer.end||state.timer.remaining!==state.timer.duration*60){toast('请先完成或重置当前专注。');return}
+ if(focusLocked()){toast('请先结束当前专注。');return}
  let f=jforecast(p),m=Math.min(p.sessionMinutes,Math.max(1,Math.ceil(f.next*f.perUnit)));
  if(!(f.next>0))return;
  state.timer.journeyId=p.id;state.timer.task='';state.timer.cat=p.cat;state.timer.duration=m;state.timer.remaining=m*60;state.timer.noteDraft='';save();switchPage('focus');toast('已设置本次学习，点击开始专注。');
