@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.37/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.38/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.37');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.37');
+ assert.equal(a.run('APP_VERSION'),'0.16.38');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.38');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.37/);
+ assert.match(sw,/lifequest-v16\.38/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.16\.18/);
+ assert.match(html,/journey\.js\?v=0\.16\.38/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -1659,3 +1659,11 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('ten character titles follow existing XP thresholds and show current title and collection',()=>{const a=app(),rows=[[1,"初行者"],[5,"探索者"],[10,"寻迹者"],[20,"修行者"],[30,"御境者"],[40,"守境者"],[50,"织境者"],[70,"造境者"],[90,"悟境者"],[100,"七境旅人"]];for(const [level,name] of rows){const xp=a.run('characterThreshold('+level+')');assert.equal(a.run('characterTitleProgress('+xp+').current[1]'),name);if(level>1)assert.notEqual(a.run('characterTitleProgress('+(xp-1)+').current[1]'),name)}a.run('state.xp=220');const before=a.json('state'),html=a.run('profileView()');assert.match(html,/初行者/);assert.doesNotMatch(html,/下一称号|称号解锁进度|title-next|还需 300 XP/);assert.match(html,/距下一级 140 XP/);assert.doesNotMatch(html,/累计 220 XP/);assert.match(html,/data-profile-fold="titles"/);assert.match(html,/1 \/ 10 已解锁/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('characterTitleProgress(characterThreshold(100)).next'),null);assert.equal(a.run('characterTitleProgress(characterThreshold(1000)).current[1]'),'七境旅人')});
  test('earned XP triggers title promotion without changing reward values or replaying on profile render',()=>{const a=app();a.run('state.xp=519;gain(3,1,0)');assert.equal(a.run('state.xp'),520);assert.match(a.run('characterPromotionMarkup()'),/称号晋升/);assert.equal(a.run('characterPromotionMarkup()'),'');a.run('state.xp=219;gain(0,1,0)');assert.match(a.run('characterPromotionMarkup()'),/等级提升 · Lv. 3/);assert.equal(a.run('characterPromotionMarkup()'),'');});
+
+test('stale tab cannot overwrite primary save and failed saves do not display success',()=>{const a=app();const original=a.storage.get('lifequest-v1');const other=JSON.parse(original);other.coins=900;a.storage.set('lifequest-v1',JSON.stringify(other));a.run("state.coins=50");assert.equal(a.run('save()'),false);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,900);assert.equal(JSON.parse(a.storage.get(a.run('storageRecoveryKey'))).coins,50);a.run("toast('任务完成！')");assert.doesNotMatch(a.run("el('toast').innerHTML"),/任务完成/);assert.equal(a.run("el('storage-warning').hidden"),false);const b=app();b.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');b.storage.set(k,v)};b.run('state.coins=10');assert.equal(b.run('save()'),false);b.run("toast('已保存')");assert.match(b.run("el('toast').innerHTML"),/尚未保存/);b.context.localStorage.setItem=(k,v)=>b.storage.set(k,v);assert.equal(b.run('save()'),true);assert.equal(JSON.parse(b.storage.get('lifequest-v1')).coins,10)});
+test('actual EP order is chronological in both today and historical reports',()=>{const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00');state.rhythm.days[day]={initial:40,cap:40,adjust:0};state.log=[{type:'task',date:day,energy:-10,time:at('18:00'),actualPlacement:{start:at('08:00'),end:at('09:00')}},{type:'task',date:day,energy:6,time:at('12:00'),actualPlacement:{start:at('11:00'),end:at('12:00')}}]");assert.equal(a.run('energyToday().raw'),36);assert.equal(a.run('reflectEnergyDay(day).raw'),36)});
+test('late timer settlement dates ledger to actual end even after midnight',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),end=+new Date(yesterday+'T23:30:00');state.timer.duration=30;state.timer.end=end;state.timer.remaining=1800;state.timer.sessionStartedAt=end-1800000;state.timer.task='';state.timer.journeyId=''");assert.equal(a.run('settleFocusSession(30,\'\',end)'),true);assert.equal(a.run('state.log[0].date'),a.run('yesterday'));assert.equal(a.run('state.log[0].time'),a.run('end'));assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('end'));assert.equal(a.run('settleFocusSession(30,\'\',end)'),false)});
+test('same-name new tasks and note-derived tasks use actual energy feedback',()=>{const a=app();a.run("state.tasks=[{id:'old',...quickTaskDraft('固定任务',30),energyMode:'manual',energy:-5,done:''}];state.log=[{id:'note',type:'focus',note:'固定任务',cat:0,date:date()}]");assert.equal(a.run("quickTaskDraft('固定任务',30).energyMode"),'auto');a.run("focusNoteTask('note')");assert.equal(a.run('state.tasks[1].energyMode'),'auto');assert.equal(a.run('state.tasks[0].energyMode'),'manual')});
+test('prior-day pending backfill survives reload and settles once on original day',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'pending',...quickTaskDraft('补录',null),planInbox:true,done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}];state.log=[];save()");const b=app(a.json('state'));assert.match(b.run('tasksView()'),/待确认补录/);b.run("taskCompletionForm('pending')");assert.match(b.run("el('modal').innerHTML"),/补录 /);assert.equal(b.run("complete('pending',{minutes:30,energy:-2})"),true);assert.equal(b.run('state.log[0].date'),a.run('yesterday'));assert.equal(b.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(b.run("complete('pending',{minutes:30,energy:-2})"),undefined);assert.equal(b.run('state.log.length'),1)});
+test('repeat time and duration overrides affect only one day and survive reload',()=>{const a=app();a.run("state.tasks=[{id:'repeat',...quickTaskDraft('阅读',30,'daily'),done:'',planTime:'08:00'}];var tomorrow=addPlanDays(date(),1)");assert.equal(a.run("saveTaskSchedule('repeat','10:00',45)"),true);assert.equal(a.run('state.tasks[0].minutes'),30);assert.equal(a.run('state.tasks[0].planTime'),'08:00');assert.equal(a.run('plannedMinutes(state.tasks[0])'),45);assert.equal(a.run('plannedMinutes(state.tasks[0],tomorrow)'),30);assert.equal(a.run('displayedPlacement(state.tasks[0]).end-displayedPlacement(state.tasks[0]).start'),2700000);const b=app(a.json('state'));assert.equal(b.run('plannedMinutes(state.tasks[0])'),45);assert.equal(b.run('planSnapshot(state.tasks[0]).minutes'),45)});
+test('late deadline confirmation is shared by scheduling and adding to today',()=>{const a=app();a.run("state.tasks=[{id:'late',...quickTaskDraft('逾期任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),-1)}]");let prompts=0;a.context.confirm=()=>{prompts++;return false};assert.equal(a.run("saveTaskSchedule('late','10:00',30)"),false);assert.equal(a.run("addTaskToday('late')"),false);assert.equal(prompts,2);assert.equal(a.run('state.tasks[0].planTime'),undefined)});

@@ -23,7 +23,7 @@ function undoCompletionForm(id){let t=state.tasks.find(x=>x.id===id),l=completio
 }
 function undoCompletion(id,recordId){let t=state.tasks.find(x=>x.id===id),l=completionRecord(t);if(!l||l.id!==recordId)return false;if(!correctionAllowed(l,-l.coins,-l.xp,-1)){toast('余额或原始记录不足，未撤销。');return false}
  applyCorrectionDelta(l,-l.coins,-l.xp,-1);t.completionDraft={minutes:l.minutes??t.minutes??0,energy:Number.isFinite(l.energy)?l.energy:energyOf(t),note:String(l.note||'').slice(0,10000),calibrate:l.calibrate===true,actualPlacement:recordedActual(l)};if(receiptValid(l.rewardReceipt)&&randomDrawValid(l.rewardReceipt.random)){t.completionDraft.randomReceipt=l.rewardReceipt;t.completionDraft.randomDay=l.date}
- state.log=state.log.filter(x=>x!==l);t.done='';save();closeModal();render();toast('已撤销完成，想法已保留。');return true
+ if(!recurring(t)&&l.date<date()&&recordedActual(l)?.kind==='backfill')t.actualDraft={...recordedActual(l),day:l.date,minutes:l.minutes};state.log=state.log.filter(x=>x!==l);t.done='';save();closeModal();render();toast('已撤销完成，想法已保留。');return true
 }
 function correctedReward(l,m){return receiptValid(l.rewardReceipt)?receiptAmount(l.rewardReceipt,m):{coins:l.coins,xp:l.xp}}
 function correctionFeelingLabel(l){if(!Number.isFinite(l.energy)||!Number.isInteger(l.minutes)||l.minutes<=0)return '';let matches=completionFeelings.filter(([v])=>completionFeelingEnergy(v,l.minutes)===l.energy);return matches.length===1?matches[0][1]:''}

@@ -15,7 +15,7 @@ function lockedReceipt(t,day=date()){let d=t.completionDraft;return d&&(!recurri
 function settlementReceipt(t,day=date()){let old=lockedReceipt(t,day);if(old)return old;let r=completionReceipt(t,day),q=lockRandom(randomConfig(t));if(q)r.random=q;return r}
 function baseReceiptAmount(r,m){let n=Math.max(0,Math.min(1440,Number(m)||0));return {coins:r.mode==='auto'?Math.round(r.coinFactors.reduce((v,x)=>v*x,n)):r.coins,xp:r.mode==='auto'?Math.round(r.xpFactors.reduce((v,x)=>v*x,n)):r.xp}}
 function receiptRange(r,m,q){let b=baseReceiptAmount(r,m);function bounds(k,credit){let low=randomValue(q,k,b[k],0),high=randomValue(q,k,b[k],1);return [Math.max(0,low-credit),Math.max(0,high-credit)]}return {coins:bounds('coins',r.creditCoins),xp:bounds('xp',r.creditXp)}}
-function taskRewardRange(t,m=t.minutes){let old=lockedReceipt(t);return old?receiptRange(old,m,old.random):receiptRange(completionReceipt(t),m,randomConfig(t))}
+function taskRewardRange(t,m=plannedMinutes(t),day=pendingCompletionDay(t)){let old=lockedReceipt(t,day);return old?receiptRange(old,m,old.random):receiptRange(completionReceipt(t,day),m,randomConfig(t))}
 function rangeText(a){return a[0]===a[1]?String(a[0]):a[0]+'–'+a[1]}
 function rewardRangeText(r){return '+'+rangeText(r.coins)+' 金币 · +'+rangeText(r.xp)+' XP'}
 function taskRewardDisplay(t,key){let l=done(t)?completionRecord(t):null;let r=taskEstimateReward(t);return l?String(l[key]):r?rangeText(r[key]):'—'}
