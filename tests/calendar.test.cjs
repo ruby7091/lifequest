@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.8');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.8');
+ assert.equal(a.run('APP_VERSION'),'0.17.9');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.9');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.8/);
+ assert.match(sw,/lifequest-v17\.9/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1833,4 +1833,34 @@ test('energy event editing preserves previous numeric value and advanced input i
  assert.equal(a.run("energyEventFeelingChoice({energy:0,energyFeeling:'neutral'})"),'neutral');
  a.run("energyEventPut('legacy',date(),'午休',3);energyEventForm('legacy')");
  const html=a.run("el('modal').innerHTML");assert.match(html,/value="custom" checked/);assert.match(html,/name="amount"[^>]*value="3"/);assert.doesNotMatch(html,/id="energy-event-amount" hidden/);
+});
+
+
+test('energy timeline markers split visual intervals without changing task or gap actions and retain chronological order',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,task={start:at(9),end:at(11),cat:0,html:'UNIQUE_TASK'},events=[{id:'a',type:'energy_event',date:b.day,time:at(9,10),text:'FIRST',energy:2},{id:'b',type:'energy_event',date:b.day,time:at(9,10),text:'SECOND',energy:-1},{id:'c',type:'energy_event',date:b.day,time:at(10,15),text:'THIRD',energy:0},{id:'d',type:'energy_event',date:b.day,time:at(11,10),text:'GAP',energy:5}];state.log=events.slice().reverse();state.rhythm.days[b.day]={initial:20,cap:40,adjust:0}");
+ const html=a.run('agendaTimelineRows([task],b,true,at(11,30))');
+ assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/11:00 – 11:30/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
+ for(const [x,y] of [['UNIQUE_TASK','FIRST'],['FIRST','SECOND'],['SECOND','THIRD'],['THIRD','GAP']])assert.ok(html.indexOf(x)<html.indexOf(y),x+' before '+y);
+ assert.match(html,/agenda-energy-continuation/);assert.match(html,/energy-neutral/);assert.match(html,/20 → 22 EP/);assert.match(html,/22 → 21 EP/);
+ const during=a.run('agendaTimelineRows([task],b,true,at(10,30))');assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
+ assert.equal(a.run('agendaSegments([task],b).filter(x=>x.kind==="task").length'),1);
+ assert.match(a.run('historyTimeline(b.day)'),/FIRST/);
+});
+test('energy event time is editable, rejects future, keeps rewards and sorts the energy balance',()=>{
+ const a=app();a.run("var now=Date.now;Date.now=()=>+new Date(date()+'T15:00:00');var d=date();state.log=[];state.rhythm.days[d]={initial:39,cap:40,adjust:0}");
+ try{
+  assert.equal(a.run("energyEventPut('a',d,'午休',5,'deep-recovery','12:30')"),true);
+  assert.equal(a.run("energyEventPut('b',d,'家务',-3,'medium-drain','11:00')"),true);
+  assert.equal(a.run("energyEventPut('c',d,'未来',2,'light-recovery','16:00')"),false);
+  assert.equal(a.run('energyToday().raw'),40);assert.deepEqual(a.json("energyEventBalances(d).get('a')"),{before:36,after:40,actual:4});
+  assert.equal(a.run("energyEventPut('a',d,'午休',5,'deep-recovery','10:00')"),true);
+  assert.equal(a.run('energyToday().raw'),37);assert.deepEqual(a.json("energyEventBalances(d).get('a')"),{before:39,after:40,actual:1});
+  a.run("energyEventForm('a')");assert.match(a.run("el('modal').innerHTML"),/name="eventTime" type="time" value="10:00"/);
+ }finally{a.run('Date.now=now')}
+});
+test('energy marker uses auto-height flow, preserves expansion and handles long names',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),l={id:'long',text:'很长的事件名称'.repeat(10),time:b.start+60000,energy:-3,energyFeeling:'medium-drain'}");
+ const html=a.run('agendaEnergyMarker(l,b,{before:10,after:7,actual:-3})');assert.match(html,/<details class="agenda-energy-event energy-drain" data-energy-id="long" ontoggle=/);assert.match(html,/当时剩余能量/);
+ a.run("agendaExpandedEnergyEvents.add('long')");assert.match(a.run('agendaEnergyMarker(l,b,null)'),/data-energy-id="long" open /);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-energy-event summary\{[^}]*min-height:44px/);assert.match(css,/\.agenda-energy-summary strong\{[^}]*overflow-wrap:anywhere/);assert.match(css,/\.agenda-energy-detail\{[^}]*display:flex;flex-direction:column/);assert.doesNotMatch(css,/\.agenda-energy-event summary\{[^}]*position:absolute/);
 });
