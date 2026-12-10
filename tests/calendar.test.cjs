@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.12/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.12');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.12');
+ assert.equal(a.run('APP_VERSION'),'0.15.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.12/);
+ assert.match(sw,/lifequest-v15\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.7\.24/);
+ assert.match(html,/journey\.js\?v=0\.15\.0/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -1380,4 +1380,22 @@ test('focus primary action is centered in symmetric grid tracks with reset to it
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
  assert.ok(html.includes(".focus-controls{display:grid;grid-template-columns:minmax(64px,1fr) minmax(0,3fr) minmax(64px,1fr);gap:8px;align-items:center}.focus-controls .focus-start{grid-column:2;grid-row:1;min-width:0;padding-inline:8px}.focus-controls .focus-reset{grid-column:3;grid-row:1;min-width:0;padding-inline:4px;white-space:nowrap}"));
  assert.match(a.run('focusView()'),/class="primary focus-start" onclick="toggleTimer\(\)"/);assert.match(a.run('focusView()'),/class="ghost focus-reset" onclick="resetTimer\(\)"/);
+});
+
+test('tomato half-units, atomic spending, and permanent seed unlocks survive migration',()=>{
+ const a=app();assert.deepEqual(a.json('[15,20,25,30,45,50,60,70,75,90].map(tomatoUnits)'),[0,1,2,2,3,4,4,5,6,6]);a.run("state.tomatoHalfUnits=0;var l={};var c=state.coins,x=state.xp,w=state.attr[2]");
+ assert.equal(a.run('tomatoAward(l,45)'),1.5);assert.equal(a.run('tomatoAward(l,45)'),0);assert.equal(a.run('tomatoSpend("eat",2)'),false);assert.equal(a.run('tomatoSpend("eat",1)'),true);assert.deepEqual(a.json('[tomatoCount(),state.xp-x,state.attr[2]-w,state.coins-c]'),[0.5,5,5,0]);
+ a.run('state.tomatoHalfUnits=15');assert.equal(a.run('gardenUnlock("coral")'),true);assert.equal(a.run('gardenUnlock("coral")'),false);assert.equal(a.run('tomatoSpend("sell",1)'),true);assert.equal(a.run('tomatoCount()'),0.5);assert.equal(a.run('state.coins-c'),5);assert.ok(a.run('gardenSeedChoices(1).some(r=>r[0]==="coral")'));
+ const b=app(a.json('state'));assert.equal(b.run('tomatoCount()'),0.5);assert.ok(b.run('state.gardenUnlocked.includes("coral")'));
+});
+test('all species use unique mature emoji and appropriate six-stage category copy; no icons before completion',()=>{
+ const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,51);assert.equal(new Set(rows.map(r=>r[2].replace(/\uFE0F/g,''))).size,rows.length);
+ assert.equal(Object.keys(templates).length,9);for(const r of rows){const t=templates[r[6]];assert.equal(t.length,6);assert.equal(new Set(t.map(s=>s[0])).size,6);assert.ok(t.every(s=>s.length===2&&s[1].length>5));}
+ a.run("var p={...journeyDefault(),plant:'coral',total:10,baseline:8,start:'2020-01-01',gardenSince:'2020-01-01',records:[]};state.journeys=[p];state.gardenUnlocked=['coral'];state.gardenCollection=[];state.gardenPending=[]");
+ assert.equal(a.run('gardenState(p).icon'),'');assert.match(a.run('gardenCard(p)'),/成形/);assert.doesNotMatch(a.run('gardenCard(p)'),/🪸|枯黄|干渴/);assert.doesNotMatch(a.run('gardenPlantField(p,true)'),/🪸/);
+ a.run('p.baseline=10;save()');assert.equal(a.run('gardenState(p).icon'),'🪸');assert.deepEqual(a.json('state.gardenCollection'),['coral']);a.run('p.baseline=5;save()');assert.deepEqual(a.json('state.gardenCollection'),['coral']);assert.equal(a.run('gardenState(p).icon'),'');
+});
+test('timer and rewarded manual focus issue tomatoes exactly once; nonrewarded manual focus does not',()=>{
+ const a=app();a.run("state.tomatoHalfUnits=0;state.timer.duration=45;state.timer.remaining=2700;state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-2700000;tick();tick()");
+ assert.equal(a.run('tomatoCount()'),1.5);a.run("resetTimer();state.log=[];var d={name:'reading',minutes:20,cat:1,subject:'',tags:[],reward:true}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);assert.equal(a.run('tomatoCount()'),2);assert.ok(a.run('recordManualFocus({...d,name:"other",reward:false})'));assert.equal(a.run('tomatoCount()'),2);
 });
