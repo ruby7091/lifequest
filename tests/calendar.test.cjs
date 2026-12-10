@@ -1307,14 +1307,23 @@ test('custom completion time puts compact duration between equal time fields, re
 test('journey title uses three states, requires explicit confirmation and preserves boundary editing',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T14:00:00');state.tasks=[];state.log=[];delete state.rhythm.days[date()]");
  try{
- let h=a.run('journeyHeaderButton()');assert.match(h,/ready[\s\S]*wakeDailyJourney\(\)[\s\S]*起床/);assert.doesNotMatch(a.run('dailyCheckin()'),/wakeDailyJourney|sleepDailyJourney/);
+ let h=a.run('journeyHeaderButton()');assert.match(h,/aria-checked="false"[\s\S]*ready[\s\S]*起床/);assert.match(h,/onpointerup="journeySwitchUp/);assert.doesNotMatch(a.run('dailyCheckin()'),/wakeDailyJourney|sleepDailyJourney/);
  a.run("setJourneyBoundary(date(),'06:31','',false,'hello <note>')");assert.equal(a.run('dailyChosen()'),false);
- h=a.run('journeyHeaderButton()');assert.match(h,/active[\s\S]*journeyStatusForm\(\)[\s\S]*已开启/);assert.doesNotMatch(h,/入睡|sleepDailyJourney|06:31/);assert.match(a.run('tasksView()'),/home-title-actions[\s\S]*已开启/);
+ h=a.run('journeyHeaderButton()');assert.match(h,/aria-checked="true"[\s\S]*active[\s\S]*已开启/);assert.doesNotMatch(h,/入睡|sleepDailyJourney|06:31/);assert.match(a.run('tasksView()'),/home-title-actions[\s\S]*已开启/);
  a.run('journeyStatusForm()');h=a.run("el('modal').innerHTML");assert.match(h,/是否结束今日旅程/);assert.match(h,/sleepDailyJourney\(\)/);assert.match(h,/closeModal\(\)">继续今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run('closeModal()');assert.equal(a.run('dailyJourney().sleep'),'');
  a.run('chooseDailyMode(1)');assert.doesNotMatch(a.run('compactHomeEnergy([],0,0)'),/sleepDailyJourney|06:31|journeyStatusForm/);assert.match(a.run('timelineHome()'),/06:31/);assert.match(a.run('timelineHome()'),/journey-marker-edit/);
  a.run('journeyBoundaryForm()');h=a.run("el('modal').innerHTML");assert.match(h,/今日随记（选填）<textarea name="note"[^>]*>hello &lt;note&gt;<\/textarea>/);
  a.run('journeyStatusForm()');assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/已结束/);assert.doesNotMatch(a.run('journeyHeaderButton()'),/06:31|14:00/);assert.match(a.run('timelineHome()'),/14:00/);a.run('journeyStatusForm()');assert.match(a.run("el('modal').innerHTML"),/重新开启旅程/);assert.equal(a.run('reopenDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/已开启/);
  a.run("setPlanningDay(addPlanDays(date(),1))");assert.equal(a.run('journeyHeaderButton()'),'');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.sheet \.field textarea\{display:block;width:100%;min-width:0;max-width:100%/);
+ }finally{a.run('Date.now=oldNow')}
+});
+
+test('journey switch opens to the left and requests confirmation to the right, with no duplicate click action',()=>{
+ const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T14:00:00');state.tasks=[];state.log=[];delete state.rhythm.days[date()]");
+ try{assert.equal(a.run("journeySwitchAction('right')"),false);assert.equal(a.run('dailyJourney().wake'),'');assert.equal(a.run("journeySwitchAction('left')"),true);assert.equal(a.run('dailyJourney().wake'),'14:00');assert.equal(a.run("journeySwitchAction('left')"),false);
+ a.run("var btn={getAttribute:()=> 'true',classList:{add(){},remove(){}},style:{setProperty(){},removeProperty(){}},querySelector:()=>null,setPointerCapture(){}};journeySwitchDown({button:0,pointerId:1,clientX:10,clientY:10},btn);journeySwitchMove({pointerId:1,clientX:42,clientY:10},btn);journeySwitchUp({pointerId:1,clientX:42,clientY:10},btn)");
+ assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run("closeModal();journeySwitchClick({detail:1},btn)");assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('dailyJourney().sleep'),'');a.run("journeySwitchAction('right')");assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/aria-checked="false"[\s\S]*已结束/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-header-button.active .journey-switch-thumb\{transform:translateX\(var\(--journey-thumb-x,0px\)\)/);
  }finally{a.run('Date.now=oldNow')}
 });
