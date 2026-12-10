@@ -973,3 +973,9 @@ test('Task reward preview separates coin and XP results without multiplier formu
 });
 
 test('Zero energy is represented by bubble icon consistently in task and feedback labels',()=>{const a=app();assert.equal(a.run("levels.find(x=>x[0]===0)[1]"),'🫧 能量持平');assert.equal(a.run("completionFeelings.find(x=>x[0]===0)[1]"),'🫧 能量持平');assert.equal(a.run("completionFeelingEnergy(0,60)"),0)});
+
+test('resource preview retains random ranges and stable resource icons',()=>{
+ const a=app();assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/resource-ep/);
+ assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/10–20/);
+ assert.match(a.run("resourcePreviewMarkup({coins:[10,20],xp:[5,5]},-4,false)"),/negative/);
+});
