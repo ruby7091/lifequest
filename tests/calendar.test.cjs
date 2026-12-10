@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.30/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.31/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.30');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.30');
+ assert.equal(a.run('APP_VERSION'),'0.16.31');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.31');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.30/);
+ assert.match(sw,/lifequest-v16\.31/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1650,3 +1650,5 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('planning shows only one duration editor at a time and preserves quick choices',()=>{const a=app();let timed=a.run("planningFields({repeat:'daily',planTime:'09:00',minutes:30},'edit')");assert.match(timed,/data-duration-standalone hidden/);assert.match(timed,/data-duration-choice="30"/);assert.match(timed,/data-plan-minutes/);let flex=a.run("planningFields({repeat:'daily',minutes:30},'edit')");assert.doesNotMatch(flex,/data-duration-standalone hidden/);assert.match(flex,/data-plan-time-panel hidden/);let inbox=a.run("planningFields({repeat:'once',planInbox:true,minutes:30},'quick')");assert.doesNotMatch(inbox,/data-duration-standalone hidden/);a.run("var durationToggleNodes={'[data-plan-time-panel]':{dataset:{expanded:'1'}},'[data-plan-time-toggle]':{},'[data-duration-standalone]':{},'[data-plan-minutes]':{value:''},'[data-plan-end]':{dataset:{}}};var durationRoot={querySelector:k=>durationToggleNodes[k]};var durationForm={elements:{minutes:{value:'30'},planTime:{value:''}}};refreshPlanTimeEditor(durationForm,durationRoot,true,'flex',date(),'')");assert.equal(a.run("durationToggleNodes['[data-duration-standalone]'].hidden"),true);assert.equal(a.run("durationToggleNodes['[data-plan-minutes]'].value"),'30');a.run("delete durationToggleNodes['[data-plan-time-panel]'].dataset.expanded;refreshPlanTimeEditor(durationForm,durationRoot,true,'flex',date(),'')");assert.equal(a.run("durationToggleNodes['[data-duration-standalone]'].hidden"),false);assert.equal(a.run('durationForm.elements.minutes.value'),'30')});
 
  test('unknown duration choice is explicitly not preset and remains null',()=>{const a=app();let html=a.run("durationFields({minutes:null},'edit')");assert.match(html,/data-duration-choice="unknown"[^>]*>不预设/);assert.doesNotMatch(html,/待估算/);assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);assert.equal(a.run("scheduleFinishPreview(date(),'09:00',null).text"),'不预设')});
+
+ test('correction energy uses textual feelings and preserves historical EP unless explicitly changed',()=>{const a=app();a.run("var legacy={minutes:90,energy:-2};var exact={minutes:90,energy:-6}");let html=a.run('correctionEnergyFields(legacy)');assert.match(html,/select name="energyChoice"/);for(const label of ['能量持平','低消耗','中消耗','高消耗','轻度恢复','深度恢复'])assert.ok(html.includes(label));assert.doesNotMatch(html,/input name="energy"/);assert.match(html,/value="keep" selected>保留原记录/);assert.match(a.run('correctionEnergyFields(exact)'),/中消耗（保留原记录）/);assert.equal(a.run("correctionEnergyChoice(legacy,'keep',120)"),-2);assert.equal(a.run("correctionEnergyChoice(legacy,'-2',90)"),-6);assert.equal(a.run("correctionEnergyChoice(legacy,'1',90)"),3);assert.equal(a.run("correctionEnergyChoice(legacy,'0',90)"),0);assert.equal(a.run("correctionEnergyChoice(legacy,'bad',90)"),null)});
