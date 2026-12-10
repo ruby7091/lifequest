@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.9.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.1');
+ assert.equal(a.run('APP_VERSION'),'0.9.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.9.2','0.9.1')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.9.1')"),-1);
- assert.equal(a.run("compareAppVersion('0.9.1','0.9.1')"),0);
+ assert.equal(a.run("compareAppVersion('0.9.3','0.9.2')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.9.2')"),-1);
+ assert.equal(a.run("compareAppVersion('0.9.2','0.9.2')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v9\.1/);
+ assert.match(sw,/lifequest-v9\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -952,4 +952,13 @@ test('Drive smart sync integration pauses when both sides changed and never over
  a.run("state.coins=original.coins;save();driveAutoBlocked=false;driveRead=async f=>{if(f.rev===r2){state.coins=6;save();return remote}return original}");
  await a.run('driveAutoSync(true)');
  assert.equal(a.run('state.coins'),6);assert.equal(a.run('driveBase()'),'1'.repeat(32));assert.equal(a.storage.has('lifequest-v1-drive-recovery'),false);
+});
+
+test('Drive indicator stays visible with automatic sync off, reflects manual changes and connection',()=>{
+ const a=app();assert.equal(a.run('driveAutoEnabled()'),false);assert.equal(a.run("el('drive-indicator').hidden"),false);assert.equal(a.run('driveIndicatorText()'),'云同步 · 待连接');
+ a.run("driveSession.busy=true");assert.equal(a.run('driveIndicatorText()'),'云同步 · 连接中');
+ a.run("driveSession.token='mock';driveSession.expires=Date.now()+60000;driveSession.busy=false;driveAutoStatus='已同步';driveAutoIndicator()");assert.equal(a.run("el('drive-indicator').textContent"),'手动同步 · 已同步');
+ a.run('state.coins+=1;save()');assert.equal(a.run("el('drive-indicator').textContent"),'手动同步 · 待同步');
+ a.run("localStorage.setItem(KEY+'-drive-auto','1');driveAutoIndicator()");assert.equal(a.run("el('drive-indicator').textContent"),'云同步 · 待同步');
+ a.run("driveAutoBlocked=true;driveAutoIndicator()");assert.equal(a.run("el('drive-indicator').textContent"),'云同步 · 待处理');
 });
