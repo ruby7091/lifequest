@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.10/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.10');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.10');
+ assert.equal(a.run('APP_VERSION'),'0.16.11');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.11');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.10/);
+ assert.match(sw,/lifequest-v16\.11/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1609,4 +1609,17 @@ test('gap task picker only shows names and computes read-only duration and end f
  assert.deepEqual(preview('unknown','18:45'),{duration:'待定',end:'待定',valid:true,message:''});
  assert.equal(preview('','18:45').valid,false);assert.equal(preview('long','18:45').valid,false);
  const before=a.json('state');a.run("var fields={},f={dataset:{day,start:String(s),end:String(e)},elements:{task:{value:'daily'},start:{value:'20:00'}},querySelector:k=>fields[k]||(fields[k]={})};refreshAgendaGapPreview(f)");assert.equal(a.run("fields['[data-gap-end]'].textContent"),'20:02');assert.equal(a.run("fields['[data-gap-submit]'].disabled"),false);assert.deepEqual(a.json('state'),before);
+});
+
+test('agenda focus label totals saved linked sessions by task and date without extra rows or settlement',()=>{
+ const a=app();a.run("var day=date(),old=addPlanDays(day,-1),next=addPlanDays(day,1);state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),planTime:'09:00',done:''},{id:'other',...quickTaskDraft('整理',30,'daily'),done:''}];state.log=[{id:'f1',type:'focus',taskId:'read',date:day,minutes:25},{id:'f2',type:'focus',taskId:'read',date:day,minutes:20,source:'manual'},{id:'f3',type:'focus',taskId:'read',date:old,minutes:15},{id:'f4',type:'focus',taskId:'',date:day,minutes:30},{id:'f5',type:'focus',taskId:'other',date:day,minutes:0},{id:'task1',type:'task',taskId:'read',date:old,minutes:60,text:'阅读',cat:1,energy:-2}]");
+ const before=a.json('state');
+ const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-label">.*已专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
+ assert.doesNotMatch(a.run("agendaTaskContent(state.tasks[1],{flex:true})"),/agenda-focus-label/);
+ assert.doesNotMatch(a.run("agendaTaskItem(state.tasks[0],next,true).html"),/agenda-focus-label/);
+ assert.match(a.run("historyTaskContent(state.log.find(l=>l.id==='task1'),true)"),/已专注 15 分钟/);
+ assert.match(a.run("historyTimeline(old)"),/已专注 15 分钟/);assert.equal(a.run("agendaDayData(day).timed.length"),1);
+ a.run("state.tasks[0].done=day");assert.match(a.run("agendaTaskContent(state.tasks[0])"),/已专注 45 分钟/);a.run("state.tasks[0].done=''");assert.deepEqual(a.json('state'),before);
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='read')");assert.match(a.run("historyTimeline(old)"),/已专注 15 分钟/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:#e9eddf;color:#648158/);
 });
