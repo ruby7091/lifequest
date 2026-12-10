@@ -1037,3 +1037,12 @@ test('inbox presentation is concise, future and old today placement remain intac
  const fresh=a.run("planningFields({repeat:'once',planInbox:true},'quick')");assert.match(fresh,/name="planPlacement" value="inbox"/);assert.doesNotMatch(fresh,/data-plan-choice="flex"/);
  assert.equal(app(a.json('state')).run('state.tasks[0].minutes'),null);
 });
+
+test('zero stays zero despite calibration; canceling custom date preserves inbox',()=>{
+ const a=app();a.run("state.tasks=[{id:'zero',...quickTaskDraft('备课',0),done:''}];state.log=[{type:'task',taskId:'zero',text:'备课',cat:0,minutes:30,energy:-4,calibrate:true}]");
+ assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),0);
+ a.run("var form={elements:{repeat:{value:'once'},planPlacement:{value:'inbox',dataset:{}},planDay:{value:''},planTime:{value:''},deadline:{value:''}}};choosePlanDate(form,'custom')");
+ assert.equal(a.run('readPlanning(form,"once").planInbox'),true);
+ assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);
+ assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:'0'}}})"),0);
+});
