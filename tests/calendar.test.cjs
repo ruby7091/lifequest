@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v10\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v10\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.10.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.10.0');
+ assert.equal(a.run('APP_VERSION'),'0.10.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.10.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v10\.0/);
+ assert.match(sw,/lifequest-v10\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1000,4 +1000,22 @@ test('calendar source plan remains unmodified on unrelated edit, including cross
  assert.equal(a.run('sourcePlanTime(calCross)'),'00:00');
  assert.equal(a.run("preserveCalendarPlan(calCross,{planDay:'2026-12-10',planTime:'00:00',deadline:'',planInbox:false}).planDay"),undefined);
  assert.equal(a.run("preserveCalendarPlan(calCross,{planDay:'2026-12-11',planTime:'08:00',deadline:'',planInbox:false}).planDay"),'2026-12-11');
+});
+
+test('compact planning exposes fast date choices and independent clearable fields',()=>{
+ const a=app();const html=a.run("planningFields({repeat:'once'},'quick')");for(const name of ['flex','today','tomorrow','custom','inbox'])assert.match(html,new RegExp('data-plan-choice="'+name+'"'));
+ assert.match(html,/name="planPlacement" value="flex"/);assert.match(html,/data-custom-day hidden/);assert.match(html,/清除截止日期/);
+ const recurring=a.run("planningFields({repeat:'daily',planTime:'08:00'},'edit')");assert.match(recurring,/id="edit-once-plan" hidden/);assert.match(recurring,/重复时间/);
+ a.run("var planForm={elements:{repeat:{value:'once'},planPlacement:{value:'flex',dataset:{}},planDay:{value:''},planTime:{value:''},deadline:{value:''}}}");
+ a.run("choosePlanDate(planForm,'tomorrow')");assert.equal(a.run('readPlanning(planForm,"once").planDay'),a.run('addPlanDays(date(),1)'));
+ a.run("planForm.elements.deadline.value='2099-01-01';choosePlanDate(planForm,'inbox')");assert.equal(a.run('readPlanning(planForm,"once").planInbox'),true);assert.equal(a.run('readPlanning(planForm,"once").deadline'),'2099-01-01');
+ a.run("choosePlanDate(planForm,'flex')");assert.equal(a.run('readPlanning(planForm,"once").planInbox'),false);assert.equal(a.run('readPlanning(planForm,"once").planDay'),'');
+ a.run("clearPlanField(planForm,'deadline')");assert.equal(a.run('readPlanning(planForm,"once").deadline'),'');
+});
+
+test('custom date picker retains existing date if dismissed, no date clears stale time',()=>{
+ const a=app();a.run("var form={elements:{repeat:{value:'once'},planPlacement:{value:'dated',dataset:{}},planDay:{value:'2099-03-05'},planTime:{value:'10:30'},deadline:{value:'2099-04-01'}}}");
+ a.run("choosePlanDate(form,'custom')");assert.equal(a.run('form.elements.planDay.value'),'2099-03-05');assert.equal(a.run('form.elements.planTime.value'),'10:30');
+ a.run("choosePlanDate(form,'flex')");assert.equal(a.run('form.elements.planTime.value'),'');assert.equal(a.run('form.elements.deadline.value'),'2099-04-01');
+ a.run("choosePlanDate(form,'today');clearPlanField(form,'planDay')");assert.equal(a.run('readPlanning(form,"once").planDay'),'');
 });
