@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.9.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.2');
+ assert.equal(a.run('APP_VERSION'),'0.9.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.9.3','0.9.2')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.9.2')"),-1);
- assert.equal(a.run("compareAppVersion('0.9.2','0.9.2')"),0);
+ assert.equal(a.run("compareAppVersion('0.9.4','0.9.3')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
+ assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v9\.2/);
+ assert.match(sw,/lifequest-v9\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -961,4 +961,13 @@ test('Drive indicator stays visible with automatic sync off, reflects manual cha
  a.run('state.coins+=1;save()');assert.equal(a.run("el('drive-indicator').textContent"),'手动同步 · 待同步');
  a.run("localStorage.setItem(KEY+'-drive-auto','1');driveAutoIndicator()");assert.equal(a.run("el('drive-indicator').textContent"),'云同步 · 待同步');
  a.run("driveAutoBlocked=true;driveAutoIndicator()");assert.equal(a.run("el('drive-indicator').textContent"),'云同步 · 待处理');
+});
+
+test('Task energy setup is implicit, preserves legacy settings, and actual feeling scales by minutes',()=>{
+ const a=app();assert.deepEqual(a.json("taskEnergyDefaults({},'备课',false)"),{energyMode:'auto',energyLevel:-2,energy:0,smartEstimate:true});
+ assert.deepEqual(a.json("taskEnergyDefaults({energyMode:'manual',energy:-7,energyLevel:-1,smartEstimate:false},'阅读',true)"),{energyMode:'manual',energyLevel:-1,energy:-7,smartEstimate:false});
+ assert.equal(a.run('completionFeelingEnergy(-2,60)'),-4);assert.equal(a.run('completionFeelingEnergy(1,15)'),0.5);assert.equal(a.run('completionFeelingEnergy(0,90)'),0);assert.equal(a.run('completionFeelingEnergy(-3,1440)'),-144);
+});
+test('Task reward preview separates coin and XP results without multiplier formulas',()=>{
+ const a=app();assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计金币/);assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计经验/);a.run("compactRewardPreview({coins:[10,20],xp:[8,8]})");assert.equal(a.run("el('rewardCoinsPreview').textContent"),'10–20');assert.equal(a.run("el('rewardXpPreview').textContent"),'8');assert.equal(a.run("el('rewardPreview').textContent"),'');
 });
