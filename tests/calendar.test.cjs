@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.6');
+ assert.equal(a.run('APP_VERSION'),'0.15.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.6/);
+ assert.match(sw,/lifequest-v15\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1436,8 +1436,8 @@ test('mistake reason is offered only below 60 effective seconds and cannot erase
 
 test('tomato inventory is only on rewards and accessible from both tabs; focus keeps reward preview and larger typography',()=>{
  const a=app();a.run("state.tomatoHalfUnits=7;state.poisonTomatoes=2;state.timer.duration=45;state.timer.remaining=2700");const before=a.json('state'),v=a.run('focusView()');
- assert.doesNotMatch(v,/tomato-panel|番茄仓库/);assert.match(v,/resource-tomato tomato-icon[\s\S]*?<\/svg> 1\.5/);
- for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/class="card tomato-panel"/g)||[]).length,1);assert.match(r,/番茄仓库/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/poisonPurifyForm/);assert.match(r,/gardenShop/);}
+ assert.doesNotMatch(v,/tomato-panel|番茄仓库|资源仓库/);assert.match(v,/resource-tomato tomato-icon[\s\S]*?<\/svg> 1\.5/);
+ for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/class="card tomato-panel"/g)||[]).length,1);assert.match(r,/资源仓库/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/poisonPurifyForm/);assert.match(r,/gardenShop/);}
  assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(256px,73vw)'));assert.ok(html.includes('font-size:clamp(46px,15vw,66px)'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
 });
@@ -1459,4 +1459,17 @@ test('home add menu creates journeys and no longer duplicates Apple reminders im
  assert.deepEqual(a.json('state'),before);
  const p=a.json('state.journeys[0]');a.run('journeyForm('+JSON.stringify(p.id)+')');assert.match(a.run("el('modal').innerHTML"),/旅程设置/);
  a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/苹果提醒事项/);
+});
+
+test('ongoing agenda keeps accurate marker and reserves independent collision-free clock placement near both boundaries',()=>{
+ const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+14*3600000+20*60000,e2=s2+3*3600000");
+ const late=a.run("agendaTimeRow({start:s2,end:e2,cat:0,html:'task'},b2,s2+140*60000)");assert.match(late,/agenda-current-slot/);assert.match(late,/--now-position:77\.777/);assert.match(late,/<time>14:20<\/time><small>17:20<\/small><span class="agenda-now-clock" aria-hidden="true">16:40<\/span>/);assert.match(late,/<div class="agenda-now-in-slot" aria-label="当前时间 16:40"><i/);
+ const near=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+4*60000)");assert.match(near,/--slot-height:104px;--now-position:80%/);
+ const early=a.run("agendaTimeRow({start:s2,end:s2+5*60000,cat:0,html:'task'},b2,s2+60000)");assert.match(early,/--slot-height:104px;--now-position:20%/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/top:clamp\(37px,var\(--now-position\),calc\(100% - 35px\)\)/);
+});
+test('unified reward resource card shows three independent balances without duplicating the global wallet',()=>{
+ const a=app();a.run("state.coins=84;state.tomatoHalfUnits=7;state.poisonTomatoes=2;switchPage('reward')");const before=a.json('state');assert.equal(a.run("el('wallet').hidden"),true);
+ for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/资源仓库/g)||[]).length,1);assert.match(r,/resource-coin-count">84/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/tomatoSpendForm/);assert.match(r,/poisonPurifyForm/);}
+ a.run("switchPage('focus')");assert.equal(a.run("el('wallet').hidden"),false);assert.deepEqual(a.json('state'),before);
 });
