@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -137,8 +137,8 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
-test('service worker only caches app shell, cache bumped for V0.8',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+test('service worker only caches app shell, cache bumped for V0.9',()=>{
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.8.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.8.3');
+ assert.equal(a.run('APP_VERSION'),'0.9.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.9.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
- assert.equal(a.run("compareAppVersion('0.8.4','0.8.3')"),1);
- assert.equal(a.run("compareAppVersion('0.6.4','0.8.3')"),-1);
- assert.equal(a.run("compareAppVersion('0.8.3','0.8.3')"),0);
+ assert.equal(a.run("compareAppVersion('0.9.1','0.9.0')"),1);
+ assert.equal(a.run("compareAppVersion('0.6.4','0.9.0')"),-1);
+ assert.equal(a.run("compareAppVersion('0.9.0','0.9.0')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v8\.3/);
+ assert.match(sw,/lifequest-v9\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -889,4 +889,27 @@ test('reminder rules share tags and protect referenced custom activity types',()
  assert.equal(a.run('deleteActivityType(typ)'),false);
  assert.equal(a.run("changeTag(taskTagKey('重要'),'待办')"),true);assert.deepEqual(a.json('state.reminderRules.fallback.tags'),['待办']);
  assert.equal(a.run("changeTag(taskTagKey('待办'),null)"),true);assert.deepEqual(a.json('state.reminderRules.fallback.tags'),[]);
+});
+
+test('Drive immutable version graph detects races and missing/corrupt ancestry',()=>{
+ const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32),r3='3'.repeat(32),r4='4'.repeat(32);var dfile=(r,p)=>({id:r,appProperties:{rev:r,p:p.join(',')},createdTime:'2026-12-10T01:00:00Z'});var root=dfile(r1,[]),b=dfile(r2,[r1]),c=dfile(r3,[r1]),merge=dfile(r4,[r2,r3])");
+ assert.equal(a.run("drivePlan(driveGraph([]),'')"),'first');assert.equal(a.run("drivePlan(driveGraph([]),r1)"),'missing');
+ assert.equal(a.run("drivePlan(driveGraph([root]),r1)"),'ready');assert.equal(a.run("drivePlan(driveGraph([root,b]),r1)"),'different');
+ assert.equal(a.run("drivePlan(driveGraph([root,b,c]),r2)"),'conflict');assert.equal(a.run("drivePlan(driveGraph([root,b,c,merge]),r4)"),'ready');
+ assert.throws(()=>a.run('driveGraph([b])'));assert.throws(()=>a.run('driveGraph([root,root])'));assert.throws(()=>a.run('driveGraph([dfile(r1,[r2]),dfile(r2,[r1])])'));
+});
+test('Drive restore preserves original local backup, validates revisions and does not settle rewards',()=>{
+ const a=app();a.run("var rev='a'.repeat(32),f={rev,parents:[]},original=JSON.stringify(state);var next=JSON.parse(original);next.coins=987;var snap=driveSnapshot(next,rev,[])");
+ assert.equal(a.run("driveParse(JSON.stringify(snap),f).coins"),987);
+ assert.throws(()=>a.run("driveParse(JSON.stringify({...snap,appVersion:'99.0.0'}),f)"));
+ assert.throws(()=>a.run("driveParse(JSON.stringify({...snap,rev:'b'.repeat(32)}),f)"));
+ assert.equal(a.run('driveApplyRestore(next,rev)'),true);assert.equal(a.run('state.coins'),987);assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.storage.get('lifequest-v1-drive-recovery'),a.run('original'));assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,987);
+ assert.equal(a.run('state.log.length'),0);a.run("driveInvalidate()");assert.equal(a.run('driveBase()'),'');
+});
+test('Drive refuses active/paused timer and recovery storage failure leaves local state intact',()=>{
+ const a=app();a.run("var rev='f'.repeat(32),before=JSON.stringify(state),next=JSON.parse(before);next.coins=123;state.timer.remaining-=1");
+ assert.throws(()=>a.run('driveApplyRestore(next,rev)'));a.run('state.timer.remaining=state.timer.duration*60');
+ a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery'))throw Error('quota');a.storage.set(k,v)};
+ assert.throws(()=>a.run('driveApplyRestore(next,rev)'));assert.equal(a.run('JSON.stringify(state)===before'),true);
+ assert.equal(a.run('driveBase()'),'');assert.match(a.run('profileView()'),/Google Drive 云存档/);
 });
