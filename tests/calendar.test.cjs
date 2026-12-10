@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.4');
+ assert.equal(a.run('APP_VERSION'),'0.16.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.5');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.4/);
+ assert.match(sw,/lifequest-v16\.5/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1548,4 +1548,13 @@ test('backfill form calculates duration from start and end and preserves complet
  try{assert.deepEqual(a.json('agendaBackfillRead(f,false)'),{minutes:18,time:'17:17'});a.run("f.elements.end.value='17:50'");assert.equal(a.run('agendaBackfillRead(f,false)'),null);a.run("f.elements.end.value='17:10'");assert.equal(a.run('agendaBackfillRead(f,false)'),null);
  a.run("state.tasks.push({id:'done',...quickTaskDraft('已完成',20),done:'',planDay:day});complete('done',{minutes:25,energy:-2});f.elements.mode.value='existing';f.elements.task={value:'done'};f.elements.start.value='16:30'");assert.deepEqual(a.json('agendaBackfillRead(f,false)'),{minutes:25,time:'16:30'});assert.equal(a.run('f.elements.end.value'),'16:55');
  }finally{a.run('Date.now=realNow')}
+});
+
+test('element attribute progress shares report palette and retains independent 100 XP levels',()=>{
+ const a=app();a.run("state.attr=[147,37,0,85,200,19,99]");const before=a.json('state');
+ const palette=a.json('reflectColors');assert.deepEqual(palette,['#b49a60','#78916e','#6f9bab','#bd826c','#a38b70','#837495','#8c9292']);
+ const v=a.run('profileView()');assert.doesNotMatch(v,/每 100 XP 升一级 · 各元素独立积累/);assert.match(v,/七元素属性/);assert.match(v,/修改名称/);
+ const bars=[...v.matchAll(/class="attr"><div class="flex between"><strong>[^<]*<\/strong><small>Lv\. (\d+) · (\d+) XP<\/small><\/div><div class="bar"><span style="width:(\d+)%;background:(#[0-9a-f]+)"/g)].map(m=>[+m[1],+m[2],+m[3],m[4]]);
+ assert.deepEqual(bars,[147,37,0,85,200,19,99].map((xp,i)=>[Math.floor(xp/100)+1,xp,xp%100,palette[i]]));assert.deepEqual(a.json('state'),before);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.attr \.bar\{background:var\(--line\)\}/);
 });
