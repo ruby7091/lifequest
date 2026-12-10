@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.10/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.10');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.10');
+ assert.equal(a.run('APP_VERSION'),'0.14.11');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.11');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.10/);
+ assert.match(sw,/lifequest-v14\.11/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -582,7 +582,7 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]'));
  assert.match(html,/\.nav button\.active \.nav-icon\{background:var\(--nav-selected\)/);
- assert.match(html,/stroke="var\(--green\)" stroke-width="6"/);
+ assert.match(html,/stroke="var\(--green\)" stroke-width="4\.5"/);
  assert.match(a.run('profileView()'),/主题设置/);
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
@@ -1365,4 +1365,13 @@ test('shop omits duplicate balance hero and keeps global wallet and virtual rewa
  assert.match(view,/我的商品/);assert.match(view,/shop-redeem/);
  assert.equal(wallet,a.run("resourceIcon('coin')+' 57'"));
  assert.equal(a.run('state.coins'),57);
+});
+
+test('focus studio compact layout avoids duplicate subject and groups stats with manual entry',()=>{
+ const a=app();a.run("state.timer.task='';state.timer.journeyId='';state.timer.end=null;state.timer.remaining=state.timer.duration*60;state.timer.sessionStartedAt=null");
+ const before=a.json('state'),view=a.run('focusView()');
+ assert.equal((view.match(/自由专注/g)||[]).length,1);
+ assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><\/div>/);
+ assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="4.5"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
+ a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
 });
