@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.24/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.25/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.24');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.24');
+ assert.equal(a.run('APP_VERSION'),'0.16.25');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.25');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.24/);
+ assert.match(sw,/lifequest-v16\.25/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1642,3 +1642,5 @@ test('agenda focus label totals saved linked sessions by task and date without e
  test('pending flexible and timed tasks hide EP; completion requires explicit feeling and completed task retains actual EP',()=>{const a=app();a.run("state.tasks=[{id:'actualep',...quickTaskDraft('备课',30),done:''}];state.log=[];var t=state.tasks[0]");for(const code of ['compactFlexibleRow(t)','agendaTaskContent(t)','taskCard(t)'])assert.doesNotMatch(a.run(code),/agenda-ep|EP 待估算|[-+]\d+ EP/);a.run("taskCompletionForm('actualep')");let html=a.run("el('modal').innerHTML");assert.match(html,/data-energy-choice="unselected"/);assert.match(html,/id="completion-ep">请选择/);assert.match(html,/id="completeReward" disabled/);a.run("complete('actualep',{minutes:30,energy:-1,calibrate:false})");assert.match(a.run('compactFlexibleRow(t)'),/-1 EP/);assert.match(a.run('taskCard(t)'),/-1 EP/)});
 
  test('actual energy chart excludes planned forecast points',()=>{const a=app();assert.doesNotMatch(a.run('energyCurve(energyToday())'),/stroke-dasharray="5 4"|实际与预计/);assert.match(a.run('energyCurve(energyToday())'),/实际能量曲线/)});
+
+ test('flexible task scheduling displays three fields and immediately moves task into today timeline',()=>{const a=app();a.run("state.tasks=[{id:'flexschedule',...quickTaskDraft('阅读',30),done:'',planDay:date(),planTime:'',planInbox:false}];state.log=[];homeMode='list'");assert.equal(a.run('agendaDayData(date()).flex.length'),1);a.run("openTaskScheduling('flexschedule')");let html=a.run("el('modal').innerHTML");assert.match(html,/class="schedule-time-grid"/);assert.match(html,/name="start" type="time"/);assert.match(html,/name="minutes" type="number"[^>]*value="30"/);assert.match(html,/预计完成时间<output/);assert.equal(a.run("scheduleFinishPreview(date(),'15:30',45).text"),'16:15');assert.equal(a.run("scheduleFinishPreview(date(),'23:30',60).text"),'次日 00:30');assert.equal(a.run("scheduleFinishPreview(date(),'15:30',null).text"),'待估算');assert.equal(a.run("saveTaskSchedule('flexschedule','15:30',45)"),true);assert.equal(a.run('homeMode'),'timeline');assert.equal(a.run('agendaDayData(date()).flex.length'),0);assert.equal(a.run('agendaDayData(date()).timed.length'),1);assert.equal(a.run('state.tasks[0].minutes'),45);assert.equal(a.run('agendaDayData(date()).timed[0].end-agendaDayData(date()).timed[0].start'),2700000)});
