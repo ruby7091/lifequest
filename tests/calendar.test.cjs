@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.5');
+ assert.equal(a.run('APP_VERSION'),'0.15.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.5/);
+ assert.match(sw,/lifequest-v15\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.15\.2/);
+ assert.match(html,/journey\.js\?v=0\.15\.6/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -1449,4 +1449,14 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
  a.run('gardenShop()');assert.match(a.run("el('modal').innerHTML"),/resource-tomato/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/🍅/);
  a.run("focusEndPreview('distracted',45)");assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-tomato/);assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-poison/);
  for(const name of ['index.html','journey-garden.js','journal-layout.js','manual-focus.js'])assert.doesNotMatch(fs.readFileSync(require.resolve('../'+name),'utf8'),/🍅/);
+});
+
+test('home add menu creates journeys and no longer duplicates Apple reminders import',()=>{
+ const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
+ assert.match(v,/新建任务/);assert.match(v,/补录专注/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">新建旅程/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.doesNotMatch(a.run('journeyView()'),/onclick="journeyForm\(\)"|＋ 新旅程/);
+ a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
+ assert.deepEqual(a.json('state'),before);
+ const p=a.json('state.journeys[0]');a.run('journeyForm('+JSON.stringify(p.id)+')');assert.match(a.run("el('modal').innerHTML"),/旅程设置/);
+ a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/苹果提醒事项/);
 });
