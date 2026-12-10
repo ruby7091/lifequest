@@ -338,7 +338,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,.weekday-grid inpu
 const seasonInfo=[['❄️','内在冬季','月经期','#849cae','可以给自己留出休息和照顾身体的空间。'],['🌱','内在春季','卵泡期（经后）','#7e9d73','如果感觉良好，可以尝试新的计划。'],['☀️','内在夏季','排卵期附近','#a987bf','如果精力充足，可以安排需要投入的活动。'],['🍂','内在秋季','黄体期','#b78060','观察自己的状态，按需要调整节奏。']];
 const epRound=n=>Math.round(n*10)/10;
 const epText=n=>(n>0?'+':'')+epRound(n);
-const levels=[[2,'🌿 深度恢复'],[1,'🪷 轻度恢复'],[0,'○ 中性活动'],[-1,'🔥 低消耗'],[-2,'🔥🔥 中消耗'],[-3,'🔥🔥🔥 高消耗']];
+const levels=[[2,'🌿 深度恢复'],[1,'🪷 轻度恢复'],[0,'🫧 能量持平'],[-1,'🔥 低消耗'],[-2,'🔥🔥 中消耗'],[-3,'🔥🔥🔥 高消耗']];
 function dayRecord(){let cap=state.rhythm.energySettings.cap;return state.rhythm.days[date()]||{initial:cap,cap,notes:'',adjust:0,season:'auto'}}
 function dayCap(d=dayRecord()){return Math.max(1,Math.min(200,Number(d.cap)||state.rhythm.energySettings.cap))}
 function energyOf(t){let learned=calibratedEnergy(t);if(learned!==null)return learned;if(t.energyMode==='auto')return epRound(Math.max(0,Math.min(1440,Number(t.minutes)||0))/30*(levels.some(x=>x[0]===Number(t.energyLevel))?Number(t.energyLevel):0));return Number.isFinite(t.energy)?epRound(Math.max(-200,Math.min(200,t.energy))):0}
