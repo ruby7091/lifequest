@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.4');
+ assert.equal(a.run('APP_VERSION'),'0.15.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.5');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.4/);
+ assert.match(sw,/lifequest-v15\.5/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1436,8 +1436,17 @@ test('mistake reason is offered only below 60 effective seconds and cannot erase
 
 test('tomato inventory is only on rewards and accessible from both tabs; focus keeps reward preview and larger typography',()=>{
  const a=app();a.run("state.tomatoHalfUnits=7;state.poisonTomatoes=2;state.timer.duration=45;state.timer.remaining=2700");const before=a.json('state'),v=a.run('focusView()');
- assert.doesNotMatch(v,/tomato-panel|番茄仓库/);assert.match(v,/🍅 1\.5/);
+ assert.doesNotMatch(v,/tomato-panel|番茄仓库/);assert.match(v,/resource-tomato tomato-icon[\s\S]*?<\/svg> 1\.5/);
  for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.equal((r.match(/class="card tomato-panel"/g)||[]).length,1);assert.match(r,/番茄仓库/);assert.match(r,/tomato-count">3\.5/);assert.match(r,/poison-count">2/);assert.match(r,/poisonPurifyForm/);assert.match(r,/gardenShop/);}
  assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(256px,73vw)'));assert.ok(html.includes('font-size:clamp(46px,15vw,66px)'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
+});
+
+test('ordinary and poison tomatoes share custom SVG silhouette and render consistently across views',()=>{
+ const a=app();a.run("state.tomatoHalfUnits=9;state.poisonTomatoes=1;state.timer.duration=45;state.timer.remaining=2700");
+ const normal=a.run('tomatoIcon()'),poison=a.run('poisonIcon()');assert.match(normal,/resource-tomato tomato-icon/);assert.match(poison,/resource-poison poison-icon/);assert.match(normal,/#c87d69/);assert.match(poison,/#786b91/);assert.equal(normal.match(/<path d="([^"]+)"/)[1],poison.match(/<path d="([^"]+)"/)[1]);
+ for(const v of [a.run('focusView()'),a.run('rewardView()'),a.run("focusRecordMeta({minutes:45,tomatoHalfUnits:3,poisonEarned:1})")]){assert.match(v,/resource-tomato/);assert.doesNotMatch(v,/🍅/);}
+ a.run('gardenShop()');assert.match(a.run("el('modal').innerHTML"),/resource-tomato/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/🍅/);
+ a.run("focusEndPreview('distracted',45)");assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-tomato/);assert.match(a.run("el('focus-end-preview').innerHTML"),/resource-poison/);
+ for(const name of ['index.html','journey-garden.js','journal-layout.js','manual-focus.js'])assert.doesNotMatch(fs.readFileSync(require.resolve('../'+name),'utf8'),/🍅/);
 });
