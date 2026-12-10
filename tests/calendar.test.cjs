@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.0');
+ assert.equal(a.run('APP_VERSION'),'0.14.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.0/);
+ assert.match(sw,/lifequest-v14\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1254,4 +1254,10 @@ test('actual time controls derive custom duration, accept explicit unknown time 
  let html=a.run("completionTimeFields(date(),planSnapshot(state.tasks[0]),null,90,'custom','taskcompletion')");assert.match(html,/data-actual-plan hidden/);assert.match(html,/data-actual-custom /);assert.match(html,/name="minutes"[^>]*readonly/);assert.match(html,/actual-time-grid/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-feedback button,\.energy-feedback button\.active\{display:flex;align-items:center;justify-content:center;text-align:center/);assert.match(css,/\.energy-feedback button\[data-feeling="2"\]\.active\{background:#bdd6b6/);assert.match(css,/\.energy-feedback button\[data-feeling="-3"\]\.active\{background:#dda39d/);
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('gap creation uses equal-column start and optional duration; planning labels reserve full width',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),2),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[];openNewAgendaGapTask(day,s,e)");
+ const html=a.run("el('modal').innerHTML");assert.match(html,/<div class="planned-time-grid"><label class="field">计划开始时间<input type="time" name="start"[^>]*required><\/label><label class="field">预计时长（分钟）<input type="number" name="minutes"[^>]*><\/label><\/div>/);assert.doesNotMatch(html,/name="minutes"[^>]*required/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.planned-time-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.sheet \.field input\[type=time\]::-webkit-date-and-time-value,[^{]+\{[^}]*text-align:center/);assert.match(css,/\.plan-row\{grid-template-columns:max-content minmax\(0,1fr\) 44px/);assert.match(css,/\.plan-row label\{white-space:nowrap/);
 });
