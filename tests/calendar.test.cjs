@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v15\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.15.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.0');
+ assert.equal(a.run('APP_VERSION'),'0.15.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.15.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v15\.0/);
+ assert.match(sw,/lifequest-v15\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1398,4 +1398,27 @@ test('all species use unique mature emoji and appropriate six-stage category cop
 test('timer and rewarded manual focus issue tomatoes exactly once; nonrewarded manual focus does not',()=>{
  const a=app();a.run("state.tomatoHalfUnits=0;state.timer.duration=45;state.timer.remaining=2700;state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-2700000;tick();tick()");
  assert.equal(a.run('tomatoCount()'),1.5);a.run("resetTimer();state.log=[];var d={name:'reading',minutes:20,cat:1,subject:'',tags:[],reward:true}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);assert.equal(a.run('tomatoCount()'),2);assert.ok(a.run('recordManualFocus({...d,name:"other",reward:false})'));assert.equal(a.run('tomatoCount()'),2);
+});
+
+test('early finish uses effective whole minutes, excludes paused time and only explicit distraction adds poison',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=60;state.timer.remaining=900;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-7200000;var before=state.focusMinutes;state.tomatoHalfUnits=0");
+ assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusEarly("done")'),true);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes,state.timer.duration,state.timer.remaining,state.log[0].plannedMinutes,state.log[0].focusEndReason]'),[45,1.5,0,60,3600,60,'done']);assert.equal(a.run('finishFocusEarly("distracted")'),false);
+ for(const reason of ['rest','interrupt','distracted']){a.run('state.timer.remaining=2280;state.timer.sessionStartedAt=Date.now()-9900000;closeModal()');assert.equal(a.run('finishFocusEarly('+JSON.stringify(reason)+')'),true)}
+ assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes,state.log[0].poisonEarned]'),[111,3,1,1]);assert.match(a.run('focusJournalCard(state.log[0])'),/毒番茄 \+1/);
+});
+test('early finish while running, cancellation, reset and normal expiration keep rewards consistent',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=60;state.timer.remaining=3600;state.timer.end=Date.now()+900000;state.timer.sessionStartedAt=Date.now()-2700000;state.tomatoHalfUnits=0;var before=state.focusMinutes");
+ a.run('focusEndForm()');assert.equal(a.run('state.timer.end'),null);assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/请选择结束原因/);assert.match(a.run("el('modal').innerHTML"),/取消并继续专注/);assert.equal(a.run('state.poisonTomatoes'),0);a.run('closeModal();toggleTimer()');assert.ok(a.run('state.timer.end'));
+ a.run('resetTimer()');assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[0,0,0]);
+ a.run('state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-3600000');assert.equal(a.run('finishFocusEarly("distracted")'),false);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[60,2,0]);a.run('tick()');assert.equal(a.run('tomatoCount()'),2);
+});
+test('poison purification is atomic, persists, and never affects other resources',()=>{
+ const a=app();a.run('state.poisonTomatoes=3;state.tomatoHalfUnits=9;var before=[state.coins,state.xp,...state.attr,energyToday().raw]');
+ assert.equal(a.run('poisonPurify(0)'),false);assert.equal(a.run('poisonPurify(3)'),false);assert.equal(a.run('poisonPurify(2)'),true);assert.deepEqual(a.json('[tomatoCount(),state.poisonTomatoes,state.log[0].poisonPurified]'),[0.5,1,2]);assert.deepEqual(a.json('[state.coins,state.xp,...state.attr,energyToday().raw]'),a.json('before'));
+ const b=app(a.json('state'));assert.deepEqual(b.json('[tomatoCount(),state.poisonTomatoes]'),[0.5,1]);assert.equal(b.run('valid(state)'),true);assert.equal(b.run('poisonPurify()'),false);
+ const legacy=b.json('state');delete legacy.poisonTomatoes;assert.equal(app(legacy).run('state.poisonTomatoes'),0);
+});
+test('under-one-minute abandoned focus grants no ordinary rewards but explicit distraction is recorded',()=>{
+ const a=app();a.run("state.timer.duration=25;state.timer.remaining=1490;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-10000;var before=[state.coins,state.xp,state.focusMinutes,energyToday().raw];state.tomatoHalfUnits=0");
+ assert.equal(a.run('finishFocusEarly("distracted")'),true);assert.deepEqual(a.json('[state.coins,state.xp,state.focusMinutes,energyToday().raw]'),a.json('before'));assert.deepEqual(a.json('[tomatoCount(),state.poisonTomatoes,state.log[0].poisonEarned]'),[0,1,1]);assert.equal(a.run('finishFocusEarly("distracted")'),false);
 });
