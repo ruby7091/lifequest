@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.12/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.11');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.11');
+ assert.equal(a.run('APP_VERSION'),'0.14.12');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.12');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.11/);
+ assert.match(sw,/lifequest-v14\.12/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1374,4 +1374,10 @@ test('focus studio compact layout avoids duplicate subject and groups stats with
  assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><\/div>/);
  assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="4.5"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
  a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
+});
+
+test('focus primary action is centered in symmetric grid tracks with reset to its right',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
+ assert.ok(html.includes(".focus-controls{display:grid;grid-template-columns:minmax(64px,1fr) minmax(0,3fr) minmax(64px,1fr);gap:8px;align-items:center}.focus-controls .focus-start{grid-column:2;grid-row:1;min-width:0;padding-inline:8px}.focus-controls .focus-reset{grid-column:3;grid-row:1;min-width:0;padding-inline:4px;white-space:nowrap}"));
+ assert.match(a.run('focusView()'),/class="primary focus-start" onclick="toggleTimer\(\)"/);assert.match(a.run('focusView()'),/class="ghost focus-reset" onclick="resetTimer\(\)"/);
 });
