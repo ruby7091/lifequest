@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.39/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v16\.40/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.16.39');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.39');
+ assert.equal(a.run('APP_VERSION'),'0.16.40');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.16.40');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v16\.39/);
+ assert.match(sw,/lifequest-v16\.40/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1672,3 +1672,5 @@ test('late journey focus retains the original activity day and EP rather than ch
 test('actual failed completion stays recoverable without a false success toast',()=>{const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',30),done:''}];save()");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run("complete('work',{minutes:30,energy:-2})");assert.equal(a.storage.get('lifequest-v1'),before);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);assert.doesNotMatch(a.run("el('toast').innerHTML"),/任务完成/);assert.equal(JSON.parse(a.storage.get(a.run('storageRecoveryKey'))).log[0].taskId,'work');a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run('save()'),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).log.filter(l=>l.taskId==='work').length,1)});
 test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
 test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
+
+ test('deadline reminder has readable scoped typography and centered accessible completion controls',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.home-deadlines summary\{font-size:16px/);assert.match(html,/\.home-deadlines \.statline\{align-items:center/);assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:17px[^}]*color:var\(--ink\)[^}]*overflow-wrap:anywhere/);assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:14px/);assert.match(html,/\.home-deadlines \.check\{[^}]*min-height:44px/);const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/截止提醒 · 1 项/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/taskCompletionForm\('due'\)/)});
