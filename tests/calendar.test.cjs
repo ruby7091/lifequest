@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v10\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v11\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.10.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.10.1');
+ assert.equal(a.run('APP_VERSION'),'0.11.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.11.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v10\.1/);
+ assert.match(sw,/lifequest-v11\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1018,4 +1018,31 @@ test('custom date picker retains existing date if dismissed, no date clears stal
  a.run("choosePlanDate(form,'custom')");assert.equal(a.run('form.elements.planDay.value'),'2099-03-05');assert.equal(a.run('form.elements.planTime.value'),'10:30');
  a.run("choosePlanDate(form,'flex')");assert.equal(a.run('form.elements.planTime.value'),'');assert.equal(a.run('form.elements.deadline.value'),'2099-04-01');
  a.run("choosePlanDate(form,'today');clearPlanField(form,'planDay')");assert.equal(a.run('readPlanning(form,"once").planDay'),'');
+});
+
+test('unknown duration differs from zero and preserves known fixed rewards',()=>{
+ const a=app();a.run("state.tasks=[{id:'unknown',...quickTaskDraft('备课',null),done:'',planInbox:true},{id:'zero',...quickTaskDraft('备课',0),done:'',planDay:date()}]");
+ assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),null);assert.equal(a.run('taskEstimateReward(state.tasks[0])'),null);
+ assert.equal(a.run('taskEstimateEnergy(state.tasks[1])'),0);assert.equal(a.run('energyToday().unknown'),0);
+ assert.equal(a.run('addTaskToday("unknown")'),true);assert.equal(a.run('energyToday().unknown'),1);assert.equal(a.run('energyToday().planned'),0);
+ assert.match(a.run('tasksView()'),/时长待设/);assert.equal(a.run('state.tasks[0].minutes'),null);
+ assert.deepEqual(a.json("taskEstimateReward({...state.tasks[0],rewardMode:'manual',coins:12,xp:9})"),{coins:[12,12],xp:[9,9]});
+ a.run("complete('unknown')");assert.equal(a.run('state.tasks[0].done'),'');
+ a.run("complete('unknown',{minutes:60,energy:-4})");assert.equal(a.run('state.log[0].minutes'),60);assert.equal(a.run('state.log[0].estimatedEnergy'),null);assert.equal(a.run('energyToday().unknown'),0);
+});
+test('inbox presentation is concise, future and old today placement remain intact',()=>{
+ const a=app();a.run("state.tasks=[{id:'inbox',...quickTaskDraft('研究问题',null),done:'',planInbox:true,deadline:'2099-01-01'},{id:'old',...quickTaskDraft('阅读',20),done:''}]");
+ const html=a.run('inboxTaskRow(state.tasks[0])');assert.match(html,/加入今天/);assert.doesNotMatch(html,/XP|EP|金币|时长待/);
+ assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run('taskToday(state.tasks[1])'),true);
+ const fresh=a.run("planningFields({repeat:'once',planInbox:true},'quick')");assert.match(fresh,/name="planPlacement" value="inbox"/);assert.doesNotMatch(fresh,/data-plan-choice="flex"/);
+ assert.equal(app(a.json('state')).run('state.tasks[0].minutes'),null);
+});
+
+test('zero stays zero despite calibration; canceling custom date preserves inbox',()=>{
+ const a=app();a.run("state.tasks=[{id:'zero',...quickTaskDraft('备课',0),done:''}];state.log=[{type:'task',taskId:'zero',text:'备课',cat:0,minutes:30,energy:-4,calibrate:true}]");
+ assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),0);
+ a.run("var form={elements:{repeat:{value:'once'},planPlacement:{value:'inbox',dataset:{}},planDay:{value:''},planTime:{value:''},deadline:{value:''}}};choosePlanDate(form,'custom')");
+ assert.equal(a.run('readPlanning(form,"once").planInbox'),true);
+ assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);
+ assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:'0'}}})"),0);
 });
