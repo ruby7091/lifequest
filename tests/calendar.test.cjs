@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v14\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.14.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.2');
+ assert.equal(a.run('APP_VERSION'),'0.14.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.14.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v14\.2/);
+ assert.match(sw,/lifequest-v14\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1274,4 +1274,17 @@ test('only the current time marker is emphasized in gaps and inside task slots',
  let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/agenda-now-clock/);assert.match(html,/agenda-now-caption/);assert.doesNotMatch(html,/agenda-marker now/);
  assert.doesNotMatch(a.run("agendaTimelineRows([],b2,false,s2)"),/agenda-marker now|agenda-now-in-slot/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-line-width:3px/);assert.match(css,/\.agenda-marker.now .agenda-marker-label:after\{[^}]*height:var\(--agenda-now-line-width\)/);assert.match(css,/\.agenda-now-in-slot\{[^}]*border-top:var\(--agenda-now-line-width\) solid/);
+});
+
+test('completion energy uses explicit feedback only, fixed task EP cannot be overridden by learned feedback',()=>{
+ const a=app();a.run("state.tasks=[{id:'energy',...quickTaskDraft('备课',60),done:'',energyMode:'auto',energyLevel:-2,smartEstimate:true}];state.log=[];var t=state.tasks[0]");
+ assert.deepEqual(a.json("completionEnergyResult(t,60,'estimate')"),{energy:-4,calibrate:false});assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-2,calibrate:true});assert.deepEqual(a.json("completionEnergyResult(t,0,'-1')"),{energy:0,calibrate:false});
+ a.run("state.rhythm.energySettings.autoCalibrate=false");assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-2,calibrate:false});a.run("state.rhythm.energySettings.autoCalibrate=true;t.energyMode='manual';t.energy=-7;state.log=[{type:'task',taskId:t.id,text:t.name,cat:t.cat,calibrate:true,minutes:60,energy:-2}]");
+ assert.equal(a.run('energyOf(t)'),-7);assert.deepEqual(a.json("completionEnergyResult(t,30,'-1')"),{energy:-7,calibrate:false});a.run("taskCompletionForm('energy')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/data-feeling=|自定义实际 EP|用于校准以后预计能量/);assert.match(html,/completion-note/);assert.match(html,/-7 EP/);
+ assert.equal(a.run("complete('energy',{minutes:30,energy:2,calibrate:true})"),true);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].calibrate'),false);
+});
+test('normal completion retains six feelings and a single note row, custom time displays calculated duration inline',()=>{
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:'',energyMode:'auto'}];taskCompletionForm('work')");let html=a.run("el('modal').innerHTML");assert.equal([...html.matchAll(/data-feeling="/g)].length,6);assert.doesNotMatch(html,/自定义实际 EP|用于校准以后预计能量|name="learn"/);assert.match(html,/class="completion-note"/);
+ html=a.run("completionTimeFields(date(),null,null,48,'custom','taskcompletion')");assert.match(html,/data-actual-duration ><span>实际时长<\/span><strong data-actual-duration-value>48 分钟/);assert.match(html,/data-actual-minutes hidden/);assert.match(a.run("completionTimeFields(date(),null,null,48,'unknown','taskcompletion')"),/data-actual-duration hidden/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.actual-time-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.completion-note summary\{[^}]*min-height:46px/);
 });
