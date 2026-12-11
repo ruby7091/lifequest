@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.94/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.95/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,8 +222,8 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.94');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.94');
+ assert.equal(a.run('APP_VERSION'),'0.17.95');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.95');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
@@ -2773,4 +2773,22 @@ test('historical overview keeps four centered metrics and removes duplicate comp
  assert.match(css,/\.history-summary \.journey-day-summary\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(css,/\.history-summary \.journey-day-summary strong\{[^}]*text-align:center/);
  assert.match(css,/\.history-summary \.journey-day-summary small\{[^}]*text-align:center/);
+});
+
+test('historical next-day sleep marker stays inside the timeline and appears once',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),bb=LifeCalendar.bounds(new Date(d+'T12:00:00'));state.rhythm.days[d]={...state.rhythm.days[d],wakeTime:'07:00',sleepTime:'00:02',sleepNextDay:true};state.log=[{id:'abc',type:'task',text:'阅读',date:d,coins:0,xp:0,cat:1,minutes:30,actualPlacement:{start:bb.start+9*3600000,end:bb.start+9.5*3600000,kind:'actual'}}]");
+ const before=a.json('state'),html=a.run('historyTimeline(d)');
+ assert.match(html,/24:00/);
+ assert.equal((html.match(/class="agenda-marker journey-sleep"/g)||[]).length,1);
+ assert.match(html,/次日 00:02<\/span> 🌙 入睡 · 结束旅程<\/button><\/div><\/div><\/section>/);
+ assert.ok(html.indexOf('24:00')<html.indexOf('次日 00:02',html.indexOf('class="agenda-timeline"')));
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.rhythm.days[d].sleepTime='23:48';state.rhythm.days[d].sleepNextDay=false");
+ const normal=a.run('historyTimeline(d)');
+ assert.equal((normal.match(/class="agenda-marker journey-sleep"/g)||[]).length,1);
+ assert.match(normal,/23:48<\/span> 🌙 入睡 · 结束旅程<\/button><\/div><\/div><\/section>/);
+ a.run("state.log=[];state.rhythm.days[d].sleepTime='00:02';state.rhythm.days[d].sleepNextDay=true");
+ const empty=a.run('historyTimeline(d)');
+ assert.equal((empty.match(/class="agenda-marker journey-sleep"/g)||[]).length,1);
+ assert.match(empty,/次日 00:02<\/span> 🌙 入睡 · 结束旅程<\/button><\/div><\/div><\/section>/);
 });
