@@ -1245,7 +1245,7 @@ test('backfilled pending task keeps original estimates, preserves actual draft a
  assert.equal(a.run("complete('work',{minutes:40,energy:-2})"),true);assert.equal(a.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(a.run('state.tasks[0].actualDraft'),undefined);assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);a.run("complete('work',{minutes:40})");assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);
  }finally{a.run('Date.now=oldNow')}
 });
-test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/--now-position:50%/);assert.doesNotMatch(html,/agenda-marker now/);});
+test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);const position=Number(html.match(/--now-position:([\d.]+)%/)[1]);assert.ok(Math.abs(position-a.run('agendaFocusPosition(s2,e2,s2+1800000,s2+1800000)'))<1e-8);assert.ok(position>45&&position<50);assert.doesNotMatch(html,/agenda-marker now/);});
 
 test('actual time controls derive custom duration, accept explicit unknown time and reject future or reversed intervals',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planDay:date(),planTime:'09:00'}];var f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'custom'},actualStart:{value:'09:10'},actualEnd:{value:'10:00'},minutes:{value:'90'}}}");
@@ -1775,7 +1775,7 @@ test('axis elapsed coloring follows clock instead of completion and works across
  assert.deepEqual(a.json('agendaAxisPhase(s,e,s+1800000)'),{phase:'current',cut:50});
  assert.equal(a.run("agendaAxisPhase(s,e,e).phase"),'past');assert.equal(a.run("agendaAxisPhase(s,e,s).phase"),'future');
  const html=a.run("agendaTimelineRows([{start:s,end:e,cat:0,html:'A'},{start:e+3600000,end:e+7200000,cat:1,html:'B'}],b,true,s+1800000)");
- assert.match(html,/data-axis-mode="live"/);assert.match(html,/data-axis-phase="past"/);assert.match(html,/data-axis-phase="current" data-axis-cut="50"/);assert.match(html,/data-axis-phase="future"/);assert.match(html,/--agenda-elapsed-cut:50%/);
+ assert.match(html,/data-axis-mode="live"/);assert.match(html,/data-axis-phase="past"/);const cut=Number(html.match(/data-axis-phase="current" data-axis-cut="([\d.]+)"/)[1]),position=Number(html.match(/--now-position:([\d.]+)%/)[1]),fill=Number(html.match(/--agenda-elapsed-cut:([\d.]+)%" data-axis-phase="current"/)[1]);assert.ok(Math.abs(cut-a.run('agendaFocusPosition(s,e,s+1800000,s+1800000)'))<1e-8);assert.equal(position,cut);assert.equal(fill,cut);assert.match(html,/data-axis-phase="future"/);
  assert.match(a.run('agendaTimelineRows([],b,false,b.end+1)'),/data-axis-mode="past"/);assert.match(a.run('agendaTimelineRows([],b,false,b.start-1)'),/data-axis-mode="future"/);
 });
 test('axis split aligns with rendered now line and falls back to row boundary',()=>{
