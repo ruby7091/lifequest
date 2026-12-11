@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.15/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.16/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.15');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.15');
+ assert.equal(a.run('APP_VERSION'),'0.17.16');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.16');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.15/);
+ assert.match(sw,/lifequest-v17\.16/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1151,7 +1151,7 @@ test('open home timeline separates backlog and date dots reflect planned categor
  assert.deepEqual(a.json('agendaDateCategories(date())'),[0]);assert.deepEqual(a.json('agendaDateCategories(next)'),[1]);assert.match(a.run('dateStrip()'),/agenda-date-dots/);
  assert.doesNotMatch(a.run('timelineHome()'),/未安排事项/);assert.match(a.run('homeInbox()'),/未安排事项/);
  a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/未安排事项/);a.run("setHomeMode('timeline')");assert.doesNotMatch(a.run('tasksView()'),/未安排事项/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-content\{background:transparent;border:0/);assert.match(css,/border-left:3px dashed/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-row \.agenda-content\{background:transparent;border:0/);assert.doesNotMatch(css,/border-left:3px dashed/);
 });
 test('create directly in a gap preserves unknown duration and rejects overlap',()=>{
  const a=app();a.run("var day=addPlanDays(date(),2),s=+new Date(day+'T09:00:00'),e=+new Date(day+'T10:00:00');state.tasks=[]");
@@ -1780,9 +1780,9 @@ test('axis elapsed coloring follows clock instead of completion and works across
 });
 test('axis split aligns with rendered now line and falls back to row boundary',()=>{
  const a=app();a.run("var axisValue='', marker={getBoundingClientRect:()=>({top:149,height:2})}, axisRow={dataset:{axisCut:'25'},getBoundingClientRect:()=>({top:200,height:100})}, timeline={dataset:{axisMode:'live'},style:{setProperty:(k,v)=>axisValue=v},getBoundingClientRect:()=>({top:100,bottom:300,height:200}),querySelector:q=>q.includes('agenda-now')?marker:axisRow};agendaAxisPosition(timeline)");
- assert.equal(a.run('axisValue'),'25%');a.run('marker=null;agendaAxisPosition(timeline)');assert.equal(a.run('axisValue'),'62.5%');
+ assert.equal(a.run('axisValue'),'25%');assert.equal(a.run('timeline.dataset.axisNow'),'true');a.run('marker=null;agendaAxisPosition(timeline)');assert.equal(a.run('timeline.dataset.axisNow'),'false');assert.equal(a.run('axisValue'),'62.5%');
  a.run("timeline.dataset.axisMode='past';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'100%');a.run("timeline.dataset.axisMode='future';agendaAxisPosition(timeline)");assert.equal(a.run('axisValue'),'0%');
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/width:3px;background:linear-gradient\(to bottom,var\(--agenda-axis-past\)/);assert.match(css,/border-left:3px dashed var\(--agenda-axis-future\)/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/width:3px;background:linear-gradient\(to bottom,var\(--agenda-axis-past\)/);assert.doesNotMatch(css,/border-left:3px dashed var\(--agenda-axis-future\)/);
 });
 
 
@@ -1967,4 +1967,16 @@ test('deadline scheduling directly moves inbox or future tasks to today only aft
  assert.match(a.run('deadlinePanel()'),/已安排 10:00 – 10:30/);
  a.run("state.tasks[0].deadline=addPlanDays(date(),-1)");a.context.confirm=()=>false;assert.equal(a.run("saveTaskSchedule('inbox','12:00',30,date(),true)"),false);
  assert.equal(a.run("state.tasks[0].planTime"),'10:00');
+});
+
+
+test('silk ribbon tapers at both ends, clears live time marker and preserves task capsule gradients',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/clip-path:polygon\(50% 0,78% 3%,100% 10%,100% 90%,78% 97%,50% 100%/);
+ assert.match(css,/mask-image:linear-gradient\(to bottom,transparent 0,#000 8%,#000 92%,transparent 100%\)/);
+ assert.match(css,/\.agenda-gap-row \.agenda-marker-rail\{position:relative;background:transparent\}/);
+ assert.match(css,/\.agenda-gap-row \.agenda-marker-rail:before\{content:none\}/);
+ assert.match(css,/data-axis-now="true"\]:before\{[^}]*transparent max\(0%,calc\(var\(--agenda-axis-cut\) - 9px\)\),transparent min\(100%,calc\(var\(--agenda-axis-cut\) \+ 9px\)\)/);
+ assert.match(css,/\.agenda-timeline \.agenda-timed-row\[data-axis-phase="current"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background:linear-gradient/);
+ assert.match(css,/--agenda-ribbon-past:color-mix\(in srgb,var\(--agenda-axis-past\) 52%,transparent\);--agenda-ribbon-future:color-mix\(in srgb,var\(--agenda-axis-future\) 68%,transparent\)/);
 });

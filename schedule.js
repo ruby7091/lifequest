@@ -119,6 +119,7 @@ function agendaAxisPosition(timeline){
  const mode=timeline.dataset?.axisMode;if(mode!=='live'){timeline.style.setProperty('--agenda-axis-cut',mode==='past'?'100%':'0%');return}
  const rect=timeline.getBoundingClientRect();if(!(rect.height>0))return;
  const marker=timeline.querySelector('.agenda-now-in-slot,.agenda-marker.now');
+ if(timeline.dataset)timeline.dataset.axisNow=marker?'true':'false';
  let y;
  if(marker){const m=marker.getBoundingClientRect();y=m.top+m.height/2}
  else{const row=timeline.querySelector('[data-axis-phase="current"],[data-axis-phase="future"]');if(row){const r=row.getBoundingClientRect();y=r.top+r.height*(Number(row.dataset.axisCut)||0)/100}else y=rect.bottom}
@@ -132,7 +133,7 @@ function agendaAvoidNowLabels(root=el('main')){
   for(const label of secondary)label.style.visibility='';
   let primary=[...timeline.querySelectorAll('.agenda-now-clock,.agenda-marker.now .agenda-marker-time,.agenda-energy-time')].filter(n=>n.textContent.trim()).map(n=>n.getBoundingClientRect());
   if(!primary.length)continue;
-  for(const label of secondary){if(!label.textContent.trim())continue;let rect=label.getBoundingClientRect();if(primary.some(now=>agendaClockCollision(rect,now)))label.style.visibility='hidden'}
+  for(const label of secondary){if(!label.textContent.trim())continue;let rect=label.getBoundingClientRect();if(primary.some(now=>agendaClockCollision(rect,now,6)))label.style.visibility='hidden'}
  }
 }
 function agendaGapTasks(day){return state.tasks.filter(t=>!t.calendarKey&&(recurring(t)?scheduledToday(t,day)&&!(t.done===day||state.log.some(l=>l.type==='task'&&l.taskId===t.id&&l.date===day))&&!pendingActual(t,day)&&!Number.isFinite(localPlanStart(t,day)):!done(t)&&!anyPendingActual(t)&&(t.planInbox||effectivePlanDay(t)&&effectivePlanDay(t)<date()||plannedForDay(t,day)&&!Number.isFinite(localPlanStart(t,day)))))}
