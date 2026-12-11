@@ -1905,7 +1905,7 @@ test('daily recovery cap is independent of the selected starting mode',()=>{
 });
 test('independent cap migration preserves historical days and custom settings',()=>{
  const a=app();a.run("var past=addPlanDays(date(),-1);state.rhythm.days[past]={initial:20,cap:20,adjust:0,mode:3};state.rhythm.energySettings={cap:40,presets:[40,30,20,10],autoCalibrate:false}");
- const b=app(a.json('state'));assert.equal(b.run('state.rhythm.energySettings.cap'),50);assert.deepEqual(b.json('state.rhythm.energySettings.presets'),[40,30,20,10]);assert.equal(b.run('state.rhythm.energySettings.autoCalibrate'),false);assert.deepEqual(b.json('state.rhythm.days[past=addPlanDays(date(),-1)]'),{initial:20,cap:20,adjust:0,mode:3});
+ const b=app(a.json('state'));assert.equal(b.run('state.rhythm.energySettings.cap'),50);assert.deepEqual(b.json('state.rhythm.energySettings.presets'),[40,30,20,10]);assert.equal(b.run('state.rhythm.energySettings.autoCalibrate'),false);assert.deepEqual(b.json('state.rhythm.days[addPlanDays(date(),-1)]'),{initial:20,cap:20,adjust:0,mode:3});
  a.run("state.rhythm.energySettings.cap=60");const c=app(a.json('state'));assert.equal(c.run('state.rhythm.energySettings.cap'),60);c.run('chooseDailyMode(3)');assert.equal(c.run('energyToday().cap'),60);assert.equal(c.run('energyToday().initial'),10);
  c.run("state.rhythm.energySettings.cap=40");assert.equal(app(c.json('state')).run('state.rhythm.energySettings.cap'),40);
  c.run("state.rhythm.days[date()]={initial:10,cap:25,capOverride:true};chooseDailyMode(0)");assert.equal(c.run('energyToday().cap'),25);assert.equal(c.run('energyToday().initial'),25);
