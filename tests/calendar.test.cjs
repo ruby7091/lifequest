@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.90/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.91/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.90');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.90');
+ assert.equal(a.run('APP_VERSION'),'0.17.91');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.91');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.90/);
+ assert.match(sw,/lifequest-v17\.91/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2699,4 +2699,32 @@ test('energy custom value entry stays in the feeling heading and toggles its amo
  a.run("f.elements.feeling.value='medium-drain';energyEventFeelingChanged(f)");
  assert.equal(a.run("el('energy-event-amount').hidden"),true);assert.equal(a.run('f.elements.amount.disabled'),true);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-feeling-heading\{display:flex;align-items:center;justify-content:space-between/);
+});
+
+
+test('behavior link settings use compact condition rows and source-dependent sections',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动',links:[{from:date(),config:blConfig({sources:['task'],cats:[1,2],logic:'all'})}]}];behaviorLinkForm('sport')");
+ const html=a.run("el('modal').innerHTML");
+ assert.match(html,/data-bl-task >/);assert.match(html,/data-bl-energy hidden/);
+ assert.equal((html.match(/class="bl-condition-row"/g)||[]).length,4);
+ assert.match(html,/七元素<\/span><small data-bl-count>2 项/);
+ assert.match(html,/name="cats" value="1" checked/);
+ assert.match(html,/name="logic" value="all" checked/);
+ assert.doesNotMatch(html,/select name="tasks"|textarea name="energyNames"/);
+ a.run("var sections={task:{},energy:{}};var f={querySelectorAll:()=>[{value:'energy_event'}],querySelector:s=>s==='[data-bl-task]'?sections.task:sections.energy};blRefreshSections(f)");
+ assert.equal(a.run('sections.task.hidden'),true);assert.equal(a.run('sections.energy.hidden'),false);
+});
+test('behavior energy history is capped, searchable, retains selected older names and supports arbitrary names',()=>{
+ const a=app();a.run("state.log=Array.from({length:45},(_,i)=>({type:'energy_event',text:'活动'+i,recordedAt:i}));state.log.push({type:'energy_event',text:'活动44',recordedAt:100});");
+ assert.deepEqual(a.json("blHistoryRows('').map(r=>r[1])"),['活动44','活动43','活动42','活动41','活动40']);
+ assert.equal(a.run("blHistoryRows('活动').length"),20);
+ assert.deepEqual(a.json("blHistoryRows('活动0')"),[['活动0','活动0']]);
+ assert.match(a.run("blHistoryChips(['活动0'])"),/name="energyNames" value="活动0"/);
+ assert.match(a.run("blHistoryResults('活动0',['活动0'])"),/aria-pressed="true"/);
+ assert.match(a.run("blHistoryResults('新活动',[])"),/添加「新活动」/);
+ a.run("state.behaviors=[{...bdefault(),id:'activity',name:'活动',links:[{from:date(),config:blConfig({sources:['energy_event'],energyNames:['活动0']})}]}];behaviorLinkForm('activity')");
+ const html=a.run("el('modal').innerHTML");
+ assert.match(html,/data-bl-task hidden/);assert.match(html,/data-bl-energy >/);
+ assert.equal((html.match(/class="bl-history-result"/g)||[]).length,5);
+ assert.match(html,/name="energyNames" value="活动0"/);assert.doesNotMatch(html,/活动39/);
 });
