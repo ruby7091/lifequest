@@ -1982,10 +1982,13 @@ test('silk ribbon tapers at both ends, clears live time marker and preserves tas
 });
 
 
-test('hourglass capsules use vertical gradients without shadows and preserve the elapsed cut',()=>{
+test('hourglass capsules use fine vertical gradients without shadows and preserve the elapsed cut',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(css,/--capsule-color-top:color-mix\(in srgb,var\(--agenda-accent\) 8%,var\(--agenda-tint\)\);--capsule-color-bottom:color-mix\(in srgb,var\(--agenda-accent\) 34%,var\(--agenda-tint\)\)/);
- assert.match(css,/\.agenda-timed-row \.agenda-rail:before,\.agenda-timeline \.agenda-timed-row\[data-axis-phase="future"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background:linear-gradient\(to bottom,var\(--capsule-color-top\),var\(--capsule-color-bottom\)\);box-shadow:none\}/);
- assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-gray-top\) 0%,var\(--capsule-gray-bottom\) var\(--agenda-elapsed-cut,50%\),var\(--capsule-color-top\) var\(--agenda-elapsed-cut,50%\),var\(--capsule-color-bottom\) 100%\)/);
+ assert.match(css,/--capsule-color-top:color-mix\(in srgb,var\(--agenda-accent\) 4%,var\(--agenda-tint\)\);--capsule-color-upper:color-mix\(in srgb,var\(--agenda-accent\) 10%,var\(--agenda-tint\)\);--capsule-color-lower:color-mix\(in srgb,var\(--agenda-accent\) 21%,var\(--agenda-tint\)\);--capsule-color-bottom:color-mix\(in srgb,var\(--agenda-accent\) 31%,var\(--agenda-tint\)\)/);
+ assert.match(css,/--capsule-cut:var\(--agenda-elapsed-cut,var\(--now-position,50%\)\)/);
+ assert.match(css,/--capsule-elapsed-fill:var\(--capsule-gray-top\) 0%,var\(--capsule-gray-upper\) calc\(var\(--capsule-cut\) \* \.34\),var\(--capsule-gray-lower\) calc\(var\(--capsule-cut\) \* \.72\),var\(--capsule-gray-bottom\) var\(--capsule-cut\);--capsule-remaining-fill:var\(--capsule-color-top\) var\(--capsule-cut\)/);
+ assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-color-top\) 0%,var\(--capsule-color-upper\) 34%,var\(--capsule-color-lower\) 72%,var\(--capsule-color-bottom\) 100%\);box-shadow:none/);
+ assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-gray-top\) 0%,var\(--capsule-gray-upper\) 34%,var\(--capsule-gray-lower\) 72%,var\(--capsule-gray-bottom\) 100%\);box-shadow:none/);
+ assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-elapsed-fill\),var\(--capsule-remaining-fill\)\);background-size:100% calc\(100% \+ 8px\);background-position:center;background-repeat:no-repeat;box-shadow:none/);
  assert.match(css,/\.agenda-timeline \.agenda-energy-continuation\[data-axis-phase="current"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background-size:100% 100%\}/);
 });
