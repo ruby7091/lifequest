@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.42/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.43/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.42');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.42');
+ assert.equal(a.run('APP_VERSION'),'0.17.43');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.43');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.42/);
+ assert.match(sw,/lifequest-v17\.43/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2151,11 +2151,11 @@ test('home quick add popover anchors 12px above FAB and follows active focus str
 test('focus target becomes overtime once, no automatic settlement, and pause/resume/reload keep effective time',()=>{
  const a=app();a.run("var oldNow=Date.now,now=+new Date(date()+'T12:00:00');Date.now=()=>now;state.log=[];state.timer.duration=25;state.timer.remaining=1500;state.timer.task='';state.timer.journeyId='';state.tomatoHalfUnits=0;var before=state.focusMinutes");
  try{
-  a.run('toggleTimer();now+=25*60000;tick();tick()');assert.equal(a.run('focusClockText()'),'+00:00');assert.equal(a.run('state.timer.goalNotified'),true);assert.equal(a.run('state.log.length'),0);assert.equal(a.run('tomatoCount()'),0);
-  a.run('now+=12*60000;tick()');assert.equal(a.run('focusClockText()'),'+12:00');assert.equal(a.run('focusElapsedMinutes()'),37);assert.match(a.run('focusView()'),/已达目标 · 继续专注/);assert.match(a.run('focusView()'),/实际专注 37 分钟/);
-  a.run("page='tasks';renderGlobalFocus()");assert.equal(a.run("el('global-focus-clock').textContent"),'+12:00');
-  a.run('focusControl();now+=8*60000;tick()');assert.equal(a.run('focusClockText()'),'+12:00');assert.equal(a.run('state.timer.remaining'),-720);assert.equal(a.run('valid(state)'),true);
-  const b=app(a.json('state'));assert.equal(b.run('focusClockText()'),'+12:00');assert.equal(b.run('focusElapsedMinutes()'),37);assert.equal(b.run('state.timer.goalNotified'),true);assert.equal(b.run('valid(state)'),true);
+  a.run('toggleTimer();now+=25*60000;tick();tick()');assert.equal(a.run('focusClockText()'),'00:00');assert.equal(a.run('state.timer.goalNotified'),true);assert.equal(a.run('state.log.length'),0);assert.equal(a.run('tomatoCount()'),0);
+  a.run('now+=12*60000;tick()');assert.equal(a.run('focusClockText()'),'12:00');assert.equal(a.run('focusElapsedMinutes()'),37);assert.match(a.run('focusView()'),/已达目标 · 继续专注/);assert.match(a.run('focusView()'),/实际专注 37 分钟/);
+  a.run("page='tasks';renderGlobalFocus()");assert.equal(a.run("el('global-focus-clock').textContent"),'12:00');
+  a.run('focusControl();now+=8*60000;tick()');assert.equal(a.run('focusClockText()'),'12:00');assert.equal(a.run('state.timer.remaining'),-720);assert.equal(a.run('valid(state)'),true);
+  const b=app(a.json('state'));assert.equal(b.run('focusClockText()'),'12:00');assert.equal(b.run('focusElapsedMinutes()'),37);assert.equal(b.run('state.timer.goalNotified'),true);assert.equal(b.run('valid(state)'),true);
   a.run('focusResume();now+=8*60000;tick();focusEndForm()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/一直在专注/);assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);assert.equal(a.run('state.timer.end'),null);
   a.run('now+=10*60000;tick()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusConfirmed(45)'),true);assert.equal(a.run('state.focusMinutes-before'),45);assert.equal(a.run('state.log[0].minutes'),45);assert.equal(a.run('state.log[0].plannedMinutes'),25);assert.equal(a.run('tomatoCount()'),1.5);assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('now-10*60000'));assert.equal(a.run('finishFocusConfirmed(45)'),false);assert.equal(a.run('state.timer.goalNotified'),undefined);
  }finally{a.run('Date.now=oldNow')}
@@ -2186,7 +2186,7 @@ test('global focus strip reuses configured element glyph and displays a clear pa
  const a=app();a.run("page='tasks';state.cats[1]='📚 木 · 学习';state.timer.cat=1;state.timer.task='';state.timer.duration=25;state.timer.remaining=1500;state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+600000;var before=JSON.stringify(state);renderGlobalFocus()");
  assert.match(a.run("el('global-focus-element').innerHTML"),/📚/);assert.equal(a.run("el('global-focus-pause').hidden"),true);assert.equal(a.run('JSON.stringify(state)'),a.run('before'));
  a.run("state.cats[1]='木 · 学习';renderGlobalFocus()");assert.match(a.run("el('global-focus-element').innerHTML"),/<svg/);
- a.run("state.timer.end=null;state.timer.remaining=-720;renderGlobalFocus()");assert.equal(a.run("el('global-focus-pause').hidden"),false);assert.equal(a.run("el('global-focus-clock').textContent"),'+12:00');
+ a.run("state.timer.end=null;state.timer.remaining=-720;renderGlobalFocus()");assert.equal(a.run("el('global-focus-pause').hidden"),false);assert.equal(a.run("el('global-focus-clock').textContent"),'12:00');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#global-focus \.global-focus-status\{position:absolute;[^}]*clip-path:inset\(50%\)/);assert.match(css,/#global-focus \.global-focus-clock\{[^}]*font-size:18px;font-weight:500/);assert.match(css,/#global-focus \.global-focus-pause svg\{width:20px;height:20px/);assert.match(css,/#global-focus \.global-focus-clock\.focus-paused\{color:#97856B\}/);assert.match(css,/#global-focus \.global-focus-name\{[^}]*font-size:15px;font-weight:400/);
 });
 
