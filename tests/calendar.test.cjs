@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.20/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.21/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.20');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.20');
+ assert.equal(a.run('APP_VERSION'),'0.17.21');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.21');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.20/);
+ assert.match(sw,/lifequest-v17\.21/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1911,13 +1911,15 @@ test('independent cap migration preserves historical days and custom settings',(
 
 test('energy event editor uses compact two-column event and time fields with separate custom input',()=>{
  const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
- assert.match(html,/name="eventMode" value="point" checked/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
+ assert.match(html,/type="hidden" name="eventMode" value="point"/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
+ assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
  assert.match(html,/energy-event-current flex between/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.energy-event-fields\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\)/);
  assert.match(css,/#energy-event-form \.energy-event-option>span\{[^}]*min-height:44px/);
+ assert.match(css,/\.energy-event-current strong\{color:#9B85C4/);
 });
 
 
@@ -2015,7 +2017,12 @@ test('optional energy duration settles once at end, survives reload and can be r
   assert.equal(app(a.json('state')).run("energyEventDuration(energyEventRows()[0])"),40);
   const html=a.run("agendaEnergyMarker(energyEventRows()[0],LifeCalendar.bounds(),{before:20,after:25,actual:5})");
   assert.match(html,/agenda-energy-duration/);assert.match(html,/11:50 – 12:30/);assert.match(html,/能量变化/);assert.match(html,/aria-label="编辑能量事件"/);assert.doesNotMatch(html,/深度恢复/);
-  a.run("energyEventForm('p')");assert.match(a.run("el('modal').innerHTML"),/name="eventMode" value="period" checked/);
+  a.run("energyEventForm('p')");assert.match(a.run("el('modal').innerHTML"),/type="hidden" name="eventMode" value="period"/);
+   assert.match(a.run("el('modal').innerHTML"),/aria-expanded="true"[^>]*>切回时间点/);
+   assert.match(a.run("el('modal').innerHTML"),/id="energy-event-duration-value"[^>]*>40m/);
+   assert.equal(a.run("energyEventDurationPreview(d,'11:50','12:30')"),'40m');
+   assert.equal(a.run("energyEventDurationPreview(d,'12:30','12:30')"),'—');
+   assert.equal(a.run("energyEventDurationPreview(d,'12:30','16:00')"),'—');
   assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30',null)"),true);assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),null);assert.equal(a.run('energyToday().raw'),25);assert.equal(a.run('energyEventRows(d).length'),1);
  }finally{a.run('Date.now=oldNow')}
 });
