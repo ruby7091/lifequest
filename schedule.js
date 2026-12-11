@@ -112,7 +112,7 @@ for(const r of display)if(r.kind==='task'||r.kind==='gap'||r.kind==='continuatio
  r.labels.hours=agendaHourTicks(start,end,b,seenHours,show?now:null);r.labels.axis=agendaAxisPhase(start,end,now)
 }
 return '<div class="agenda-timeline" data-axis-mode="'+(now>=b.end?'past':now<=b.start?'future':'live')+'">'+display.map(r=>r.kind==='energy'?agendaEnergyMarker(r.event,b,balances.get(r.event.id)):r.kind==='continuation'?agendaEnergyContinuation(r,b):r.kind==='gap'?agendaGapRow(r.start,r.end,b,r.uncertain,r.available,r.labels):r.kind==='task'?agendaTimeRow(r.item,b,r.now,r.labels):r.kind==='now'?agendaMarker('now','',agendaClock(r.at,b)):r.kind==='overlap'?agendaMarker('overlap','时间重叠'):journeyTimelineMarker(r.kind,r.time,b.day)).join('')+'</div>'}
-// Keep the red time aligned with its line. Only secondary hour ticks yield to it.
+// Keep the red time aligned with its pointer. Other timestamps yield on actual pixel collision.
 function agendaClockCollision(a,b,gap=4){return a.bottom>a.top&&b.bottom>b.top&&a.right>a.left&&b.right>b.left&&a.left<b.right+gap&&a.right+gap>b.left&&a.top<b.bottom+gap&&a.bottom+gap>b.top}
 function agendaAxisPosition(timeline){
  if(!timeline?.style?.setProperty||!timeline.getBoundingClientRect||!timeline.querySelector)return;
@@ -129,13 +129,20 @@ function agendaAvoidNowLabels(root=el('main')){
  if(!root?.querySelectorAll)return;
  for(const timeline of root.querySelectorAll('.agenda-timeline')){
   agendaAxisPosition(timeline);
-  let secondary=[...timeline.querySelectorAll('.agenda-hour-tick')];
-  for(const label of secondary)label.style.visibility='';
-  let primary=[...timeline.querySelectorAll('.agenda-now-clock,.agenda-marker.now .agenda-marker-time,.agenda-energy-time')].filter(n=>n.textContent.trim()).map(n=>n.getBoundingClientRect());
-  if(!primary.length)continue;
-  for(const label of secondary){if(!label.textContent.trim())continue;let rect=label.getBoundingClientRect();if(primary.some(now=>agendaClockCollision(rect,now,6)))label.style.visibility='hidden'}
+  const current=[...timeline.querySelectorAll('.agenda-now-clock,.agenda-marker.now .agenda-marker-time')].filter(n=>n.textContent.trim());
+  const events=[...timeline.querySelectorAll('.agenda-energy-time,.agenda-marker:not(.now) .agenda-marker-time')].filter(n=>n.textContent.trim());
+  const ticks=[...timeline.querySelectorAll('.agenda-hour-tick')].filter(n=>n.textContent.trim());
+  for(const label of [...current,...events,...ticks])label.style.visibility='';
+  const occupied=current.map(n=>n.getBoundingClientRect());
+  // Current clock always wins. Preserve event timestamps ahead of ordinary hour ticks.
+  for(const label of [...events,...ticks]){
+   const rect=label.getBoundingClientRect();
+   if(occupied.some(other=>agendaClockCollision(rect,other,6)))label.style.visibility='hidden';
+   else occupied.push(rect);
+  }
  }
 }
+
 function agendaGapTasks(day){return state.tasks.filter(t=>!t.calendarKey&&(recurring(t)?scheduledToday(t,day)&&!(t.done===day||state.log.some(l=>l.type==='task'&&l.taskId===t.id&&l.date===day))&&!pendingActual(t,day)&&!Number.isFinite(localPlanStart(t,day)):!done(t)&&!anyPendingActual(t)&&(t.planInbox||effectivePlanDay(t)&&effectivePlanDay(t)<date()||plannedForDay(t,day)&&!Number.isFinite(localPlanStart(t,day)))))}
 function agendaGapWindow(day,start,end){if(!validPlanDay(day)||day<date()||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return null;let data=agendaDayData(day),b=LifeCalendar.bounds(new Date(day+'T12:00:00')),w=day===date()?dailyJourneyWindow(day):null;if(w&&(w.closed||start<w.start||end>w.end))return null;let gap=agendaSegments(data.timed,b).find(x=>x.kind==='gap'&&!x.uncertain&&start>=x.start&&end<=x.end);if(!gap)return null;let from=Math.ceil(Math.max(start,day===date()?Date.now():start)/60000)*60000;return from<end?{start:from,end,b}:null}
 function applyAgendaGapTask(id,day,start,end,time){let w=agendaGapWindow(day,start,end),t=agendaGapTasks(day).find(x=>x.id===id);if(!w||!t||!validPlanTime(time)){toast('空档或任务已变化，请重新选择。');return false}let ms=+new Date(day+'T'+time+':00');if(ms<w.start||ms>=w.end||plannedMinutes(t,day)!=null&&ms+plannedMinutes(t,day)*60000>w.end){toast('该任务或开始时间超出此空档，请调整。');return false}if(!confirmTaskDeadline(t,day))return false;if(recurring(t))t.occurrenceTimes={...t.occurrenceTimes,[day]:time};else Object.assign(t,{planDay:day,planTime:time,planInbox:false});save();closeModal();render();toast('已安排任务');return true}
@@ -368,7 +375,7 @@ function agendaEnergyContinuation(r,b){
 let agendaExpandedEnergyEvents=new Set();
 function agendaEnergyMarker(l,b,balance){
  const tone=l.energy>0?'recover':l.energy<0?'drain':'neutral',symbol=l.energy>0?'+':l.energy<0?'−':'·',key=energyEventFeelingChoice(l),feeling=energyEventFeelings.find(x=>x[0]===key),label=feeling?feeling[2]:'自定义调整',desc=feeling?feeling[3]:'按实际感受记录的能量变化';
- return '<details class="agenda-energy-event energy-'+tone+'" data-energy-id="'+esc(l.id)+'" '+(agendaExpandedEnergyEvents.has(l.id)?'open ':'')+'ontoggle="rememberAgendaEnergy(this)"><summary><time class="agenda-energy-time">'+esc(agendaClock(l.time,b))+'</time><span class="agenda-energy-node" aria-hidden="true">'+symbol+'</span><span class="agenda-energy-summary"><strong>'+esc(l.text)+'</strong><span class="agenda-energy-value">'+epText(l.energy)+' EP</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></summary><div class="agenda-energy-detail"><strong>'+esc((feeling?feeling[1]+' ':'')+label)+'</strong><small>'+esc(desc)+'</small>'+(balance?'<div class="agenda-energy-balance"><span>当时剩余能量</span><strong>'+balance.before+' → '+balance.after+' EP</strong></div>'+(balance.actual!==l.energy?'<small>受当日上限限制，实际变化 '+epText(balance.actual)+' EP</small>':''):'<small>此日缺少起始能量，无法还原余额。</small>')+'<button type="button" class="ghost" onclick="energyEventForm(\''+esc(l.id)+'\')">编辑事件 ›</button></div></details>';
+ return '<details class="agenda-energy-event energy-'+tone+'" data-energy-id="'+esc(l.id)+'" '+(agendaExpandedEnergyEvents.has(l.id)?'open ':'')+'ontoggle="rememberAgendaEnergy(this)"><summary><time class="agenda-energy-time">'+esc(agendaClock(l.time,b))+'</time><span class="agenda-energy-node" aria-hidden="true">'+symbol+'</span><span class="agenda-energy-summary"><strong>'+esc(l.text)+'</strong><span class="agenda-energy-value">'+epText(l.energy)+' EP</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span></summary><div class="agenda-energy-detail"><strong>'+esc((feeling?feeling[1]+' ':'')+label)+'</strong><small>'+esc(desc)+'</small><small>记录时间：'+esc(agendaClock(l.time,b))+'</small>'+(balance?'<div class="agenda-energy-balance"><span>当时剩余能量</span><strong>'+balance.before+' → '+balance.after+' EP</strong></div>'+(balance.actual!==l.energy?'<small>受当日上限限制，实际变化 '+epText(balance.actual)+' EP</small>':''):'<small>此日缺少起始能量，无法还原余额。</small>')+'<button type="button" class="ghost" onclick="energyEventForm(\''+esc(l.id)+'\')">编辑事件 ›</button></div></details>';
 }
 function rememberAgendaEnergy(node){
  if(!node?.isConnected)return;const id=node.dataset.energyId;if(node.open)agendaExpandedEnergyEvents.add(id);else agendaExpandedEnergyEvents.delete(id);
