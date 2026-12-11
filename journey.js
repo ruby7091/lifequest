@@ -86,7 +86,7 @@ function focusDraft(v){state.timer.noteDraft=jtxt(v,10000);save()}
 function journeyTimerFinished(l,t,m){
  l.focusTitle=jproject(t.journeyId)?.name||state.tasks.find(x=>x.id===t.task)?.name||'自由专注';l.cat=t.cat;l.activityType=rewardType(state.tasks.find(x=>x.id===t.task)||timerRewardTask(t))[0];l.taskTags=cleanTags(state.tasks.find(x=>x.id===t.task)?.tags);l.sessionStartedAt=t.sessionStartedAt||null;l.sessionEndedAt=t.sessionEndedAt||Date.now();t.sessionStartedAt=null;t.sessionEndedAt=null;l.journeyId=t.journeyId||'';l.note=jtxt(t.noteDraft,10000);l.tags='';l.focusMood='';l.notePending=true;
  let p=jproject(l.journeyId);
- if(p){l.text='专注 '+m+' 分钟 · '+p.name;if(l.date===date()&&!state.rhythm.days[l.date])state.rhythm.days[l.date]=dayRecord();l.energy=energyOf({energyMode:'auto',minutes:m,energyLevel:p.level});if(!p.records.some(r=>r.focusId===l.id))p.records.push({id:uid(),day:l.date,minutes:m,quantity:0,note:'',focusId:l.id,energy:l.energy,rewarded:true,activityType:l.activityType});}
+ if(p){l.text='专注 '+m+' 分钟 · '+p.name;if(l.date===date()&&!state.rhythm.days[l.date])state.rhythm.days[l.date]=dayRecord();l.energy=journeyFocusEnergy(p.level,m);if(!p.records.some(r=>r.focusId===l.id))p.records.push({id:uid(),day:l.date,minutes:m,quantity:0,note:'',focusId:l.id,energy:l.energy,rewarded:true,activityType:l.activityType});}
  t.noteDraft='';t.journeyId='';
 }
 function focusNoteForm(id){
