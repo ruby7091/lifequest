@@ -297,11 +297,11 @@ function energyEventFeelingValue(feeling,amount){
 function energyEventFeelingChoice(old){
  if(!old)return '';
  if(old.energyFeeling==='custom')return 'custom';
- const preset=energyEventFeelings.find(x=>x[0]===old.energyFeeling&&x[4]===old.energy)||energyEventFeelings.find(x=>x[4]===old.energy);
+ const preset=energyEventFeelings.find(x=>x[0]===old.energyFeeling)||energyEventFeelings.find(x=>x[4]===old.energy);
  return preset?preset[0]:'custom';
 }
 function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,startTime=undefined){
- name=String(name??'').trim();const value=energyEventFeelingValue(feeling,energy);
+ name=String(name??'').trim();let value=energyEventFeelingValue(feeling,energy);
  if(!/^[a-z0-9]+$/.test(id||'')||!validPlanDay(day)||day>date()||!name||name.length>100||value===null)return false;
  const old=state.log.find(l=>l.id===id);
  if(old&&(old.type!=='energy_event'||old.date!==day)||!old&&day!==date())return false;
@@ -309,6 +309,7 @@ function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,start
  if(!Number.isFinite(time)||time>Date.now()||date(time)!==day)return false;
  const started=startTime===undefined?(energyEventStart(old)??null):startTime===null?null:energyEventTimeValue(day,startTime,Number.isFinite(old?.energyStartedAt)?{time:old.energyStartedAt}:null);
  if(startTime!==undefined&&startTime!==null&&started===null||started!==null&&(!Number.isFinite(started)||date(started)!==day||Math.floor(started/60000)>=Math.floor(time/60000)))return false;
+ if(feeling!=='custom'){const sameFeeling=old&&energyEventFeelingChoice(old)===feeling;value=sameFeeling?old.energy:nonlinearEnergy(value,started===null?null:Math.floor(time/60000)-Math.floor(started/60000));}
  if(!state.rhythm.days[day])state.rhythm.days[day]={...dayRecord()};
  const v={id,text:name,type:'energy_event',date:day,time,recordedAt:old?.recordedAt??old?.time??Date.now(),energy:value,energyFeeling:feeling,energyStartedAt:started,coins:0,xp:0};
  if(old)Object.assign(old,v);else state.log.unshift(v);
