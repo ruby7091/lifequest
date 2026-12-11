@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.80/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.81/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.80');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.80');
+ assert.equal(a.run('APP_VERSION'),'0.17.81');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.81');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.80/);
+ assert.match(sw,/lifequest-v17\.81/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2548,4 +2548,16 @@ test('inner seasons show phase-specific advice inside card and move disclaimer i
 test('rhythm opens body by default when navigating from another main page',()=>{
  const a=app();a.run("switchPage('rhythm');rhythmSelectTab('energy');switchPage('tasks');switchPage('rhythm')");
  assert.equal(a.run('rhythmTab'),'body');
+});
+
+
+test('saved body state stays in its original panel with actual save time and editable content',()=>{
+ const a=app();a.run("state.rhythm.days={};var savedAt=Date.now()");
+ assert.match(a.run('rhythmView()'),/id="dayform"/);
+ assert.equal(a.run("saveRhythmDay({cap:50,initial:30,notes:'睡眠良好 <记录>',season:'auto'})"),true);
+ assert.equal(a.run('dayRecord().stateRecordedAt>=savedAt'),true);
+ let html=a.run('rhythmView()');assert.match(html,/rhythm-state-saved-note">睡眠良好 &lt;记录&gt;/);assert.match(html,/记录于 <time datetime="/);assert.match(html,/onclick="rhythmStateEdit\(\)"/);assert.doesNotMatch(html,/id="dayform"/);
+ a.run('rhythmStateEdit()');assert.match(a.run('rhythmView()'),/id="dayform"/);assert.match(a.run('rhythmView()'),/睡眠良好 &lt;记录&gt;/);assert.match(a.run('rhythmView()'),/取消编辑/);
+ a.run('rhythmStateCancel()');assert.doesNotMatch(a.run('rhythmView()'),/id="dayform"/);
+ a.run('delete state.rhythm.days[date()].stateRecordedAt');assert.match(a.run('rhythmView()'),/时间未保存/);
 });
