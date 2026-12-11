@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.25/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.26/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.25');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.25');
+ assert.equal(a.run('APP_VERSION'),'0.17.26');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.26');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.25/);
+ assert.match(sw,/lifequest-v17\.26/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2075,4 +2075,12 @@ test('nonlinear felt energy: unified rates, diminishing increments, point and ze
 test('nonlinear event changes only on new feeling, not metadata-only edits',()=>{
  const a=app();a.run("var oldNow=Date.now,d=date();Date.now=()=>+new Date(d+'T15:00:00');state.log=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0}");
  try{assert.equal(a.run("energyEventPut('classa',d,'授课',0,'heavy-drain','12:00','09:00')"),true);assert.equal(a.run('state.log[0].energy'),-10);assert.equal(a.run("energyEventFeelingChoice(state.log[0])"),'heavy-drain');assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'heavy-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-10);assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'medium-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-5);}finally{a.run('Date.now=oldNow')}
+});
+
+
+test('completion feeling grid groups recovery and neutral on left, drain on right',()=>{
+ const a=app();a.run("state.tasks=[{id:'energycols',...quickTaskDraft('备课',30),done:''}];taskCompletionForm('energycols')");
+ const html=a.run("el('modal').innerHTML");
+ assert.deepEqual([...html.matchAll(/data-feeling="(-?\d+)"/g)].map(m=>Number(m[1])),[2,-1,1,-2,0,-3]);
+ assert.deepEqual(a.json('completionFeelings.map(([v])=>completionFeelingEnergy(v,30))'),[5,2,0,-1,-3,-5]);
 });
