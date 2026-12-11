@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.85/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.86/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.85');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.85');
+ assert.equal(a.run('APP_VERSION'),'0.17.86');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.86');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.85/);
+ assert.match(sw,/lifequest-v17\.86/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2590,4 +2590,14 @@ test('rhythm uses four aligned card headers and keeps embedded behavior controls
  assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近三周趋势/);
  assert.match(css,/\.rhythm-panel \.rhythm-state-summary strong,\.rhythm-panel \.rhythm-season-heading \.big,\.rhythm-panel \.behavior-compact-heading h2,\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{font-size:20px;font-weight:600;/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="rhythm-season-heading"><div class="big">内在四季<\/div><button[^>]*>开启周期记录/);
+});
+
+
+test('rhythm energy header restores full-size icon and season heading follows seasonal color',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.rhythm-panel \.rhythmcard>\.flex:first-child\{align-items:center;gap:10px;margin-bottom:8px\}/);
+ assert.match(css,/\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{display:flex;align-items:center;gap:7px;/);
+ assert.match(css,/\.rhythm-panel \.rhythmcard>\.flex:first-child \.resource-ep\{width:30px;height:30px;flex:none\}/);
+ assert.match(css,/\.rhythm-season-heading \.big\{[^}]*color:var\(--season,var\(--ink\)\)/);
+ for(let i=0;i<4;i++){const panel=a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:5},{i:"+i+",day:10,label:'手动标记'},seasonInfo["+i+"],{season:'"+i+"'})");assert.ok(panel.includes('--season:'+a.run('seasonInfo['+i+'][3]')))}
 });
