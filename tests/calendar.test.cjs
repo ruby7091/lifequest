@@ -1652,9 +1652,9 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('unknown duration choice is explicitly not preset and remains null',()=>{const a=app();let html=a.run("durationFields({minutes:null},'edit')");assert.match(html,/data-duration-choice="unknown"[^>]*>不预设/);assert.doesNotMatch(html,/待估算/);assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);assert.equal(a.run("scheduleFinishPreview(date(),'09:00',null).text"),'不预设')});
 
- test('correction energy uses textual feelings and preserves historical EP unless explicitly changed',()=>{const a=app();a.run("var legacy={minutes:90,energy:-2};var exact={minutes:90,energy:-6}");let html=a.run('correctionEnergyFields(legacy)');assert.match(html,/select name="energyChoice"/);for(const label of ['能量持平','轻度消耗','中度消耗','重度消耗','轻度恢复','中度恢复'])assert.ok(html.includes(label));assert.doesNotMatch(html,/input name="energy"/);assert.match(html,/value="keep" selected>保留原记录/);assert.match(a.run('correctionEnergyFields(exact)'),/value="keep" selected>保留原记录<\/option>/);assert.equal((a.run("correctionEnergyFields({minutes:30,energy:0})").match(/能量持平/g)||[]).length,1);assert.equal((a.run('correctionEnergyFields(exact)').match(/中度消耗/g)||[]).length,1);assert.equal(a.run("correctionEnergyChoice(legacy,'keep',120)"),-2);assert.equal(a.run("correctionEnergyChoice(legacy,'-2',90)"),-5);assert.equal(a.run("correctionEnergyChoice(legacy,'1',90)"),3);assert.equal(a.run("correctionEnergyChoice(legacy,'0',90)"),0);assert.equal(a.run("correctionEnergyChoice(legacy,'bad',90)"),null)});
+ test('correction energy uses textual feelings and preserves historical EP unless explicitly changed',()=>{const a=app();a.run("var legacy={minutes:90,energy:-2};var exact={minutes:90,energy:-6}");let html=a.run('correctionEnergyFields(legacy)');assert.match(html,/select name="energyChoice"/);for(const label of ['能量持平','轻度消耗','中度消耗','重度消耗','轻度恢复','深度恢复'])assert.ok(html.includes(label));assert.doesNotMatch(html,/input name="energy"/);assert.match(html,/value="keep" selected>保留原记录/);assert.match(a.run('correctionEnergyFields(exact)'),/value="keep" selected>保留原记录<\/option>/);assert.equal((a.run("correctionEnergyFields({minutes:30,energy:0})").match(/能量持平/g)||[]).length,1);assert.equal((a.run('correctionEnergyFields(exact)').match(/中度消耗/g)||[]).length,1);assert.equal(a.run("correctionEnergyChoice(legacy,'keep',120)"),-2);assert.equal(a.run("correctionEnergyChoice(legacy,'-2',90)"),-5);assert.equal(a.run("correctionEnergyChoice(legacy,'1',90)"),3);assert.equal(a.run("correctionEnergyChoice(legacy,'0',90)"),0);assert.equal(a.run("correctionEnergyChoice(legacy,'bad',90)"),null)});
 
- test('energy feeling labels use four Chinese characters without changing EP rates',()=>{const a=app();assert.deepEqual(a.json("completionFeelings.map(([v,n])=>[v,n.split(' ').pop()])"),[[2,'中度恢复'],[1,'轻度恢复'],[0,'能量持平'],[-1,'轻度消耗'],[-2,'中度消耗'],[-3,'重度消耗']]);assert.equal(a.run('completionFeelingEnergy(-3,30)'),-5)});
+ test('energy feeling labels use four Chinese characters without changing EP rates',()=>{const a=app();assert.deepEqual(a.json("completionFeelings.map(([v,n])=>[v,n.split(' ').pop()])"),[[2,'深度恢复'],[1,'轻度恢复'],[0,'能量持平'],[-1,'轻度消耗'],[-2,'中度消耗'],[-3,'重度消耗']]);assert.equal(a.run('completionFeelingEnergy(-3,30)'),-5)});
 
  test('correction dropdown keeps original first followed by descending energy rates',()=>{const a=app();const html=a.run('correctionEnergyFields({minutes:30,energy:0})');assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),['keep','2','1','0','-1','-2','-3'])});
 
@@ -1869,7 +1869,7 @@ test('energy event choices show only emoji and subjective descriptions without E
  assert.equal((html.match(/class="energy-event-emoji"/g)||[]).length,6);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/明显恢复精力，重新有活力/);assert.match(html,/有一点累，不影响接下来的事情/);
- assert.doesNotMatch(html,/中度恢复|轻度恢复|能量持平|轻度消耗|中度消耗|重度消耗|系统自动换算|energy-event-value/);
+ assert.doesNotMatch(html,/深度恢复|轻度恢复|能量持平|轻度消耗|中度消耗|重度消耗|系统自动换算|energy-event-value/);
  assert.match(html,/自定义数值（高级）/);assert.match(html,/id="energy-event-amount" hidden/);
  assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-option>span\{display:flex;align-items:center/);assert.match(css,/\.energy-event-description\{[^}]*overflow-wrap:anywhere/);
@@ -2022,7 +2022,7 @@ test('optional energy duration settles once at end, survives reload and can be r
   assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','')"),false);
   assert.equal(app(a.json('state')).run("energyEventDuration(energyEventRows()[0])"),40);
   const html=a.run("agendaEnergyMarker(energyEventRows()[0],LifeCalendar.bounds(),{before:20,after:26,actual:6})");
-  assert.match(html,/agenda-energy-duration/);assert.match(html,/11:50 – 12:30/);assert.match(html,/能量变化/);assert.match(html,/aria-label="编辑能量事件"/);assert.doesNotMatch(html,/中度恢复/);
+  assert.match(html,/agenda-energy-duration/);assert.match(html,/11:50 – 12:30/);assert.match(html,/能量变化/);assert.match(html,/aria-label="编辑能量事件"/);assert.doesNotMatch(html,/深度恢复/);
   a.run("energyEventForm('p')");assert.match(a.run("el('modal').innerHTML"),/type="hidden" name="eventMode" value="period"/);
    assert.match(a.run("el('modal').innerHTML"),/aria-expanded="true"[^>]*>切回时间点/);
    assert.match(a.run("el('modal').innerHTML"),/id="energy-event-duration-value"[^>]*>40m/);

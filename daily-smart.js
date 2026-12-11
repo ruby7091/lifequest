@@ -28,7 +28,7 @@ function quickTaskForm(){modal('快速新建任务','<form id="quicktask"><label
 function advancedQuickTask(){let f=el('quicktask');let schedule=readRepeat(f);if(!schedule)return;let tags=tagEditorValue(f);if(!tags)return;let plan=readPlanning(f,schedule.repeat);if(!plan)return;let m=readTaskMinutes(f);if(m===undefined)return;let t={...quickTaskDraft(f.elements.name.value,m,schedule.repeat),...schedule,...plan,tags,preservePlacement:true};taskForm(null,t)}
 function quickMinutes(n){let f=el('quicktask');f.elements.minutes.value=n;f.elements.minutes.dataset.changed='1';durationInputChanged(f)}
 function quickTaskPreview(changeDuration){let f=el('quicktask');if(!f)return;let name=f.elements.name.value,m=smartMatch(name);let t=quickTaskDraft(name,readTaskMinutes(f)),r=taskEstimateReward(t);el('quickpreview').innerHTML='<strong>自动匹配 · '+esc(state.cats[t.cat])+' · '+esc(rewardType(t)[1])+'</strong>'+resourcePreviewMarkup(r,null,false)+'<small>'+esc(t.minutes==null?'时长未预设，完成时填写实际用时':m.source)+'；可保存后编辑，完成时选择实际能量感受。</small>'}
-const completionFeelings=[[2,'🌿 中度恢复'],[1,'🪷 轻度恢复'],[0,'🫧 能量持平'],[-1,'🕯️ 轻度消耗'],[-2,'🔥 中度消耗'],[-3,'🌋 重度消耗']];
+const completionFeelings=[[2,'🌿 深度恢复'],[1,'🪷 轻度恢复'],[0,'🫧 能量持平'],[-1,'🕯️ 轻度消耗'],[-2,'🔥 中度消耗'],[-3,'🌋 重度消耗']];
 // Energy model v1: overall felt change is primary; duration only weakly modifies it.
 function energyFeelingBase(level){return ({'2':5,'1':2,'0':0,'-1':-1,'-2':-3,'-3':-5})[String(level)]??0}
 function energyDurationFactor(minutes,base){
