@@ -84,10 +84,10 @@ test('import is explicit, no reward/EP until manual completion; ledger survives 
   a.run('importCalendarEvent(0);importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);
   assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);
   assert.equal(a.run('plannedActivities().length'),1);
-  assert.equal(a.run('energyToday().planned'),-4);
+  assert.equal(a.run('energyToday().planned'),-3.9);
   a.run('complete(state.tasks[0].id);complete(state.tasks[0].id)');
   assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.completions'),before[2]+1);
-  assert.equal(a.run('energyToday().raw'),before[3]-4);assert.equal(a.run('plannedActivities().length'),0);
+  assert.equal(a.run('energyToday().raw'),before[3]-3.9);assert.equal(a.run('plannedActivities().length'),0);
   a.run('state.tasks=[];importCalendarEvent(0);save()');assert.equal(a.run('state.tasks.length'),0);
   const restored=app(a.json('state'));assert.equal(restored.run('state.calendar.imported.length'),1);
   assert.equal(restored.run('valid(state)'),true);
@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.29/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.30/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -172,14 +172,14 @@ test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
 });
 test('quick matching differentiates work, learning and recovery; feedback calibrates future estimates once',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1)");
- assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-10);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),1);
+ assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-9.5);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),1);
  a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
  const before=a.json('[state.coins,state.xp,state.completions]');
  a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
  assert.equal(a.run('state.coins'),before[0]+30);assert.equal(a.run('state.xp'),before[1]+30);assert.equal(a.run('state.completions'),before[2]+1);
- assert.equal(a.run('state.log[0].estimatedEnergy'),-4);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].note'),'synthetic note');assert.equal(a.run('energyToday().raw'),33);
+ assert.equal(a.run('state.log[0].estimatedEnergy'),-3.9);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].note'),'synthetic note');assert.equal(a.run('energyToday().raw'),33);
  assert.equal(a.run("energyOf(quickTaskDraft('备课',30))"),-3);
- a.run("state.tasks[0].smartEstimate=false");assert.equal(a.run('energyOf(state.tasks[0])'),-4);
+ a.run("state.tasks[0].smartEstimate=false");assert.equal(a.run('energyOf(state.tasks[0])'),-3.9);
  const restored=app(a.json('state'));assert.equal(restored.run('state.log[0].note'),'synthetic note');assert.equal(restored.run('energyToday().raw'),33);
 });
 test('reward tabs replace two bottom navigation entries, inventory remains unchanged',()=>{
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.29');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.29');
+ assert.equal(a.run('APP_VERSION'),'0.17.30');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.30');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.29/);
+ assert.match(sw,/lifequest-v17\.30/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -317,7 +317,7 @@ test('weekly tasks only count on selected local weekdays, repeat independently p
  const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);var todayN=new Date().getDay();var otherN=(todayN+1)%7;state.tasks=[{id:'weeklya',...quickTaskDraft('备课',60,'weekly'),weekdays:[todayN,otherN],tags:['备课'],done:''},{id:'weeklyb',...quickTaskDraft('整理房间',30,'weekly'),weekdays:[otherN],tags:['家务'],done:''}]");
  assert.equal(a.run('visibleTasks().length'),1);
  assert.equal(a.run('plannedActivities().length'),1);
- assert.equal(a.run('energyToday().planned'),-4);
+ assert.equal(a.run('energyToday().planned'),-3.9);
  a.run("complete('weeklyb')");assert.equal(a.run('state.completions'),0);
  a.run("complete('weeklya',{minutes:60,energy:-4});complete('weeklya')");
  assert.equal(a.run('state.completions'),1);assert.equal(a.run('energyToday().raw'),36);
@@ -966,7 +966,7 @@ test('Drive indicator stays visible with automatic sync off, reflects manual cha
 test('Task energy setup is implicit, preserves legacy settings, and actual feeling scales by minutes',()=>{
  const a=app();assert.deepEqual(a.json("taskEnergyDefaults({},'备课',false)"),{energyMode:'auto',energyLevel:-2,energy:0,smartEstimate:true});
  assert.deepEqual(a.json("taskEnergyDefaults({energyMode:'manual',energy:-7,energyLevel:-1,smartEstimate:false},'阅读',true)"),{energyMode:'manual',energyLevel:-1,energy:-7,smartEstimate:false});
- assert.equal(a.run('completionFeelingEnergy(-2,60)'),-4);assert.equal(a.run('completionFeelingEnergy(1,15)'),2);assert.equal(a.run('completionFeelingEnergy(0,90)'),0);assert.equal(a.run('completionFeelingEnergy(-3,1440)'),-17);
+ assert.equal(a.run('completionFeelingEnergy(-2,60)'),-3.9);assert.equal(a.run('completionFeelingEnergy(1,15)'),1.6);assert.equal(a.run('completionFeelingEnergy(0,90)'),0);assert.equal(a.run('completionFeelingEnergy(-3,1440)'),-16.5);
 });
 test('Task reward preview separates coin and XP results without multiplier formulas',()=>{
  const a=app();assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计金币/);assert.match(a.run('rewardTaskFields(state.tasks[0])'),/预计经验/);a.run("compactRewardPreview({coins:[10,20],xp:[8,8]})");assert.equal(a.run("el('rewardCoinsPreview').textContent"),'10–20');assert.equal(a.run("el('rewardXpPreview').textContent"),'8');assert.equal(a.run("el('rewardPreview').textContent"),'');
@@ -1278,8 +1278,8 @@ test('only the current time marker is emphasized in gaps and inside task slots',
 
 test('completion energy uses explicit feedback only, fixed task EP cannot be overridden by learned feedback',()=>{
  const a=app();a.run("state.tasks=[{id:'energy',...quickTaskDraft('备课',60),done:'',energyMode:'auto',energyLevel:-2,smartEstimate:true}];state.log=[];var t=state.tasks[0]");
- assert.deepEqual(a.json("completionEnergyResult(t,60,'estimate')"),{energy:-4,calibrate:false});assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1,calibrate:true,energyModel:1,energyFeedbackLevel:-1});assert.deepEqual(a.json("completionEnergyResult(t,0,'-1')"),{energy:0,calibrate:false,energyModel:1,energyFeedbackLevel:-1});
- a.run("state.rhythm.energySettings.autoCalibrate=false");assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1,calibrate:false,energyModel:1,energyFeedbackLevel:-1});a.run("state.rhythm.energySettings.autoCalibrate=true;t.energyMode='manual';t.energy=-7;state.log=[{type:'task',taskId:t.id,text:t.name,cat:t.cat,calibrate:true,minutes:60,energy:-2}]");
+ assert.deepEqual(a.json("completionEnergyResult(t,60,'estimate')"),{energy:-3.9,calibrate:false});assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1.3,calibrate:true,energyModel:1,energyFeedbackLevel:-1});assert.deepEqual(a.json("completionEnergyResult(t,0,'-1')"),{energy:0,calibrate:false,energyModel:1,energyFeedbackLevel:-1});
+ a.run("state.rhythm.energySettings.autoCalibrate=false");assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1.3,calibrate:false,energyModel:1,energyFeedbackLevel:-1});a.run("state.rhythm.energySettings.autoCalibrate=true;t.energyMode='manual';t.energy=-7;state.log=[{type:'task',taskId:t.id,text:t.name,cat:t.cat,calibrate:true,minutes:60,energy:-2}]");
  assert.equal(a.run('energyOf(t)'),-7);assert.deepEqual(a.json("completionEnergyResult(t,30,'-1')"),{energy:-7,calibrate:false});a.run("taskCompletionForm('energy')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/data-feeling=|自定义实际 EP|用于校准以后预计能量/);assert.match(html,/completion-note/);assert.match(html,/-7 EP/);
  assert.equal(a.run("complete('energy',{minutes:30,energy:2,calibrate:true})"),true);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].calibrate'),false);
 });
@@ -1652,7 +1652,7 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('unknown duration choice is explicitly not preset and remains null',()=>{const a=app();let html=a.run("durationFields({minutes:null},'edit')");assert.match(html,/data-duration-choice="unknown"[^>]*>不预设/);assert.doesNotMatch(html,/待估算/);assert.equal(a.run("readTaskMinutes({elements:{minutes:{value:''}}})"),null);assert.equal(a.run("scheduleFinishPreview(date(),'09:00',null).text"),'不预设')});
 
- test('correction energy uses textual feelings and preserves historical EP unless explicitly changed',()=>{const a=app();a.run("var legacy={minutes:90,energy:-2};var exact={minutes:90,energy:-6}");let html=a.run('correctionEnergyFields(legacy)');assert.match(html,/select name="energyChoice"/);for(const label of ['能量持平','轻度消耗','中度消耗','重度消耗','轻度恢复','深度恢复'])assert.ok(html.includes(label));assert.doesNotMatch(html,/input name="energy"/);assert.match(html,/value="keep" selected>保留原记录/);assert.match(a.run('correctionEnergyFields(exact)'),/value="keep" selected>保留原记录<\/option>/);assert.equal((a.run("correctionEnergyFields({minutes:30,energy:0})").match(/能量持平/g)||[]).length,1);assert.equal((a.run('correctionEnergyFields(exact)').match(/中度消耗/g)||[]).length,1);assert.equal(a.run("correctionEnergyChoice(legacy,'keep',120)"),-2);assert.equal(a.run("correctionEnergyChoice(legacy,'-2',90)"),-5);assert.equal(a.run("correctionEnergyChoice(legacy,'1',90)"),3);assert.equal(a.run("correctionEnergyChoice(legacy,'0',90)"),0);assert.equal(a.run("correctionEnergyChoice(legacy,'bad',90)"),null)});
+ test('correction energy uses textual feelings and preserves historical EP unless explicitly changed',()=>{const a=app();a.run("var legacy={minutes:90,energy:-2};var exact={minutes:90,energy:-6}");let html=a.run('correctionEnergyFields(legacy)');assert.match(html,/select name="energyChoice"/);for(const label of ['能量持平','轻度消耗','中度消耗','重度消耗','轻度恢复','深度恢复'])assert.ok(html.includes(label));assert.doesNotMatch(html,/input name="energy"/);assert.match(html,/value="keep" selected>保留原记录/);assert.match(a.run('correctionEnergyFields(exact)'),/value="keep" selected>保留原记录<\/option>/);assert.equal((a.run("correctionEnergyFields({minutes:30,energy:0})").match(/能量持平/g)||[]).length,1);assert.equal((a.run('correctionEnergyFields(exact)').match(/中度消耗/g)||[]).length,1);assert.equal(a.run("correctionEnergyChoice(legacy,'keep',120)"),-2);assert.equal(a.run("correctionEnergyChoice(legacy,'-2',90)"),-4.5);assert.equal(a.run("correctionEnergyChoice(legacy,'1',90)"),3);assert.equal(a.run("correctionEnergyChoice(legacy,'0',90)"),0);assert.equal(a.run("correctionEnergyChoice(legacy,'bad',90)"),null)});
 
  test('energy feeling labels use four Chinese characters without changing EP rates',()=>{const a=app();assert.deepEqual(a.json("completionFeelings.map(([v,n])=>[v,n.split(' ').pop()])"),[[2,'深度恢复'],[1,'轻度恢复'],[0,'能量持平'],[-1,'轻度消耗'],[-2,'中度消耗'],[-3,'重度消耗']]);assert.equal(a.run('completionFeelingEnergy(-3,30)'),-5)});
 
@@ -2016,12 +2016,12 @@ test('optional energy duration settles once at end, survives reload and can be r
  const a=app();a.run("var oldNow=Date.now,d=date();Date.now=()=>+new Date(d+'T15:00:00');state.log=[];state.rhythm.days[d]={initial:20,cap:50,adjust:0}");
  try{
   assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30','11:50')"),true);
-  assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),40);assert.equal(a.run('energyToday().raw'),26);
+  assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),40);assert.equal(a.run('energyToday().raw'),25.6);
   assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','12:30')"),false);
   assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','13:00')"),false);
   assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','')"),false);
   assert.equal(app(a.json('state')).run("energyEventDuration(energyEventRows()[0])"),40);
-  const html=a.run("agendaEnergyMarker(energyEventRows()[0],LifeCalendar.bounds(),{before:20,after:26,actual:6})");
+  const html=a.run("agendaEnergyMarker(energyEventRows()[0],LifeCalendar.bounds(),{before:20,after:25.6,actual:5.6})");
   assert.match(html,/agenda-energy-duration/);assert.match(html,/11:50 – 12:30/);assert.match(html,/能量变化/);assert.match(html,/aria-label="编辑能量事件"/);assert.doesNotMatch(html,/深度恢复/);
   a.run("energyEventForm('p')");assert.match(a.run("el('modal').innerHTML"),/type="hidden" name="eventMode" value="period"/);
    assert.match(a.run("el('modal').innerHTML"),/aria-expanded="true"[^>]*>切回时间点/);
@@ -2029,7 +2029,7 @@ test('optional energy duration settles once at end, survives reload and can be r
    assert.equal(a.run("energyEventDurationPreview(d,'11:50','12:30')"),'40m');
    assert.equal(a.run("energyEventDurationPreview(d,'12:30','12:30')"),'—');
    assert.equal(a.run("energyEventDurationPreview(d,'12:30','16:00')"),'—');
-  assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30',null)"),true);assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),null);assert.equal(a.run('energyToday().raw'),26);assert.equal(a.run('energyEventRows(d).length'),1);
+  assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30',null)"),true);assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),null);assert.equal(a.run('energyToday().raw'),25.6);assert.equal(a.run('energyEventRows(d).length'),1);
  }finally{a.run('Date.now=oldNow')}
 });
 test('focus density is continuous, monotonic and preserves shared clock mapping',()=>{
@@ -2066,16 +2066,16 @@ test('daily energy summaries use selected starting energy instead of recovery ce
 
 test('nonlinear felt energy: unified rates, diminishing increments, point and zero-minute semantics',()=>{
  const a=app();
- for(const [m,expected] of [[5,[3,1,0,-1,-2,-3]],[15,[4,2,0,-1,-2,-4]],[30,[5,2,0,-1,-3,-5]],[60,[6,3,0,-1,-4,-6]],[120,[8,3,0,-2,-5,-8]],[180,[8,3,0,-2,-6,-10]],[240,[8,3,0,-2,-6,-10]]]) assert.deepEqual(a.json('completionFeelings.map(([v])=>completionFeelingEnergy(v,'+m+'))'),expected);
+ for(const [m,expected] of [[1,[2.6,1,0,-0.5,-1.6,-2.6]],[5,[3.1,1.2,0,-0.6,-1.8,-3.1]],[13,[3.8,1.5,0,-0.8,-2.3,-3.8]],[15,[4,1.6,0,-0.8,-2.4,-4]],[30,[5,2,0,-1,-3,-5]],[60,[6.5,2.6,0,-1.3,-3.9,-6.5]],[120,[7.5,3,0,-1.7,-5,-8.3]],[180,[7.5,3,0,-1.9,-5.7,-9.5]],[240,[7.5,3,0,-2.1,-6.3,-10.4]]]) assert.deepEqual(a.json('completionFeelings.map(([v])=>completionFeelingEnergy(v,'+m+'))'),expected);
  assert.equal(a.run('nonlinearEnergy(5,null)'),5);assert.equal(a.run('completionFeelingEnergy(-3,0)'),0);
  a.run("state.tasks=[];state.log=[];chooseDailyMode(1);state.tasks.push({id:'energyvone',...quickTaskDraft('授课',180),done:''});var t=state.tasks[0]");
- assert.equal(a.run("complete(t.id,{minutes:180,...completionEnergyResult(t,180,'-3')})"),true);assert.equal(a.run('state.log[0].energy'),-10);assert.equal(a.run('state.log[0].energyFeedbackLevel'),-3);
+ assert.equal(a.run("complete(t.id,{minutes:180,...completionEnergyResult(t,180,'-3')})"),true);assert.equal(a.run('state.log[0].energy'),-9.5);assert.equal(a.run('state.log[0].energyFeedbackLevel'),-3);
  assert.equal(a.run("energyOf({...t,minutes:30})"),-5);
- assert.equal(app(a.json('state')).run('state.log[0].energy'),-10);
+ assert.equal(app(a.json('state')).run('state.log[0].energy'),-9.5);
 });
 test('nonlinear event changes only on new feeling, not metadata-only edits',()=>{
  const a=app();a.run("var oldNow=Date.now,d=date();Date.now=()=>+new Date(d+'T15:00:00');state.log=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0}");
- try{assert.equal(a.run("energyEventPut('classa',d,'授课',0,'heavy-drain','12:00','09:00')"),true);assert.equal(a.run('state.log[0].energy'),-10);assert.equal(a.run("energyEventFeelingChoice(state.log[0])"),'heavy-drain');assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'heavy-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-10);assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'medium-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-5);}finally{a.run('Date.now=oldNow')}
+ try{assert.equal(a.run("energyEventPut('classa',d,'授课',0,'heavy-drain','12:00','09:00')"),true);assert.equal(a.run('state.log[0].energy'),-9.5);assert.equal(a.run("energyEventFeelingChoice(state.log[0])"),'heavy-drain');assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'heavy-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-9.5);assert.equal(a.run("energyEventPut('classa',d,'授课备注',0,'medium-drain','12:00','10:00')"),true);assert.equal(a.run('state.log[0].energy'),-5);}finally{a.run('Date.now=oldNow')}
 });
 
 
@@ -2088,3 +2088,20 @@ test('completion feeling grid groups recovery and neutral on left, drain on righ
 
 
 test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','energyAtlas()','elementReport()','energyReport()','lifeJournal()',"openBehaviorFrom('profile')"])assert.ok(html.includes('onclick="'+fn+'"'));});
+
+
+test('decimal precision agrees across task feedback and manual energy events, preserves point values and stored history',()=>{
+ const a=app();a.run("var d=date(),oldNow=Date.now;Date.now=()=>+new Date(d+'T15:00:00');state.tasks=[];state.log=[];state.rhythm.days[d]={initial:20,cap:50,adjust:0};var t={id:'decimal',...quickTaskDraft('通勤',13),done:''};state.tasks.push(t)");
+ try{
+  const levels=[2,1,0,-1,-2,-3],keys=['deep-recovery','light-recovery','neutral','light-drain','medium-drain','heavy-drain'],expected=[3.8,1.5,0,-0.8,-2.3,-3.8],points=[5,2,0,-1,-3,-5];
+  for(let i=0;i<levels.length;i++){
+   assert.equal(a.run("completionEnergyResult(t,13,'"+levels[i]+"').energy"),expected[i]);
+   assert.equal(a.run("energyEventPut('period"+i+"',d,'活动',0,'"+keys[i]+"','12:13','12:00')"),true);assert.equal(a.run("state.log.find(l=>l.id==='period"+i+"').energy"),expected[i]);
+   assert.equal(a.run("energyEventPut('point"+i+"',d,'事件',0,'"+keys[i]+"','13:00')"),true);assert.equal(a.run("state.log.find(l=>l.id==='point"+i+"').energy"),points[i]);
+  }
+  assert.equal(a.run("complete(t.id,{minutes:13,...completionEnergyResult(t,13,'-1')})"),true);assert.equal(a.run("state.log.find(l=>l.taskId==='decimal').energy"),-0.8);
+  a.run("state.log.push({id:'oldinteger',type:'energy_event',text:'旧记录',date:d,time:+new Date(d+'T09:00:00'),energy:-2,energyFeeling:'medium-drain',coins:0,xp:0});save()");
+  const b=app(a.json('state'));assert.equal(b.run("state.log.find(l=>l.id==='oldinteger').energy"),-2);assert.equal(b.run("state.log.find(l=>l.taskId==='decimal').energy"),-0.8);
+  assert.equal(a.run("epText(5)"),'+5');assert.equal(a.run("epText(-0.8)"),'-0.8');assert.equal(a.run("energyToday().raw"),a.run("reflectEnergyDay(d).raw"));
+ }finally{a.run('Date.now=oldNow')}
+});
