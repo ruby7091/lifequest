@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.49/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.50/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.49');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.49');
+ assert.equal(a.run('APP_VERSION'),'0.17.50');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.50');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.49/);
+ assert.match(sw,/lifequest-v17\.50/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2261,4 +2261,23 @@ test('season date estimates have unequal ranges and follow configured cycle leng
  assert.equal(a.run('rhythmCycleRanges({length:15,bleed:10})'),null);
  a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-32),length:32,bleed:5};state.rhythm.days[date()]={...dayRecord(),season:'auto'}");
  assert.equal(a.run('cycleInfo().i'),-1);
+});
+
+test('compact behavior charts use three calendar weeks, real amounts, no invented historical zeros',()=>{
+ const a=app();a.run("var b={...bdefault(),created:'2026-11-23',rules:[brule({from:'2026-11-23',direction:'reduce',metric:'count',target:2})],entries:[{day:'2026-11-24',count:3},{day:'2026-12-08',count:5}]};state.behaviors=[b]");
+ assert.deepEqual(a.json("behaviorWeeklySeries(b,'2026-12-09').map(x=>x.value)"),[3,null,5]);
+ a.run("b.reviews=[{week:'2026-11-30',status:'observe',value:0,metric:'count',linked:[]}]");
+ assert.deepEqual(a.json("behaviorWeeklySeries(b,'2026-12-09').map(x=>x.value)"),[3,0,5]);
+ assert.match(a.run("behaviorCard(b)"),/behavior-compact-card behavior-reduce/);
+ assert.match(a.run("behaviorCard(b)"),/aria-expanded="false"/);
+ assert.match(a.run("behaviorCard(b)"),/联动设置/);
+ a.run("behaviorExpandedId=b.id");assert.match(a.run("behaviorCard(b)"),/aria-expanded="true"/);
+});
+test('ordinary observation intervals distinguish exact time and date-only records',()=>{
+ const a=app();a.run("var n=+new Date(2026,11,9,12),b={...bdefault(),entries:[{day:'2026-12-08',time:+new Date(2026,11,8,8),count:2},{day:'2026-12-09',time:+new Date(2026,11,9,8),count:1}]}");
+ assert.deepEqual(a.json("behaviorIntervals(b,n,b.entries)"),{since:'4小时',recent:'1天',average:'1天'});
+ a.run("b.entries[0].time=null");
+ assert.deepEqual(a.json("behaviorIntervals(b,n,b.entries)"),{since:'4小时',recent:'1天（仅日期）',average:'1天（按日期估算）'});
+ a.run("b.entries[1].time=null");assert.equal(a.run("behaviorIntervals(b,n,b.entries).since"),'同一天（仅日期）');
+ assert.equal(a.run("behaviorIntervals(b,n,[]).since"),'暂无记录');
 });
