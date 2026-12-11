@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.73/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.74/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.73');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.73');
+ assert.equal(a.run('APP_VERSION'),'0.17.74');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.74');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.73/);
+ assert.match(sw,/lifequest-v17\.74/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2500,4 +2500,12 @@ test('energy event specific feeling is optional, editable, escaped, persisted an
  assert.equal(edit(undefined),true);assert.equal(a.run('state.log[0].energyNote'),'放松 <测试>');assert.equal(edit('新的感受'),true);assert.match(marker(),/新的感受/);assert.equal(a.run('energyToday().raw'),ep);
  assert.equal(edit('   '),true);assert.doesNotMatch(marker(),/agenda-energy-note|具体感受/);assert.equal(a.run('energyToday().raw'),ep);
  a.run('delete state.log[0].energyNote');assert.doesNotMatch(marker(),/agenda-energy-note/);
+});
+
+
+test('timeline task EP matches former duration font size without enlarging manual energy events',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{flex:none;font-size:16px;font-weight:650;margin-right:18px\}/);
+ assert.match(css,/@media\(max-width:370px\)\{\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{font-size:14px\}\}/);
+ assert.match(css,/\.agenda-energy-value\{font-size:12px;font-weight:650/);
 });
