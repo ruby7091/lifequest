@@ -99,7 +99,7 @@ test('session token/event preview is never saved and imported backup calendar fi
   assert.deepEqual(Object.keys(app(s).json('state.calendar')).sort(),['imported','rules','selected']);
 });
 test('forecast applies per-activity cap in chronological order and ignores yesterday preview',()=>{
-  const a=app();a.run(`state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
+  const a=app();a.run(`state.rhythm.days[date()]={initial:40,cap:40,adjust:0};state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
   assert.equal(a.run('energyToday().forecast'),40);
   a.run('state.tasks[0].scheduledStart=Date.now();');assert.equal(a.run('energyToday().forecast'),30);
   a.run("calendarSession.syncedDay='2026-01-01';calendarSession.events=[{key:'old',title:'old'}]");
@@ -306,7 +306,7 @@ test('calendar completion can be undone and recompleted without duplicate import
  a.run("complete('calendar',{minutes:60,energy:-6});complete('calendar')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].calendarKey'),'event-key');assert.equal(a.run('state.coins'),45);
 });
 test('undo replays capped recovery in chronological order, retains other task settlement',()=>{
- const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''},{id:'rest',...quickTaskDraft('午休',30),done:''}];state.log=[];chooseDailyMode(1);complete('work',{minutes:60,energy:-4});complete('rest',{minutes:30,energy:2})");
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''},{id:'rest',...quickTaskDraft('午休',30),done:''}];state.log=[];state.rhythm.energySettings.cap=40;chooseDailyMode(1);complete('work',{minutes:60,energy:-4});complete('rest',{minutes:30,energy:2})");
  assert.equal(a.run('energyToday().raw'),38);
  a.run("undoCompletion('work',state.log.find(l=>l.taskId==='work').id)");
  assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.completions'),1);assert.equal(a.run('done(state.tasks[1])'),true);
