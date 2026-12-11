@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.77/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.78/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.77');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.77');
+ assert.equal(a.run('APP_VERSION'),'0.17.78');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.78');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.77/);
+ assert.match(sw,/lifequest-v17\.78/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2521,4 +2521,14 @@ test('timeline task EP matches former duration font size without enlarging manua
  assert.match(css,/\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{flex:none;font-size:16px;font-weight:650;margin-right:18px\}/);
  assert.match(css,/@media\(max-width:370px\)\{\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{font-size:14px\}\}/);
  assert.match(css,/\.agenda-energy-value\{font-size:12px;font-weight:650/);
+});
+
+
+test('life journal shows seven equal-width filter tabs in a single row without changing other reports',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("lifeJournal('all')");const html=a.run("el('modal').innerHTML"),tabs=html.match(/<div class="tabs reflect-tabs life-journal-tabs">([\s\S]*?)<\/div>/);
+ assert.ok(tabs);assert.deepEqual([...tabs[1].matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(m=>m[1]),['全部','任务','专注','旅程','身心','能量','行为']);
+ assert.match(css,/\.reflect-tabs\.life-journal-tabs\{display:grid;grid-template-columns:repeat\(7,minmax\(0,1fr\)\);gap:3px;[^}]*overflow:visible/);
+ assert.match(css,/\.life-journal-tabs button\{min-width:0;width:100%;padding:6px 2px;font-size:12px;white-space:nowrap/);
+ assert.doesNotMatch(a.run("reflectTabs([['all','全部']],'all',v=>'noop()')"),/life-journal-tabs/);
 });
