@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.71/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.72/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -2390,12 +2390,12 @@ test('energy activities reserve time and separate compact gaps without double co
  try{assert.equal(a.run('agendaBackfillWindow(b.day,at(13,30),at(14))'),null);assert.ok(a.run('agendaBackfillWindow(b.day,at(12,50),at(13,26))!==null'))}finally{a.run('Date.now=savedNow')}
 });
 
-test('fixed calendar rows only display the range and boundary ticks, ordinary tasks keep full labels',()=>{
+test('fixed calendar rows use boundary ticks, ordinary actual rows keep range without redundant duration',()=>{
  const a=app();
  a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),item={start:at(9),end:at(12),kind:'actual',fixed:true,cat:0,completed:true,html:'<span class=\"agenda-name-line\"><strong>文2</strong><span class=\"agenda-duration\">180 分钟</span></span><span>Google 日历</span>'}");
  const fixed=a.run('agendaTimeRow(item,b)');assert.match(fixed,/class="agenda-task-range">09:00 – 12:00</);assert.doesNotMatch(fixed,/实际时间|180 分钟/);
  assert.deepEqual([...fixed.matchAll(/class="agenda-hour-tick"[^>]*>([^<]+)</g)].map(m=>m[1]),['09:00','12:00']);
- const ordinary=a.run('agendaTimeRow({...item,fixed:false},b)');assert.match(ordinary,/<span>实际<\/span>/);assert.match(ordinary,/180 分钟/);assert.match(ordinary,/>10:00</);
+ const ordinary=a.run('agendaTimeRow({...item,fixed:false},b)');assert.match(ordinary,/<span>实际<\/span>/);assert.doesNotMatch(ordinary,/180 分钟/);assert.match(ordinary,/>10:00</);
  const gap=a.run('agendaGapRow(at(12),at(12,50),b)');
  assert.match(gap,/aria-label="未排程 50分"/);assert.match(gap,/<small>50分<\/small>/);assert.doesNotMatch(gap,/>未排程</);
  assert.deepEqual(a.json('agendaFixedTicks({...item,start:at(9,15),end:at(12,25)},at(9,15),at(12,25),b).map(x=>x.label)'),['09:15','12:25']);
