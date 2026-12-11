@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.48/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.49/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.48');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.48');
+ assert.equal(a.run('APP_VERSION'),'0.17.49');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.49');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.48/);
+ assert.match(sw,/lifequest-v17\.49/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -706,7 +706,7 @@ test('focus, journey and daily notes use shared typography without changing save
  const before=a.json('state');a.run('focusArchive()');let v=a.run("el('modal').innerHTML");
  assert.match(v,/&lt;idea&gt;/);assert.match(v,/#学习/);assert.match(v,/心流/);assert.match(v,/focusNoteForm\('focus'\)/);assert.match(v,/focusNoteTask\('focus'\)/);assert.match(v,/exportFocusNotes\(\)/);
  a.run("journeyHistory('project')");v=a.run("el('modal').innerHTML");assert.match(v,/学习心得/);assert.match(v,/&lt;idea&gt;/);assert.match(v,/journeyEditRecord\('project','manual'\)/);assert.match(v,/focusNoteForm\('focus'\)/);
- assert.match(a.run('rhythmView()'),/class="journal-note">状态良好/);assert.deepEqual(a.json('state'),before);
+ a.run('rhythmStateArchive()');assert.match(a.run("el('modal').innerHTML"),/class="journal-note">状态良好/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.journal-card\{[^}]*background:var\(--paper\)[^}]*box-shadow:none/);assert.match(html,/\.journal-note\{font-size:14px;[^}]*color:var\(--ink\)/);assert.match(html,/\.journal-actions\{display:flex;justify-content:space-between/);assert.match(html,/\.journal-action\{[^}]*min-height:44px;[^}]*font-size:12px/);
 });
 
@@ -1951,8 +1951,8 @@ test('rhythm status keeps historical adjustment and uses compact records after s
  const html=a.run('rhythmView()');
  assert.match(html,/rhythm-state-summary/);assert.match(html,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(html,/name="adjust"/);
  assert.match(html,/旧版额外调整 \+3 EP/);
- assert.match(html,/class="journal-note">睡眠不错\n精神良好/);
- assert.match(html,/当前 33 \/ 30 EP/);assert.match(html,/class="journal-list rhythm-cycle-journal"/);assert.match(html,/2026年11月5日/);
+ a.run('rhythmStateArchive()');const archived=a.run("el('modal').innerHTML");assert.match(archived,/class="journal-note">睡眠不错\n精神良好/);
+ assert.match(archived,/当前 33 \/ 30 EP/);a.run('rhythmCycleArchive()');const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
  assert.doesNotMatch(html,/未填写感受/);
  assert.equal(a.run("saveRhythmDay({cap:20,initial:30,notes:'bad',season:'auto'})"),false);
  assert.equal(a.run('dayRecord().initial'),30);
@@ -2245,4 +2245,20 @@ test('rhythm energy trend displays recorded aggregates and ledger is on demand',
  let view=a.run('rhythmView()');assert.match(view,/energy-trend-summary/);assert.match(view,/energy-gridline/);assert.match(view,/onclick="energyLedgerModal\(\)"/);assert.match(view,/3 条记录 · 1 次恢复 · 1 次消耗 · 1 次持平/);assert.doesNotMatch(view,/class="energy-ledger-row"/);
  a.run('energyLedgerModal()');let html=a.run("el('modal').innerHTML");assert.match(html,/测试午餐/);assert.match(html,/测试备课/);assert.match(html,/energyEventForm\('meal'\)/);assert.doesNotMatch(html,/昨天/);
  a.run("state.log=[];energyLedgerModal()");assert.match(a.run("el('modal').innerHTML"),/今日暂无能量记录/);
+});
+
+test('rhythm category panels preserve forms and separate archives',()=>{
+ const a=app();a.run("page='rhythm';render()");let v=a.run('rhythmView()');
+ assert.match(v,/id="rhythm-tab-energy"[^>]*aria-pressed="true"/);assert.match(v,/id="rhythm-panel-body"[^>]*hidden/);
+ assert.match(v,/rhythmStateArchive\(\)/);assert.match(v,/rhythmCycleArchive\(\)|开启周期记录/);
+ a.run("el('dayform').unsaved='keep';rhythmSelectTab('body');rhythmSelectTab('season');rhythmSelectTab('body')");
+ assert.equal(a.run('rhythmTab'),'body');assert.equal(a.run("el('dayform').unsaved"),'keep');
+});
+test('season date estimates have unequal ranges and follow configured cycle length',()=>{
+ const a=app();
+ assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:5})'),[{i:0,from:1,to:5},{i:1,from:6,to:12},{i:2,from:13,to:15},{i:3,from:16,to:28}]);
+ assert.deepEqual(a.json('rhythmCycleRanges({length:32,bleed:5})').find(x=>x.i===2),{i:2,from:17,to:19});
+ assert.equal(a.run('rhythmCycleRanges({length:15,bleed:10})'),null);
+ a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-32),length:32,bleed:5};state.rhythm.days[date()]={...dayRecord(),season:'auto'}");
+ assert.equal(a.run('cycleInfo().i'),-1);
 });
