@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.78/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.79/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.78');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.78');
+ assert.equal(a.run('APP_VERSION'),'0.17.79');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.79');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.78/);
+ assert.match(sw,/lifequest-v17\.79/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2531,4 +2531,15 @@ test('life journal shows seven equal-width filter tabs in a single row without c
  assert.match(css,/\.reflect-tabs\.life-journal-tabs\{display:grid;grid-template-columns:repeat\(7,minmax\(0,1fr\)\);gap:3px;[^}]*overflow:visible/);
  assert.match(css,/\.life-journal-tabs button\{min-width:0;width:100%;padding:6px 2px;font-size:12px;white-space:nowrap/);
  assert.doesNotMatch(a.run("reflectTabs([['all','全部']],'all',v=>'noop()')"),/life-journal-tabs/);
+});
+
+
+test('inner seasons show phase-specific advice inside card and move disclaimer into cycle settings',()=>{
+ const a=app(),before=a.json('state'),titles=['休养与沉淀','探索与萌芽','行动与绽放','收束与整理'];
+ for(let i=0;i<4;i++){
+  const html=a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:"+i+",day:10,label:'手动标记'},seasonInfo["+i+"],{season:'"+i+"'})");
+  assert.match(html,/<div class="rhythm-season-advice"><strong>/);assert.ok(html.includes(titles[i]));assert.ok(html.indexOf('rhythm-season-advice')>html.indexOf('seasonwheel'));assert.ok(html.indexOf('rhythm-season-advice')<html.indexOf('rhythm-season-controls'));assert.doesNotMatch(html,/不用于避孕、备孕或诊断/);
+ }
+ for(const expr of ["rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})","rhythmSeasonPanel({enabled:false,length:28,bleed:7},{i:-1,day:0,label:'未开启'},null,{season:'auto'})"])assert.doesNotMatch(a.run(expr),/rhythm-season-advice/);
+ a.run('cycleForm()');assert.match(a.run("el('modal').innerHTML"),/不用于避孕、备孕或诊断/);assert.match(a.run("el('modal').innerHTML"),/以实际身心感受为准/);assert.deepEqual(a.json('state'),before);
 });
