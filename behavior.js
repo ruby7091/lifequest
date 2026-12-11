@@ -74,7 +74,12 @@ const quickAddIcons={
  journey:['#A58D61','<circle cx="12" cy="12" r="9"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6L16 8Z"/>']
 };
 function quickAddIcon(key){const [color,shape]=quickAddIcons[key];return '<svg class="add-menu-icon" data-add-icon="'+key+'" style="color:'+color+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+shape+'</svg>'}
-function quickAddMenu(){const entries=[['task','新建任务','quickTaskForm()'],['energy','能量调整','energyEventForm()'],['behavior','行为观察',"closeModal();switchPage('behavior')"],['journey','新建旅程','journeyForm()']];modal('添加记录','<div class="add-menu">'+entries.map(([key,label,action])=>'<button type="button" onclick="'+esc(action)+'">'+quickAddIcon(key)+'<span>'+label+'</span></button>').join('')+'</div>')}
+function quickAddMenu(){
+ const entries=[['task','新建任务','quickTaskForm()'],['energy','能量调整','energyEventForm()'],['behavior','行为观察',"closeModal();switchPage('behavior')"],['journey','新建旅程','journeyForm()']];
+ const buttons=entries.map(([key,label,action])=>'<button type="button" onclick="'+esc(action)+'">'+quickAddIcon(key)+'<span>'+label+'</span></button>').join('');
+ el('modal').innerHTML='<div class="quick-add-overlay" onclick="if(event.target===this)closeModal()" onkeydown="if(event.key===\'Escape\'){event.preventDefault();closeModal();el(\'taskDock\').querySelector(\'button\')?.focus()}"><div class="quick-add-popover" role="dialog" aria-label="添加记录"><div class="add-menu">'+buttons+'</div></div></div>';
+ el('modal').querySelector?.('.quick-add-popover button')?.focus({preventScroll:true});
+}
 
 let behaviorReturnPage='rhythm';
 function openBehaviorFrom(origin){behaviorReturnPage=origin==='profile'?'profile':'rhythm';switchPage('behavior')}
