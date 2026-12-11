@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.61/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.62/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.61');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.61');
+ assert.equal(a.run('APP_VERSION'),'0.17.62');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.62');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.61/);
+ assert.match(sw,/lifequest-v17\.62/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1502,7 +1502,7 @@ test('active agenda capsule fills with its element color in sync with the curren
 test('hourly agenda moves precise plan and actual ranges above task titles and deduplicates ticks',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),title='<div class=\"agenda-title\"><span class=\"agenda-name-line\"><strong>阅读</strong></span></div>',items=[{start:at(14,20),end:at(17,20),kind:'plan',cat:1,html:title},{start:at(17,20),end:at(18),kind:'actual',completed:true,cat:1,html:title}]");
  const v=a.run('agendaTimelineRows(items,b,true,at(16,40))');assert.match(v,/计划时间<\/span> 14:20 – 17:20<\/span><span class="agenda-name-line">/);assert.match(v,/实际时间<\/span> 17:20 – 18:00<\/span><span class="agenda-name-line">/);
- const ticks=[...v.matchAll(/class="agenda-hour-tick"[^>]*>([^<]+)</g)].map(m=>m[1]);assert.ok(ticks.length>=24);assert.ok(ticks.every(t=>/^\d{2}:00$/.test(t)));assert.equal(new Set(ticks).size,ticks.length);assert.ok(ticks.includes('15:00'));assert.ok(ticks.includes('16:00'));assert.ok(!ticks.includes('14:20'));assert.match(v,/agenda-now-clock[^>]*>16:40</);
+ const ticks=[...v.matchAll(/class="agenda-hour-tick"[^>]*>([^<]+)</g)].map(m=>m[1]);assert.ok(ticks.length<24&&ticks.length>=12);assert.ok(ticks.every(t=>/^\d{2}:00$/.test(t)));assert.equal(new Set(ticks).size,ticks.length);assert.ok(ticks.includes('15:00'));assert.ok(ticks.includes('16:00'));assert.ok(!ticks.includes('14:20'));assert.match(v,/agenda-now-clock[^>]*>16:40</);
  const exact=a.run('agendaTimelineRows(items,b,true,at(16))');assert.doesNotMatch(exact,/class="agenda-hour-tick"[^>]*>16:00</);assert.match(exact,/agenda-now-clock[^>]*>16:00</);
  const unknown=a.run('agendaTimeRow({start:at(10,25),end:null,kind:"plan",cat:1,html:title},b)');assert.match(unknown,/10:25 – 待定/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-hour-tick\{[^}]*top:var\(--hour-position\)/);assert.match(css,/\.agenda-task-range\{display:block/);
@@ -1837,7 +1837,7 @@ test('energy event editing preserves previous numeric value and advanced input i
 test('energy timeline markers split visual intervals without changing task or gap actions and retain chronological order',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,task={start:at(9),end:at(11),cat:0,html:'UNIQUE_TASK'},events=[{id:'a',type:'energy_event',date:b.day,time:at(9,10),text:'FIRST',energy:2},{id:'b',type:'energy_event',date:b.day,time:at(9,10),text:'SECOND',energy:-1},{id:'c',type:'energy_event',date:b.day,time:at(10,15),text:'THIRD',energy:0},{id:'d',type:'energy_event',date:b.day,time:at(11,10),text:'GAP',energy:5}];state.log=events.slice().reverse();state.rhythm.days[b.day]={initial:20,cap:40,adjust:0}");
  const html=a.run('agendaTimelineRows([task],b,true,at(11,30))');
- assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/11:00 – 11:30/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
+ assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/未排程<\/strong><small>20分/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
  for(const [x,y] of [['UNIQUE_TASK','FIRST'],['FIRST','SECOND'],['SECOND','THIRD'],['THIRD','GAP']])assert.ok(html.indexOf(x)<html.indexOf(y),x+' before '+y);
  assert.match(html,/agenda-energy-continuation/);assert.match(html,/energy-neutral/);assert.match(html,/20 → 22 EP/);assert.match(html,/22 → 21 EP/);
  const during=a.run('agendaTimelineRows([task],b,true,at(10,30))');assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
@@ -2368,4 +2368,20 @@ test('home tools use a toolbox icon and retain only calendar and reminders impor
 test('home import toolbox icon uses a more legible 22px size',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.home-tools svg\{width:22px;height:22px\}/);
+});
+
+test('energy activities reserve time and separate compact gaps without double counting',()=>{
+ const a=app();
+ a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),items=[{start:at(9),end:at(12),cat:0,html:'CLASS'},{start:at(16,5),end:at(16,35),cat:0,html:'NEXT'}],events=[{id:'lunch',type:'energy_event',date:b.day,time:at(12,50),text:'午饭',energy:2},{id:'repair',type:'energy_event',date:b.day,time:at(15,1),energyStartedAt:at(13,26),text:'家庭维修',energy:-1.5}];state.log=events.slice().reverse()");
+ assert.deepEqual(a.json('agendaFreeSegments(items,b,events).filter(x=>x.kind==="gap"&&x.start>=at(12)&&x.end<=at(16,5)).map(x=>[(x.end-x.start)/60000])'),[[50],[36],[64]]);
+ const html=a.run('agendaTimelineRows(items,b,true,at(18))');
+ assert.doesNotMatch(html,/agenda-gap-range/);
+ for(const d of ['50分','36分','1小时4分'])assert.ok(html.includes('未排程</strong><small>'+d));
+ assert.equal((html.match(/data-energy-id=/g)||[]).length,2);
+ assert.match(html,/家庭维修/);assert.match(html,/1小时35分/);
+ assert.match(a.run('agendaGapRow(at(12),at(12,10),b)'),/agenda-gap-short/);
+ assert.doesNotMatch(a.run('agendaGapRow(at(12),at(12,10),b)'),/未排程|补录/);
+ assert.deepEqual(a.json('agendaGapTicks(at(12),at(18),b).map(t=>t.label)'),['12:00','14:00','16:00','18:00']);
+ a.run("var savedNow=Date.now;Date.now=()=>at(18);state.tasks=[]");
+ try{assert.equal(a.run('agendaBackfillWindow(b.day,at(13,30),at(14))'),null);assert.ok(a.run('agendaBackfillWindow(b.day,at(12,50),at(13,26))!==null'))}finally{a.run('Date.now=savedNow')}
 });
