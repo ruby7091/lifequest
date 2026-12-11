@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.18/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.19/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.18');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.18');
+ assert.equal(a.run('APP_VERSION'),'0.17.19');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.19');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.18/);
+ assert.match(sw,/lifequest-v17\.19/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1475,12 +1475,12 @@ test('reward resource card shows only coins without duplicating the global walle
 });
 
 test('current time stays aligned and secondary labels yield based on rendered pixel bounds and recover',()=>{
- const a=app();a.run("var rect=(top,bottom,left=0,right=43)=>({top,bottom,left,right});var label=(text,top,bottom)=>({textContent:text,style:{},getBoundingClientRect:()=>rect(top,bottom)});var startLabel=label('14:20',10,27),endLabel=label('17:20',101,114),nextLabel=label('18:00',145,160),nowTop=91,nowLabel={textContent:'16:40',getBoundingClientRect:()=>rect(nowTop,nowTop+16)};var labels=[startLabel,endLabel,nextLabel],timeline={querySelectorAll:s=>s.startsWith('.agenda-now-clock')?[nowLabel]:labels},root={querySelectorAll:()=>[timeline]};agendaAvoidNowLabels(root)");
+ const a=app();a.run("var rect=(top,bottom,left=0,right=43)=>({top,bottom,left,right});var label=(text,top,bottom)=>({textContent:text,style:{},getBoundingClientRect:()=>rect(top,bottom)});var startLabel=label('14:20',10,27),endLabel=label('17:20',101,114),nextLabel=label('18:00',145,160),nowTop=91,nowLabel={textContent:'16:40',style:{},getBoundingClientRect:()=>rect(nowTop,nowTop+16)};var labels=[startLabel,endLabel,nextLabel],timeline={querySelectorAll:s=>s.startsWith('.agenda-now-clock')?[nowLabel]:s==='.agenda-hour-tick'?labels:[]},root={querySelectorAll:()=>[timeline]};agendaAvoidNowLabels(root)");
  assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','hidden','']);
  a.run('nowTop=10;agendaAvoidNowLabels(root)');assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['hidden','','']);
  a.run('nowTop=48;agendaAvoidNowLabels(root)');assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','']);
  a.run("nowTop=140;agendaAvoidNowLabels(root)");assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','hidden']);
- a.run("timeline.querySelectorAll=s=>s.startsWith('.agenda-now-clock')?[]:labels;agendaAvoidNowLabels(root)");assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','']);
+ a.run("timeline.querySelectorAll=s=>s==='.agenda-hour-tick'?labels:[];agendaAvoidNowLabels(root)");assert.deepEqual(a.json('labels.map(n=>n.style.visibility)'),['','','']);
  assert.equal(a.run('agendaClockCollision(rect(10,20),rect(24,40))'),false);
  assert.equal(a.run('agendaClockCollision(rect(10,20),rect(23,40))'),true);
 });
@@ -1991,4 +1991,15 @@ test('hourglass capsules use fine vertical gradients without shadows and preserv
  assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-gray-top\) 0%,var\(--capsule-gray-upper\) 34%,var\(--capsule-gray-lower\) 72%,var\(--capsule-gray-bottom\) 100%\);box-shadow:none/);
  assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-elapsed-fill\),var\(--capsule-remaining-fill\)\);background-size:100% calc\(100% \+ 8px\);background-position:center;background-repeat:no-repeat;box-shadow:none/);
  assert.match(css,/\.agenda-timeline \.agenda-energy-continuation\[data-axis-phase="current"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background-size:100% 100%\}/);
+});
+
+
+test('current clock has priority over energy timestamps and neighboring ticks, with automatic restoration',()=>{
+ const a=app();
+ a.run("var rect=(top,bottom,left=0,right=37)=>({top,bottom,left,right});var node=(name,top,bottom)=>({textContent:name,style:{},top,bottom,getBoundingClientRect(){return rect(this.top,this.bottom)}});var clock=node('10:01',40,56),energy=node('10:00',36,50),near=node('11:00',60,74),far=node('12:00',100,114),crowded=node('13:00',112,126);var timeline={querySelectorAll:s=>s.startsWith('.agenda-now-clock')?[clock]:s.startsWith('.agenda-energy-time')?[energy]:[near,far,crowded]},root={querySelectorAll:()=>[timeline]};agendaAvoidNowLabels(root)");
+ assert.deepEqual(a.json('[clock,energy,near,far,crowded].map(n=>n.style.visibility)'),['','hidden','hidden','','hidden']);
+ a.run('clock.top=150;clock.bottom=166;crowded.top=125;crowded.bottom=139;agendaAvoidNowLabels(root)');
+ assert.deepEqual(a.json('[clock,energy,near,far,crowded].map(n=>n.style.visibility)'),['','','','','']);
+ a.run('clock.top=95;clock.bottom=111;agendaAvoidNowLabels(root)');
+ assert.deepEqual(a.json('[clock,energy,near,far,crowded].map(n=>n.style.visibility)'),['','','','hidden','']);
 });
