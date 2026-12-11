@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.19/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.20/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.19');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.19');
+ assert.equal(a.run('APP_VERSION'),'0.17.20');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.20');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.19/);
+ assert.match(sw,/lifequest-v17\.20/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1245,7 +1245,7 @@ test('backfilled pending task keeps original estimates, preserves actual draft a
  assert.equal(a.run("complete('work',{minutes:40,energy:-2})"),true);assert.equal(a.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(a.run('state.tasks[0].actualDraft'),undefined);assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);a.run("complete('work',{minutes:40})");assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);
  }finally{a.run('Date.now=oldNow')}
 });
-test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);assert.match(html,/--now-position:50%/);assert.doesNotMatch(html,/agenda-marker now/);});
+test('current-time marker can render inside an ongoing planned slot',()=>{const a=app();a.run("var b2=LifeCalendar.bounds(),s2=b2.start+9*3600000,e2=s2+3600000");let html=a.run("agendaTimelineRows([{start:s2,end:e2,cat:0,html:'task'}],b2,true,s2+1800000)");assert.match(html,/agenda-now-in-slot/);const position=Number(html.match(/--now-position:([\d.]+)%/)[1]);assert.ok(Math.abs(position-a.run('agendaFocusPosition(s2,e2,s2+1800000,s2+1800000)'))<1e-8);assert.ok(position>45&&position<50);assert.doesNotMatch(html,/agenda-marker now/);});
 
 test('actual time controls derive custom duration, accept explicit unknown time and reject future or reversed intervals',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planDay:date(),planTime:'09:00'}];var f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'custom'},actualStart:{value:'09:10'},actualEnd:{value:'10:00'},minutes:{value:'90'}}}");
@@ -1775,7 +1775,7 @@ test('axis elapsed coloring follows clock instead of completion and works across
  assert.deepEqual(a.json('agendaAxisPhase(s,e,s+1800000)'),{phase:'current',cut:50});
  assert.equal(a.run("agendaAxisPhase(s,e,e).phase"),'past');assert.equal(a.run("agendaAxisPhase(s,e,s).phase"),'future');
  const html=a.run("agendaTimelineRows([{start:s,end:e,cat:0,html:'A'},{start:e+3600000,end:e+7200000,cat:1,html:'B'}],b,true,s+1800000)");
- assert.match(html,/data-axis-mode="live"/);assert.match(html,/data-axis-phase="past"/);assert.match(html,/data-axis-phase="current" data-axis-cut="50"/);assert.match(html,/data-axis-phase="future"/);assert.match(html,/--agenda-elapsed-cut:50%/);
+ assert.match(html,/data-axis-mode="live"/);assert.match(html,/data-axis-phase="past"/);const cut=Number(html.match(/data-axis-phase="current" data-axis-cut="([\d.]+)"/)[1]),position=Number(html.match(/--now-position:([\d.]+)%/)[1]),fill=Number(html.match(/--agenda-elapsed-cut:([\d.]+)%" data-axis-phase="current"/)[1]);assert.ok(Math.abs(cut-a.run('agendaFocusPosition(s,e,s+1800000,s+1800000)'))<1e-8);assert.equal(position,cut);assert.equal(fill,cut);assert.match(html,/data-axis-phase="future"/);
  assert.match(a.run('agendaTimelineRows([],b,false,b.end+1)'),/data-axis-mode="past"/);assert.match(a.run('agendaTimelineRows([],b,false,b.start-1)'),/data-axis-mode="future"/);
 });
 test('axis split aligns with rendered now line and falls back to row boundary',()=>{
@@ -1857,7 +1857,7 @@ test('energy event time is editable, rejects future, keeps rewards and sorts the
 });
 test('energy marker uses auto-height flow, preserves expansion and handles long names',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),l={id:'long',text:'很长的事件名称'.repeat(10),time:b.start+60000,energy:-3,energyFeeling:'medium-drain'}");
- const html=a.run('agendaEnergyMarker(l,b,{before:10,after:7,actual:-3})');assert.match(html,/<details class="agenda-energy-event energy-drain" data-energy-id="long" ontoggle=/);assert.match(html,/当时剩余能量/);
+ const html=a.run('agendaEnergyMarker(l,b,{before:10,after:7,actual:-3})');assert.match(html,/<details class="agenda-energy-event energy-drain" data-energy-id="long" ontoggle=/);assert.match(html,/能量变化/);
  a.run("agendaExpandedEnergyEvents.add('long')");assert.match(a.run('agendaEnergyMarker(l,b,null)'),/data-energy-id="long" open /);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-energy-event summary\{[^}]*min-height:44px/);assert.match(css,/\.agenda-energy-summary strong\{[^}]*overflow-wrap:anywhere/);assert.match(css,/\.agenda-energy-detail\{[^}]*display:flex;flex-direction:column/);assert.doesNotMatch(css,/\.agenda-energy-event summary\{[^}]*position:absolute/);
 });
@@ -1911,7 +1911,7 @@ test('independent cap migration preserves historical days and custom settings',(
 
 test('energy event editor uses compact two-column event and time fields with separate custom input',()=>{
  const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
- assert.match(html,/<div class="energy-event-fields"><label class="field">发生了什么？<select name="event"[\s\S]*?<\/select><\/label><label class="field">发生时间<input name="eventTime"[^>]*><\/label><\/div><label class="field" id="energy-event-custom"/);
+ assert.match(html,/name="eventMode" value="point" checked/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
  assert.match(html,/energy-event-current flex between/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
@@ -2002,4 +2002,30 @@ test('current clock has priority over energy timestamps and neighboring ticks, w
  assert.deepEqual(a.json('[clock,energy,near,far,crowded].map(n=>n.style.visibility)'),['','','','','']);
  a.run('clock.top=95;clock.bottom=111;agendaAvoidNowLabels(root)');
  assert.deepEqual(a.json('[clock,energy,near,far,crowded].map(n=>n.style.visibility)'),['','','','hidden','']);
+});
+
+test('optional energy duration settles once at end, survives reload and can be removed',()=>{
+ const a=app();a.run("var oldNow=Date.now,d=date();Date.now=()=>+new Date(d+'T15:00:00');state.log=[];state.rhythm.days[d]={initial:20,cap:50,adjust:0}");
+ try{
+  assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30','11:50')"),true);
+  assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),40);assert.equal(a.run('energyToday().raw'),25);
+  assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','12:30')"),false);
+  assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','13:00')"),false);
+  assert.equal(a.run("energyEventPut('bad',d,'午休',5,'deep-recovery','12:30','')"),false);
+  assert.equal(app(a.json('state')).run("energyEventDuration(energyEventRows()[0])"),40);
+  const html=a.run("agendaEnergyMarker(energyEventRows()[0],LifeCalendar.bounds(),{before:20,after:25,actual:5})");
+  assert.match(html,/agenda-energy-duration/);assert.match(html,/11:50 – 12:30/);assert.match(html,/能量变化/);assert.match(html,/aria-label="编辑能量事件"/);assert.doesNotMatch(html,/深度恢复/);
+  a.run("energyEventForm('p')");assert.match(a.run("el('modal').innerHTML"),/name="eventMode" value="period" checked/);
+  assert.equal(a.run("energyEventPut('p',d,'午休',5,'deep-recovery','12:30',null)"),true);assert.equal(a.run("energyEventDuration(energyEventRows(d)[0])"),null);assert.equal(a.run('energyToday().raw'),25);assert.equal(a.run('energyEventRows(d).length'),1);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('focus density is continuous, monotonic and preserves shared clock mapping',()=>{
+ const a=app();a.run("var n=1000000000,m=60000");
+ assert.ok(Math.abs(a.run('agendaFocusScale(n,n+180*m,n)')-1.6)<1e-8);
+ assert.ok(Math.abs(a.run('agendaFocusScale(n-120*m,n-60*m,n)')-.78)<1e-8);
+ assert.ok(Math.abs(a.run('agendaFocusScale(n+270*m,n+330*m,n)')-.85)<1e-8);
+ assert.ok(a.run('agendaFocusPosition(n-60*m,n+60*m,n,n)')<50);
+ assert.equal(a.run('agendaFocusPosition(n,n+60*m,n,n)'),0);
+ assert.equal(a.run('agendaFocusPosition(n,n+60*m,n+60*m,n)'),100);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-energy-edit svg\{width:22px;height:22px/);assert.match(css,/\.agenda-energy-detail-head strong\{display:block;font-size:17px/);
 });
