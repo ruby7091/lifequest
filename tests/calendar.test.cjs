@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.95/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.96/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.95');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.95');
+ assert.equal(a.run('APP_VERSION'),'0.17.96');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.96');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.95/);
+ assert.match(sw,/lifequest-v17\.96/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2791,4 +2791,14 @@ test('historical next-day sleep marker stays inside the timeline and appears onc
  const empty=a.run('historyTimeline(d)');
  assert.equal((empty.match(/class="agenda-marker journey-sleep"/g)||[]).length,1);
  assert.match(empty,/次日 00:02<\/span> 🌙 入睡 · 结束旅程<\/button><\/div><\/div><\/section>/);
+});
+
+test('journey sleep timeline marker has no background card',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-marker\.journey-sleep\{background:transparent\}/);
+ assert.doesNotMatch(css,/(?:^|})\s*\.journey-sleep\s*\{[^}]*background/);
+ const a=app(),sleep=a.run("journeyTimelineMarker('sleep','23:48')"),wake=a.run("journeyTimelineMarker('wake','07:00')");
+ assert.match(sleep,/class="agenda-marker journey-sleep"/);
+ assert.match(wake,/class="agenda-marker journey-wake"/);
+ for(const marker of [sleep,wake])assert.match(marker,/class="agenda-marker-label journey-marker-edit"/);
 });
