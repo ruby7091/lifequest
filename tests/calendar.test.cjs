@@ -222,8 +222,8 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.71');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.71');
+ assert.equal(a.run('APP_VERSION'),'0.17.72');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.72');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
@@ -1511,7 +1511,8 @@ test('hourly agenda moves precise plan and actual ranges above task titles and d
 test('ongoing planned task displays remaining minutes instead of total duration without changing state',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),s=b.start+9*3600000,e=s+60*60000,item={start:s,end:e,kind:'plan',cat:1,html:'<div class=\"agenda-title\"><span class=\"agenda-name-line\"><strong>阅读</strong><span class=\"agenda-duration\">60 分钟</span></span></div>'}");const before=a.json('state');
  for(const [elapsed,remaining] of [[0,60],[17,43],[45,15],[59,1],[59.9,1]]){const v=a.run('agendaTimeRow(item,b,s+'+elapsed+'*60000)');assert.match(v,new RegExp('class="agenda-duration agenda-remaining" aria-label="计划剩余 '+remaining+' 分钟">剩余 '+remaining+' 分钟<'));assert.doesNotMatch(v,/class="agenda-duration">60 分钟/);assert.match(v,/agenda-task-range/);}
- for(const expr of ['agendaTimeRow(item,b,s-1)','agendaTimeRow(item,b,e)','agendaTimeRow(item,b,e+1)','agendaTimeRow(item,b)','agendaTimeRow({...item,completed:true},b,s+1200000)','agendaTimeRow({...item,kind:"actual"},b,s+1200000)','agendaTimeRow({...item,end:null},b,s+1200000)']){const v=a.run(expr);assert.doesNotMatch(v,/agenda-remaining/);assert.match(v,/class="agenda-duration">60 分钟/);}
+ for(const expr of ['agendaTimeRow(item,b,s-1)','agendaTimeRow(item,b,e)','agendaTimeRow(item,b,e+1)','agendaTimeRow(item,b)','agendaTimeRow({...item,completed:true},b,s+1200000)' ,'agendaTimeRow({...item,end:null},b,s+1200000)']){const v=a.run(expr);assert.doesNotMatch(v,/agenda-remaining/);assert.match(v,/class="agenda-duration">60 分钟/);}
+ assert.doesNotMatch(a.run('agendaTimeRow({...item,kind:"actual"},b,s+1200000)'),/agenda-duration/);
  assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-duration\.agenda-remaining\{color:var\(--agenda-remaining-color,var\(--agenda-accent\)\);font-weight:600\}/);
 });
@@ -1615,14 +1616,14 @@ test('gap task picker only shows names and computes read-only duration and end f
 test('agenda focus label totals saved linked sessions by task and date without extra rows or settlement',()=>{
  const a=app();a.run("var day=date(),old=addPlanDays(day,-1),next=addPlanDays(day,1);state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),planTime:'09:00',done:''},{id:'other',...quickTaskDraft('整理',30,'daily'),done:''}];state.log=[{id:'f1',type:'focus',taskId:'read',date:day,minutes:25},{id:'f2',type:'focus',taskId:'read',date:day,minutes:20,source:'manual'},{id:'f3',type:'focus',taskId:'read',date:old,minutes:15},{id:'f4',type:'focus',taskId:'',date:day,minutes:30},{id:'f5',type:'focus',taskId:'other',date:day,minutes:0},{id:'task1',type:'task',taskId:'read',date:old,minutes:60,text:'阅读',cat:1,energy:-2}]");
  const before=a.json('state');
- const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-label">.*已专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
+ const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-label">.*专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
  assert.doesNotMatch(a.run("agendaTaskContent(state.tasks[1],{flex:true})"),/agenda-focus-label/);
  assert.doesNotMatch(a.run("agendaTaskItem(state.tasks[0],next,true).html"),/agenda-focus-label/);
- assert.match(a.run("historyTaskContent(state.log.find(l=>l.id==='task1'),true)"),/已专注 15 分钟/);
- assert.match(a.run("historyTimeline(old)"),/已专注 15 分钟/);assert.equal(a.run("agendaDayData(day).timed.length"),1);
- a.run("state.tasks[0].done=day");assert.match(a.run("agendaTaskContent(state.tasks[0])"),/已专注 45 分钟/);a.run("state.tasks[0].done=''");assert.deepEqual(a.json('state'),before);
- a.run("state.tasks=state.tasks.filter(t=>t.id!=='read')");assert.match(a.run("historyTimeline(old)"),/已专注 15 分钟/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:#e9eddf;color:#648158/);
+ assert.match(a.run("historyTaskContent(state.log.find(l=>l.id==='task1'),true)"),/专注 15 分钟/);
+ assert.match(a.run("historyTimeline(old)"),/专注 15 分钟/);assert.equal(a.run("agendaDayData(day).timed.length"),1);
+ a.run("state.tasks[0].done=day");assert.match(a.run("agendaTaskContent(state.tasks[0])"),/专注 45 分钟/);a.run("state.tasks[0].done=''");assert.deepEqual(a.json('state'),before);
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='read')");assert.match(a.run("historyTimeline(old)"),/专注 15 分钟/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:#e5eddf;color:#527449/);
 });
 
  test('focus task choices follow today agenda and exclude completed or unscheduled tasks',()=>{const a=app();a.run("state.tasks=[{id:'today',name:'今日',repeat:'once',planDay:date(),planInbox:false,done:'',cat:1},{id:'inbox',name:'待办池',repeat:'once',planInbox:true,done:'',cat:1},{id:'future',name:'明天',repeat:'once',planDay:addPlanDays(date(),1),done:'',cat:1},{id:'finished',name:'完成',repeat:'once',planDay:date(),done:date(),cat:1},{id:'daily',name:'每日',repeat:'daily',done:'',cat:1},{id:'doneDaily',name:'完成重复',repeat:'daily',done:date(),cat:1}]");assert.deepEqual(a.json('state.tasks.filter(eligibleFocusTask).map(t=>t.id)'),['today','daily']);assert.equal(a.run("focusSettingTarget('task:inbox')===undefined"),true);a.run("state.timer.task='finished';normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'');a.run("state.timer.task='finished';state.timer.sessionStartedAt=Date.now();state.timer.remaining=600;normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'finished')});
@@ -2474,7 +2475,9 @@ test('completed timeline puts recorded EP beside title, hides plan snapshot, ope
  const before=a.json('state'),html=a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],day),LifeCalendar.bounds())');
  assert.match(html,/实际<\/span> 17:27 – 17:46/);assert.doesNotMatch(html,/17:42|原计划|今天截止/);
  assert.match(html,/<strong>百词斩<\/strong><span class="agenda-ep negative">-0.9 EP<\/span>/);
- assert.match(html,/agenda-duration-focused/);assert.doesNotMatch(html,/class="agenda-focus-label"/);assert.match(html,/onclick="completedTaskOptions\('read'\)"/);
+ assert.match(html,/class="agenda-focus-label">.*专注 19 分钟/);assert.equal((html.match(/class="agenda-focus-label"/g)||[]).length,1);assert.doesNotMatch(html,/class="agenda-duration"/);assert.match(html,/onclick="completedTaskOptions\('read'\)"/);
+ for(const minutes of [12,0,19]){a.run('state.log.find(l=>l.id==="f1").minutes='+minutes);const current=a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],day),LifeCalendar.bounds())'),historic=a.run('historyTimeline(day)');for(const row of [current,historic]){assert.doesNotMatch(row,/class="agenda-duration"/);if(minutes)assert.match(row,new RegExp('class="agenda-focus-label">.*专注 '+minutes+' 分钟'));else assert.doesNotMatch(row,/agenda-focus-label/);}}
+
  a.run("state.tasks[0].planTime='09:00';completedTaskOptions('read')");
  const detail=a.run("el('modal').innerHTML");
  for(const value of ['任务详情','17:27 – 17:42','17:27 – 17:46','15 分钟','19 分钟','+4 分钟','专注时长','今日随记','金币','经验','修改完成记录','编辑任务','撤销完成'])assert.ok(detail.includes(value),value);
