@@ -99,7 +99,7 @@ test('session token/event preview is never saved and imported backup calendar fi
   assert.deepEqual(Object.keys(app(s).json('state.calendar')).sort(),['imported','rules','selected']);
 });
 test('forecast applies per-activity cap in chronological order and ignores yesterday preview',()=>{
-  const a=app();a.run(`state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
+  const a=app();a.run(`state.rhythm.days[date()]={initial:40,cap:40,adjust:0};state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
   assert.equal(a.run('energyToday().forecast'),40);
   a.run('state.tasks[0].scheduledStart=Date.now();');assert.equal(a.run('energyToday().forecast'),30);
   a.run("calendarSession.syncedDay='2026-01-01';calendarSession.events=[{key:'old',title:'old'}]");
@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.10/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -165,7 +165,7 @@ test('journey session settlement links a note and progress once, ordinary focus 
 
 test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
  const a=app();assert.equal(a.run('dailyChosen()'),false);assert.match(a.run('tasksView()'),/开启今日旅程/);assert.doesNotMatch(a.run('tasksView()'),/今天感觉怎么样/);a.run('wakeDailyJourney()');assert.match(a.run('tasksView()'),/今天感觉怎么样/);
- a.run("chooseDailyMode(2)");assert.equal(a.run('dailyChosen()'),true);assert.equal(a.run('energyToday().raw'),30);assert.equal(a.run('energyToday().cap'),30);
+ a.run("chooseDailyMode(2)");assert.equal(a.run('dailyChosen()'),true);assert.equal(a.run('energyToday().raw'),30);assert.equal(a.run('energyToday().cap'),50);
  a.run("state.log.unshift({date:date(),energy:-5,type:'task',coins:0,xp:0,text:'test'});chooseDailyMode(3)");
  assert.equal(a.run('energyToday().raw'),15);assert.equal(a.run('state.log.length'),1);
  const restored=app(a.json('state'));assert.equal(restored.run('dailyChosen()'),true);assert.equal(restored.run('energyToday().raw'),15);
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.10');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.10');
+ assert.equal(a.run('APP_VERSION'),'0.17.11');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.11');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.10/);
+ assert.match(sw,/lifequest-v17\.11/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -306,7 +306,7 @@ test('calendar completion can be undone and recompleted without duplicate import
  a.run("complete('calendar',{minutes:60,energy:-6});complete('calendar')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].calendarKey'),'event-key');assert.equal(a.run('state.coins'),45);
 });
 test('undo replays capped recovery in chronological order, retains other task settlement',()=>{
- const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''},{id:'rest',...quickTaskDraft('午休',30),done:''}];state.log=[];chooseDailyMode(1);complete('work',{minutes:60,energy:-4});complete('rest',{minutes:30,energy:2})");
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''},{id:'rest',...quickTaskDraft('午休',30),done:''}];state.log=[];state.rhythm.energySettings.cap=40;chooseDailyMode(1);complete('work',{minutes:60,energy:-4});complete('rest',{minutes:30,energy:2})");
  assert.equal(a.run('energyToday().raw'),38);
  a.run("undoCompletion('work',state.log.find(l=>l.taskId==='work').id)");
  assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.completions'),1);assert.equal(a.run('done(state.tasks[1])'),true);
@@ -1888,4 +1888,25 @@ test('drive archive shows latest three and folds older snapshots without changin
  a.run("graph=driveGraph([df(1,[]),df(2,[1]),df(3,[1]),df(4,[3]),df(5,[4]),df(6,[5])])");
  const conflict=a.run('driveHistoryMarkup(graph)');
  assert.match(conflict,/其他最新分支/);assert.ok(conflict.split('<details')[0].includes('22222222'));assert.equal(a.run('graph.heads.length'),2);
+});
+
+
+test('daily recovery cap is independent of the selected starting mode',()=>{
+ const a=app();a.run("state.log=[];state.rhythm.days={};var d=date()");
+ assert.equal(a.run('state.rhythm.energySettings.cap'),50);
+ assert.equal(a.run('energyToday().initial'),40);
+ for(const [i,n] of [[0,45],[1,40],[2,30],[3,20]]){
+  a.run('chooseDailyMode('+i+')');assert.equal(a.run('energyToday().initial'),n);assert.equal(a.run('energyToday().cap'),50);
+ }
+ a.run("energyEventPut('restore',d,'午休',5,'deep-recovery')");
+ assert.equal(a.run('energyToday().raw'),25);assert.equal(a.run('reflectEnergyDay(d).raw'),25);
+ a.run("energyEventPut('extra',d,'休息',40)");assert.equal(a.run('energyToday().raw'),50);
+ assert.equal(a.run("energyEventBalances(d).get('extra').after"),50);
+});
+test('independent cap migration preserves historical days and custom settings',()=>{
+ const a=app();a.run("var past=addPlanDays(date(),-1);state.rhythm.days[past]={initial:20,cap:20,adjust:0,mode:3};state.rhythm.energySettings={cap:40,presets:[40,30,20,10],autoCalibrate:false}");
+ const b=app(a.json('state'));assert.equal(b.run('state.rhythm.energySettings.cap'),50);assert.deepEqual(b.json('state.rhythm.energySettings.presets'),[40,30,20,10]);assert.equal(b.run('state.rhythm.energySettings.autoCalibrate'),false);assert.deepEqual(b.json('state.rhythm.days[addPlanDays(date(),-1)]'),{initial:20,cap:20,adjust:0,mode:3});
+ a.run("state.rhythm.energySettings.cap=60");const c=app(a.json('state'));assert.equal(c.run('state.rhythm.energySettings.cap'),60);c.run('chooseDailyMode(3)');assert.equal(c.run('energyToday().cap'),60);assert.equal(c.run('energyToday().initial'),10);
+ c.run("state.rhythm.energySettings.cap=40");assert.equal(app(c.json('state')).run('state.rhythm.energySettings.cap'),40);
+ c.run("state.rhythm.days[date()]={initial:10,cap:25,capOverride:true};chooseDailyMode(0)");assert.equal(c.run('energyToday().cap'),25);assert.equal(c.run('energyToday().initial'),25);
 });
