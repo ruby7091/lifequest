@@ -1876,3 +1876,16 @@ test('energy event choices show only emoji and subjective descriptions without E
  assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-option>span\{display:flex;align-items:center/);assert.match(css,/\.energy-event-description\{[^}]*overflow-wrap:anywhere/);
 });
+
+
+test('drive archive shows latest three and folds older snapshots without changing the version graph',()=>{
+ const a=app();a.run("var df=(n,parents)=>({id:'f'+n,createdTime:'2026-12-0'+n+'T00:00:00Z',appProperties:{rev:String(n).repeat(32),p:parents.map(x=>String(x).repeat(32)).join(',')}}),graph=driveGraph([df(1,[]),df(2,[1]),df(3,[2]),df(4,[3]),df(5,[4])])");
+ const html=a.run('driveHistoryMarkup(graph)');
+ assert.equal((html.split('<details')[0].match(/恢复 ›/g)||[]).length,3);
+ assert.match(html,/<details class="drive-history-fold" ontoggle=/);assert.match(html,/更早的历史存档/);assert.match(html,/2 份/);assert.equal((html.match(/恢复 ›/g)||[]).length,5);assert.equal(a.run('graph.all.length'),5);
+ a.run('driveHistoryExpanded=true');assert.match(a.run('driveHistoryMarkup(graph)'),/class="drive-history-fold" open /);
+ assert.doesNotMatch(a.run('driveHistoryMarkup(driveGraph([df(1,[]),df(2,[1])]))'),/drive-history-fold/);
+ a.run("graph=driveGraph([df(1,[]),df(2,[1]),df(3,[1]),df(4,[3]),df(5,[4]),df(6,[5])])");
+ const conflict=a.run('driveHistoryMarkup(graph)');
+ assert.match(conflict,/其他最新分支/);assert.ok(conflict.split('<details')[0].includes('22222222'));assert.equal(a.run('graph.heads.length'),2);
+});
