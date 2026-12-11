@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.75/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.76/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.75');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.75');
+ assert.equal(a.run('APP_VERSION'),'0.17.76');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.76');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.75/);
+ assert.match(sw,/lifequest-v17\.76/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -835,14 +835,27 @@ test('unified journal deduplicates linked focus, includes original notes, suppor
  const b=app(a.json('state'));assert.equal(b.run('state.lifeNotes.length'),1);assert.equal(b.run("changeTag(taskTagKey('记录'),'随记')"),true);assert.deepEqual(b.json('state.lifeNotes[0].tags'),['随记']);
 });
 
-test('life journal aligns card actions right without changing shared archive actions',()=>{
+test('life journal uses top-right icon actions without changing shared archives',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/\.life-journal-actions\{justify-content:flex-end\}/);
+ assert.match(html,/\.life-card-edit\{position:absolute;top:1px;right:2px;[^}]*width:44px;height:44px/);
+ assert.match(html,/\.life-card-edit \.journal-icon\{width:18px;height:18px/);
  a.run("var e={kind:'personal',id:'sample',title:'随笔',note:'示例',day:date(),tags:[]}");
- assert.match(a.run('lifeCard(e)'),/class="journal-actions life-journal-actions"[^>]*><button[^>]*onclick="lifeNoteForm\('sample'\)"/);
- assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-journal-actions/);
- assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-journal-actions/);
+ assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
+ assert.doesNotMatch(a.run('lifeCard(e)'),/journal-actions/);
+ assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-card-edit/);
+ assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-card-edit/);
 });
+test('life journal reads energy feelings from original records with filter, export and edit link',()=>{
+ const a=app();a.run("state.log=[];energyEventPut('eventa',date(),'午休',3,'custom',null,undefined,'感到 <放松>');energyEventPut('eventb',date(),'家务',-2)");
+ assert.equal(a.run("lifeEntries().filter(e=>e.kind==='energy').length"),1);
+ a.run("lifeJournal('energy')");assert.equal(a.run('lifeFiltered().length'),1);
+ let html=a.run("el('modal').innerHTML");assert.match(html,/感到 &lt;放松&gt;/);assert.match(html,/onclick="lifeEnergyEdit\('eventa'\)"/);assert.match(html,/\+3 EP/);
+ assert.match(a.run('lifeMarkdown()'),/来源：能量/);assert.match(a.run('lifeMarkdown()'),/感到 <放松>/);
+ a.run("lifeEnergyEdit('eventa')");assert.match(a.run("el('modal').innerHTML"),/返回手记/);assert.match(a.run("el('modal').innerHTML"),/感到 &lt;放松&gt;/);
+ a.run("energyEventPut('eventa',date(),'午休',3,'custom',null,undefined,'更新感受')");assert.match(a.run('lifeMarkdown()'),/更新感受/);
+ a.run("energyEventPut('eventa',date(),'午休',3,'custom',null,undefined,'')");assert.equal(a.run('lifeFiltered().length'),0);assert.equal(a.run('state.log.length'),2);
+});
+
 test('reminder parser accepts marked titles and structured JSON, skips completed and duplicate rows, escapes preview',()=>{
  const a=app();let raw=JSON.stringify({source:'apple-reminders',version:1,items:[{id:'stable-a',title:'<示例>',list:'工作',due:'2027-01-02',notes:'引号 " 与换行\n第二行'},{id:'stable-a',title:'重复'},{title:'已完成',completed:true},{title:'仅标题'},{title:''}]});
  assert.equal(a.run('reminderLoad('+JSON.stringify(raw)+')'),2);assert.equal(a.run('reminderSession.rows[0].selected'),false);assert.equal(a.run('reminderSession.rows[0].notes'), '引号 " 与换行\n第二行');
