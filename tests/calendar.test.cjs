@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.46/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.47/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.46');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.46');
+ assert.equal(a.run('APP_VERSION'),'0.17.47');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.47');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.46/);
+ assert.match(sw,/lifequest-v17\.47/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2207,7 +2207,7 @@ test('focus pause dialog separates the two actions and explanatory text without 
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.focus-pause-dialog\{display:grid;gap:12px;margin-top:12px\}/);assert.match(css,/\.focus-pause-actions\{display:grid;gap:8px\}/);
 });
 
-test('task completion defaults to longer same-day linked focus without inventing a time range',()=>{
+test('task completion defaults to any positive same-day linked focus without inventing a time range',()=>{
  const a=app();
  a.run("state.tasks=[{...quickTaskDraft('备课',30),id:'focuswork',done:''}];var t=state.tasks[0];state.log=[{type:'focus',taskId:t.id,date:date(),minutes:25},{type:'focus',taskId:t.id,date:date(),minutes:30},{type:'focus',taskId:'other',date:date(),minutes:90},{type:'focus',taskId:t.id,date:addPlanDays(date(),-1),minutes:90}]");
  assert.deepEqual(a.json('completionDurationDefaults(t,date(),null,{})'),{minutes:55,fromFocus:true,focus:55,planned:30});
@@ -2215,7 +2215,25 @@ test('task completion defaults to longer same-day linked focus without inventing
  assert.match(html,/name="minutes"[^>]*value="55"/);assert.match(html,/已采用关联专注 55 分钟/);assert.match(html,/name="timeMode" value="unknown" checked/);
  assert.equal(a.run("completionDurationDefaults(t,date(),null,{minutes:35}).minutes"),35);
  assert.equal(a.run("completionDurationDefaults(t,date(),{minutes:40},{}).minutes"),40);
- a.run("state.log=state.log.slice(0,1)");assert.equal(a.run("completionDurationDefaults(t,date(),null,{}).minutes"),30);
+ a.run("state.log=state.log.slice(0,1)");assert.equal(a.run("completionDurationDefaults(t,date(),null,{}).minutes"),25);
+ a.run("t.minutes=25");assert.equal(a.run("completionDurationDefaults(t,date(),null,{}).fromFocus"),true);
+ a.run("t.minutes=30");
  a.run("t.minutes=null");assert.equal(a.run("completionDurationDefaults(t,date(),null,{}).minutes"),25);
  a.run("state.log=[]");assert.equal(a.run("completionDurationDefaults(t,date(),null,{}).minutes"),null);
+});
+
+test('linked focus uses custom time only when real timestamps match settled minutes',()=>{
+ const a=app();
+ a.run("var day=addPlanDays(date(),-1),start=+new Date(day+'T09:00:00');state.tasks=[{...quickTaskDraft('备课',30),id:'actualfocus',done:''}];var t=state.tasks[0],l={type:'focus',taskId:t.id,date:day,minutes:20,sessionStartedAt:start,sessionEndedAt:start+20*60000};state.log=[l]");
+ assert.deepEqual(a.json('completionFocusPlacement(t,day,20)'),a.json("({start,end:start+20*60000,kind:'actual'})"));
+ assert.equal(a.run("l.sessionEndedAt=start+25*60000;completionFocusPlacement(t,day,20)"),null);
+ assert.equal(a.run("l.sessionEndedAt=start+20*60000;l.focusCountedMinutes=25;completionFocusPlacement(t,day,20)"),null);
+ assert.equal(a.run("delete l.focusCountedMinutes;l.source='manual';completionFocusPlacement(t,day,20)"),null);
+ a.run("delete l.source;state.log.push({...l,minutes:10,sessionStartedAt:start+30*60000,sessionEndedAt:start+40*60000})");
+ assert.equal(a.run("completionFocusPlacement(t,day,30)"),null);
+ a.run("state.log[1].sessionStartedAt=start+20*60000;state.log[1].sessionEndedAt=start+30*60000");
+ assert.equal(a.run("completionFocusPlacement(t,day,30).end"),a.run("start+30*60000"));
+ a.run("state.log=[{...l,date:date(),sessionStartedAt:+new Date(date()+'T00:00:00'),sessionEndedAt:+new Date(date()+'T00:00:00')+20*60000}];taskCompletionForm('actualfocus')");
+ if(a.run("Date.now()>=state.log[0].sessionEndedAt")){
+ const html=a.run("el('modal').innerHTML");assert.match(html,/name="timeMode" value="custom" checked/);assert.match(html,/name="actualStart"[^>]*value="00:00"/);assert.match(html,/name="actualEnd"[^>]*value="00:20"/);assert.match(html,/已采用关联专注 20 分钟/);assert.match(html,/仅记时长/);}
 });
