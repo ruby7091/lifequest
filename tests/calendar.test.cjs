@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.72/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.73/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.72');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.72');
+ assert.equal(a.run('APP_VERSION'),'0.17.73');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.73');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.72/);
+ assert.match(sw,/lifequest-v17\.73/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2485,4 +2485,19 @@ test('completed timeline puts recorded EP beside title, hides plan snapshot, ope
  a.run("state.tasks=[];completionDetail(state.log.find(l=>l.type==='task').id)");
  assert.doesNotMatch(a.run("el('modal').innerHTML"),/撤销完成|编辑任务/);
  }finally{a.run('Date.now=now0')}
+});
+
+
+test('energy event specific feeling is optional, editable, escaped, persisted and never changes EP',()=>{
+ const a=app();a.run("state.log=[];var d=date();energyEventForm();var form=el('energy-event-form');form.onsubmit({preventDefault(){},target:{elements:{event:{value:'休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''},energyNote:{value:'  放松 <测试>  '}}}})");
+ assert.equal(a.run('state.log[0].energyNote'),'放松 <测试>');
+ const ep=a.run('energyToday().raw'),id=a.run('state.log[0].id');
+ a.run('energyEventForm('+JSON.stringify(id)+')');assert.match(a.run("el('modal').innerHTML"),/name="energyNote" rows="2" maxlength="1000"/);assert.match(a.run("el('modal').innerHTML"),/放松 &lt;测试&gt;/);
+ const marker=()=>a.run('agendaEnergyMarker(state.log[0],LifeCalendar.bounds(),{before:10,after:11,actual:1})');
+ assert.match(marker(),/<div class="agenda-energy-note"><span>具体感受<\/span><p>放松 &lt;测试&gt;<\/p>/);assert.doesNotMatch(marker(),/放松 <测试>/);
+ assert.equal(a.run('valid(JSON.parse(JSON.stringify(state)))'),true);a.run('state=JSON.parse(JSON.stringify(state));migrate(state)');assert.equal(a.run('state.log[0].energyNote'),'放松 <测试>');
+ const edit=note=>a.run('energyEventPut('+JSON.stringify(id)+',d,"休息",1,"light-recovery",null,undefined'+(note===undefined?'':','+JSON.stringify(note))+')');
+ assert.equal(edit(undefined),true);assert.equal(a.run('state.log[0].energyNote'),'放松 <测试>');assert.equal(edit('新的感受'),true);assert.match(marker(),/新的感受/);assert.equal(a.run('energyToday().raw'),ep);
+ assert.equal(edit('   '),true);assert.doesNotMatch(marker(),/agenda-energy-note|具体感受/);assert.equal(a.run('energyToday().raw'),ep);
+ a.run('delete state.log[0].energyNote');assert.doesNotMatch(marker(),/agenda-energy-note/);
 });
