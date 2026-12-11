@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.81/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.82/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.81');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.81');
+ assert.equal(a.run('APP_VERSION'),'0.17.82');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.82');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.81/);
+ assert.match(sw,/lifequest-v17\.82/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1963,8 +1963,8 @@ test('rhythm status keeps historical adjustment and uses compact records after s
  assert.equal(a.run('energyToday().raw'),before);assert.equal(a.run('dayRecord().adjust'),3);
  assert.equal(a.run('dayRecord().mode'),2);
  const html=a.run('rhythmView()');
- assert.match(html,/rhythm-state-summary/);assert.match(html,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(html,/name="adjust"/);
- assert.match(html,/旧版额外调整 \+3 EP/);
+ assert.match(html,/rhythm-state-summary/);assert.doesNotMatch(html,/<details class="rhythm-state-advanced">|name="adjust"/);
+ a.run('rhythmStateEdit()');const editing=a.run('rhythmView()');assert.match(editing,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(editing,/name="adjust"/);assert.match(editing,/旧版额外调整 \+3 EP/);a.run('rhythmStateCancel()');
  a.run('rhythmStateArchive()');const archived=a.run("el('modal').innerHTML");assert.match(archived,/class="journal-note">睡眠不错\n精神良好/);
  assert.match(archived,/当前 33 \/ 30 EP/);a.run('rhythmCycleArchive()');const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
  assert.doesNotMatch(html,/未填写感受/);
@@ -2560,4 +2560,9 @@ test('saved body state stays in its original panel with actual save time and edi
  a.run('rhythmStateEdit()');assert.match(a.run('rhythmView()'),/id="dayform"/);assert.match(a.run('rhythmView()'),/睡眠良好 &lt;记录&gt;/);assert.match(a.run('rhythmView()'),/取消编辑/);
  a.run('rhythmStateCancel()');assert.doesNotMatch(a.run('rhythmView()'),/id="dayform"/);
  a.run('delete state.rhythm.days[date()].stateRecordedAt');assert.match(a.run('rhythmView()'),/时间未保存/);
+});
+
+
+test('saved body state recording time is right aligned',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.rhythm-state-saved-time\{text-align:right;/);
 });
