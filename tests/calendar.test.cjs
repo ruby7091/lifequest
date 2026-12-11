@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.63/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.64/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.63');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.63');
+ assert.equal(a.run('APP_VERSION'),'0.17.64');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.64');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.63/);
+ assert.match(sw,/lifequest-v17\.64/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2395,4 +2395,14 @@ test('fixed calendar rows only display the range and boundary ticks, ordinary ta
  const gap=a.run('agendaGapRow(at(12),at(12,50),b)');
  assert.match(gap,/aria-label="未排程 50分"/);assert.match(gap,/<small>50分<\/small>/);assert.doesNotMatch(gap,/>未排程</);
  assert.deepEqual(a.json('agendaFixedTicks({...item,start:at(9,15),end:at(12,25)},at(9,15),at(12,25),b).map(x=>x.label)'),['09:15','12:25']);
+});
+
+test('gap height distinguishes half-hour and hour gaps while compressing longer spans',()=>{
+ const a=app();
+ const heights=a.json('[15,30,36,50,59,60,120,240,360].map(n=>agendaGapHeight(n))');
+ assert.deepEqual(heights,[32,37,42,53,60,61,84,98,112]);
+ assert.ok(heights[4]/heights[1]>1.5);
+ assert.ok(heights[8]<heights[5]*3);
+ assert.equal(a.run('agendaGapHeight(10,true)'),7);
+ assert.equal(a.run('agendaGapHeight(360,false,9)'),162);
 });
