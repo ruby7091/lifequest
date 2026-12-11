@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.40/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.41/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.40');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.40');
+ assert.equal(a.run('APP_VERSION'),'0.17.41');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.41');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.40/);
+ assert.match(sw,/lifequest-v17\.41/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2179,4 +2179,13 @@ test('exact target has normal confirmation without early-end reasons, zero corre
  try{
   a.run('toggleTimer();now+=25*60000;focusEndForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/请选择结束原因|忘记结束计时/);assert.equal(a.run('finishFocusConfirmed(25)'),true);assert.equal(a.run('tomatoCount()'),1);a.run('closeModal();toggleTimer();now+=30*60000;focusEndForm()');assert.equal(a.run('finishFocusConfirmed(0,true)'),true);assert.equal(a.run('state.focusMinutes-before'),25);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('tomatoCount()'),1);assert.equal(a.run('state.poisonTomatoes'),0);
  }finally{a.run('Date.now=oldNow')}
+});
+
+
+test('global focus strip reuses configured element glyph and displays a clear pause mark without changing timer state',()=>{
+ const a=app();a.run("page='tasks';state.cats[1]='📚 木 · 学习';state.timer.cat=1;state.timer.task='';state.timer.duration=25;state.timer.remaining=1500;state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+600000;var before=JSON.stringify(state);renderGlobalFocus()");
+ assert.match(a.run("el('global-focus-element').innerHTML"),/📚/);assert.equal(a.run("el('global-focus-pause').hidden"),true);assert.equal(a.run('JSON.stringify(state)'),a.run('before'));
+ a.run("state.cats[1]='木 · 学习';renderGlobalFocus()");assert.match(a.run("el('global-focus-element').innerHTML"),/<svg/);
+ a.run("state.timer.end=null;state.timer.remaining=-720;renderGlobalFocus()");assert.equal(a.run("el('global-focus-pause').hidden"),false);assert.equal(a.run("el('global-focus-clock').textContent"),'+12:00');
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#global-focus \.global-focus-status\{position:absolute;[^}]*clip-path:inset\(50%\)/);assert.match(css,/#global-focus \.global-focus-clock\{[^}]*font-size:18px;font-weight:500/);assert.match(css,/#global-focus \.global-focus-pause svg\{width:20px;height:20px/);assert.match(css,/#global-focus \.global-focus-clock\.focus-paused\{color:#97856B\}/);assert.match(css,/#global-focus \.global-focus-name\{[^}]*font-size:15px;font-weight:400/);
 });
