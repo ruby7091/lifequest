@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.92/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.93/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.92');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.92');
+ assert.equal(a.run('APP_VERSION'),'0.17.93');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.93');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.92/);
+ assert.match(sw,/lifequest-v17\.93/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2752,4 +2752,12 @@ test('behavior setup uses compact choices and automatic count and minute units',
  assert.equal(a.run("nodes['[data-behavior-unit]'].hidden"),false);assert.equal(a.run("nodes['[data-behavior-target-unit]'].textContent"),'杯/周');
  a.run("controls.metric.value='minutes';controls.direction.value='observe';behaviorFormRefresh(form)");
  assert.equal(a.run("nodes['[data-behavior-unit]'].hidden"),true);assert.equal(a.run("nodes['[data-behavior-rewards]'].hidden"),true);assert.equal(a.run("nodes['[data-behavior-target-unit]'].textContent"),'分钟/周');assert.equal(a.run('controls.unit.value'),'杯');
+});
+
+
+test('primary page descriptions share the reward introduction typography without adding new copy',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ for(const view of ['journeyView','rhythmView','shopView','bagView','profileView'])assert.match(a.run(view+'()'),/<p class="page-intro">[^<]+<\/p>/);
+ for(const view of ['tasksView','focusView'])assert.doesNotMatch(a.run(view+'()'),/class="page-intro"/);
+ assert.match(css,/main \.page-intro\{font-size:12px;line-height:1.4;margin:3px 0 6px;color:var\(--muted\);font-weight:400\}/);
 });

@@ -47,7 +47,7 @@ function journeyPlan(p,f){if(!p.total||f.remaining<=0||f.cap<=0)return '';let n=
 const jf=n=>Number.isFinite(n)?Number(n.toFixed(2)).toString():'—';
 function journeyView(){
  let items=state.journeys;
- return '<section class="journey-page"><div class="subtle">JOURNEY</div><h1>我的旅程</h1><p class="journey-intro">每一段旅程，都是一个等待滋养的生命。</p><div class="garden-tools"><button onclick="gardenDex()">生物图鉴 · '+state.gardenCollection.length+'/'+gardenSpecies.length+'</button><button onclick="gardenShop()">种子商店</button></div><div class="journey-heading"><h2>长期项目</h2></div>'+gardenSection(items,p=>{
+ return '<section class="journey-page"><div class="subtle">JOURNEY</div><h1>我的旅程</h1><p class="page-intro">每一段旅程，都是一个等待滋养的生命。</p><div class="garden-tools"><button onclick="gardenDex()">生物图鉴 · '+state.gardenCollection.length+'/'+gardenSpecies.length+'</button><button onclick="gardenShop()">种子商店</button></div><div class="journey-heading"><h2>长期项目</h2></div>'+gardenSection(items,p=>{
  let f=jforecast(p),percent=p.total?Math.min(100,f.done/p.total*100):0;
  let complete=p.total&&f.remaining===0;
  return '<article class="card journey-card"><div class="flex between journey-card-head"><div class="grow"><h3>'+esc(p.name)+'</h3><p>'+esc(state.cats[p.cat])+' · '+(p.total?jf(f.done)+' / '+jf(p.total)+' '+esc(p.unit):'等待设置总量')+'</p></div><button class="ghost" onclick="journeyForm(\''+p.id+'\')">设置 ›</button></div>'+gardenCard(p)+
