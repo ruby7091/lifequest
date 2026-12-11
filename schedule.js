@@ -281,7 +281,7 @@ function energyEventRows(day=date()){return state.log.filter(l=>l.type==='energy
 function energyEventNames(){return [...new Set([...energyEventDefaults,...state.log.filter(l=>l.type==='energy_event').slice(0,30).map(l=>String(l.text||'').trim()).filter(Boolean)])]}
 // Feeling-to-EP mapping is independent of task duration.
 const energyEventFeelings=[
- ['deep-recovery','🌿','深度恢复','明显恢复精力，重新有活力',5],
+ ['deep-recovery','🌿','中度恢复','明显恢复精力，重新有活力',5],
  ['light-recovery','🪷','轻度恢复','放松了一些，比之前更有精神',2],
  ['neutral','🫧','能量持平','没有明显的精力变化',0],
  ['light-drain','🕯️','轻度消耗','有一点累，不影响接下来的事情',-1],
