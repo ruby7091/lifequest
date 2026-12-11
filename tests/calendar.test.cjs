@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.21/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.22/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.21');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.21');
+ assert.equal(a.run('APP_VERSION'),'0.17.22');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.22');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.21/);
+ assert.match(sw,/lifequest-v17\.22/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1913,13 +1913,17 @@ test('energy event editor uses compact two-column event and time fields with sep
  const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
  assert.match(html,/type="hidden" name="eventMode" value="point"/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
  assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
- assert.match(html,/energy-event-current flex between/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
+ assert.match(html,/energy-event-current flex between/);assert.match(html,/<span>当前剩余能量<\/span><strong>\d+(?:\.\d+)? EP<\/strong>/);assert.doesNotMatch(html,/<strong>\d+\s*\/\s*\d+ EP<\/strong>/);
+ const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> EP<\/small>/);assert.doesNotMatch(home,/<small> \/ \d+ EP<\/small>/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.energy-event-fields\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\)/);
  assert.match(css,/#energy-event-form \.energy-event-option>span\{[^}]*min-height:44px/);
  assert.match(css,/\.energy-event-current strong\{color:#9B85C4/);
+ assert.match(css,/\.energy-event-fields>\.energy-event-name\{[^}]*grid-template-rows:18px 46px;row-gap:5px/);
+ assert.match(css,/\.energy-event-fields:not\(\.is-period\) \.energy-event-time-grid\.actual-time-grid>\.energy-event-end\{grid-template-rows:46px;min-height:46px/);
+ assert.match(css,/\.energy-event-fields\.is-period \.energy-event-time-grid\.actual-time-grid>\.field\{grid-template-rows:18px 46px;row-gap:6px/);
 });
 
 
