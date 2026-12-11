@@ -18,7 +18,7 @@ function journeyMigrate(s){
   let total=jclamp(p.total,0,100000),baseline=jclamp(p.baseline,0,total),ids=new Set();
   let records=(Array.isArray(p.records)?p.records:[]).filter(r=>r&&typeof r==='object'&&Number.isFinite(jord(r.day))).map(r=>{
    let rid=jid(r.id)&&!ids.has(r.id)?r.id:uid();ids.add(rid);
-   return {id:rid,day:r.day,minutes:jclamp(r.minutes,0,1440),quantity:jclamp(r.quantity,0,100000),note:jtxt(r.note,10000),focusId:jid(r.focusId)?r.focusId:'',energy:jnum(r.energy),rewarded:!!r.rewarded,activityType:typeof r.activityType==='string'?r.activityType:''};
+   return {id:rid,day:r.day,minutes:jclamp(r.minutes,0,jid(r.focusId)?Number.MAX_SAFE_INTEGER:1440),quantity:jclamp(r.quantity,0,100000),note:jtxt(r.note,10000),focusId:jid(r.focusId)?r.focusId:'',energy:jnum(r.energy),rewarded:!!r.rewarded,activityType:typeof r.activityType==='string'?r.activityType:''};
   });
   return {id,name:jtxt(p.name||'未命名旅程',100),cat:Math.round(jclamp(p.cat,0,6)),unit:jtxt(p.unit||'小节',30),total,baseline,start:Number.isFinite(jord(p.start))?p.start:date(),target:Number.isFinite(jord(p.target))?p.target:'',unitMinutes:jclamp(p.unitMinutes,1,1440),sessionMinutes:Math.round(jclamp(p.sessionMinutes,1,180)),frequency:Math.round(jclamp(p.frequency,1,7)),weekdays:Array.isArray(p.weekdays)?[...new Set(p.weekdays.filter(d=>Number.isInteger(d)&&d>=0&&d<=6))]:[],cap:jclamp(p.cap,.1,100000),level:[-3,-2,-1,0].includes(p.level)?p.level:-2,records,...gardenFields(p)};
  });
