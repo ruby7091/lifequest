@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.47/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.48/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.47');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.47');
+ assert.equal(a.run('APP_VERSION'),'0.17.48');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.48');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.47/);
+ assert.match(sw,/lifequest-v17\.48/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2236,4 +2236,13 @@ test('linked focus uses custom time only when real timestamps match settled minu
  a.run("state.log=[{...l,date:date(),sessionStartedAt:+new Date(date()+'T00:00:00'),sessionEndedAt:+new Date(date()+'T00:00:00')+20*60000}];taskCompletionForm('actualfocus')");
  if(a.run("Date.now()>=state.log[0].sessionEndedAt")){
  const html=a.run("el('modal').innerHTML");assert.match(html,/name="timeMode" value="custom" checked/);assert.match(html,/name="actualStart"[^>]*value="00:00"/);assert.match(html,/name="actualEnd"[^>]*value="00:20"/);assert.match(html,/已采用关联专注 20 分钟/);assert.match(html,/仅记时长/);}
+});
+
+test('rhythm energy trend displays recorded aggregates and ledger is on demand',()=>{
+ const a=app();
+ a.run("state.log=[{id:'meal',type:'energy_event',date:date(),text:'测试午餐',energy:2,time:Date.now()},{id:'task',type:'task',date:date(),text:'测试备课',energy:-3,time:Date.now()-60000},{id:'neutral',type:'energy_event',date:date(),text:'持平记录',energy:0,time:Date.now()-120000},{id:'old',type:'energy_event',date:addPlanDays(date(),-1),text:'昨天',energy:20},{type:'behavior_week',date:date(),energy:10}]");
+ assert.deepEqual(a.json('energyLedgerSummary()'),{recovery:2,drain:3,net:-1,count:3,positive:1,negative:1,neutral:1});
+ let view=a.run('rhythmView()');assert.match(view,/energy-trend-summary/);assert.match(view,/energy-gridline/);assert.match(view,/onclick="energyLedgerModal\(\)"/);assert.match(view,/3 条记录 · 1 次恢复 · 1 次消耗 · 1 次持平/);assert.doesNotMatch(view,/class="energy-ledger-row"/);
+ a.run('energyLedgerModal()');let html=a.run("el('modal').innerHTML");assert.match(html,/测试午餐/);assert.match(html,/测试备课/);assert.match(html,/energyEventForm\('meal'\)/);assert.doesNotMatch(html,/昨天/);
+ a.run("state.log=[];energyLedgerModal()");assert.match(a.run("el('modal').innerHTML"),/今日暂无能量记录/);
 });
