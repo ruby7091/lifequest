@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.89/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.90/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.89');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.89');
+ assert.equal(a.run('APP_VERSION'),'0.17.90');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.90');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.89/);
+ assert.match(sw,/lifequest-v17\.90/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1884,7 +1884,7 @@ test('energy event choices show only emoji and subjective descriptions without E
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/明显恢复精力，重新有活力/);assert.match(html,/有一点累，不影响接下来的事情/);
  assert.doesNotMatch(html,/深度恢复|轻度恢复|能量持平|轻度消耗|中度消耗|重度消耗|系统自动换算|energy-event-value/);
- assert.match(html,/自定义数值（高级）/);assert.match(html,/id="energy-event-amount" hidden/);
+ assert.match(html,/<legend>.*自定义数值 .*<\/legend>/);assert.doesNotMatch(html,/自定义数值（高级）/);assert.match(html,/id="energy-event-amount" hidden/);
  assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-option>span\{display:flex;align-items:center/);assert.match(css,/\.energy-event-description\{[^}]*overflow-wrap:anywhere/);
 });
@@ -2686,4 +2686,17 @@ test('today shortcuts share one row and retain full native details',()=>{
 test('energy event behavior tags follow specific feeling notes',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'}];energyEventForm()");
  const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('name="energyNote"')<html.indexOf('class="energy-event-behaviors"'));assert.ok(html.indexOf('class="energy-event-behaviors"')<html.indexOf('保存能量变化'));
+});
+
+
+test('energy custom value entry stays in the feeling heading and toggles its amount field',()=>{
+ const a=app(),html=a.run("energyEventFeelingMarkup('',null)");
+ assert.match(html,/<legend><span class="energy-event-feeling-heading"><span>这件事让你感觉怎么样？<\/span><label class="energy-event-custom-choice">/);
+ assert.equal((html.match(/name="feeling"/g)||[]).length,7);
+ assert.ok(html.indexOf('自定义数值')<html.indexOf('class="energy-event-option"'));
+ a.run("var f={elements:{feeling:{value:'custom'},amount:{disabled:true,required:false}}};energyEventFeelingChanged(f)");
+ assert.equal(a.run("el('energy-event-amount').hidden"),false);assert.equal(a.run('f.elements.amount.required'),true);
+ a.run("f.elements.feeling.value='medium-drain';energyEventFeelingChanged(f)");
+ assert.equal(a.run("el('energy-event-amount').hidden"),true);assert.equal(a.run('f.elements.amount.disabled'),true);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-feeling-heading\{display:flex;align-items:center;justify-content:space-between/);
 });
