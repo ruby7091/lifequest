@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.37/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.38/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.37');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.37');
+ assert.equal(a.run('APP_VERSION'),'0.17.38');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.38');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.37/);
+ assert.match(sw,/lifequest-v17\.38/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2138,11 +2138,11 @@ test('home add menu uses four ordered retro line icons with original actions and
  assert.deepEqual([...html.matchAll(/data-add-icon="[^"]+" style="color:(#[A-Fa-f0-9]+)"/g)].map(m=>m[1]),['#748675','#9582B5','#748A91','#A58D61']);
  assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="closeModal\(\);switchPage\(/);assert.match(html,/onclick="journeyForm\(\)"/);
  assert.equal((html.match(/data-add-icon=/g)||[]).length,4);assert.doesNotMatch(html,/计划接下来做的事|记录实际能量感受|记录次数、时长与数量|开启长期项目/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.add-menu\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/\.add-menu-icon\{display:block;width:28px;height:28px/);assert.deepEqual(a.json('state'),before);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.add-menu\{display:grid;grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/\.add-menu-icon\{display:block;width:26px;height:26px/);assert.match(css,/\.quick-add-popover\{[^}]*width:min\(164px/);assert.match(css,/\.quick-add-popover \.add-menu>button\{[^}]*flex-direction:row;[^}]*min-height:52px;[^}]*font-size:16px/);assert.match(css,/\.quick-add-popover \.add-menu>button\+button\{border-top:1px solid var\(--line\)/);assert.deepEqual(a.json('state'),before);
 });
 
 
 test('home quick add popover anchors 12px above FAB and follows active focus strip',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");assert.match(html,/class="quick-add-overlay"/);assert.match(html,/class="quick-add-popover" role="dialog" aria-label="添加记录"/);assert.doesNotMatch(html,/class="sheet|class="overlay"/);assert.match(html,/if\(event.target===this\)closeModal\(\)/);assert.equal((html.match(/data-add-icon=/g)||[]).length,4);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.quick-add-popover\{position:absolute;right:[^;]+;bottom:calc\(152px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/body\.global-focus-visible \.quick-add-popover\{bottom:calc\(200px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/\.quick-add-popover \.add-menu>button\{[^}]*font-size:14px/);assert.match(css,/\.quick-add-popover::after\{/);a.run('closeModal()');assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(a.json('state'),before);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.quick-add-popover\{position:absolute;right:[^;]+;bottom:calc\(152px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/body\.global-focus-visible \.quick-add-popover\{bottom:calc\(200px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/\.quick-add-popover \.add-menu>button\{[^}]*font-size:16px/);assert.match(css,/\.quick-add-popover::after\{/);a.run('closeModal()');assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(a.json('state'),before);
 });
