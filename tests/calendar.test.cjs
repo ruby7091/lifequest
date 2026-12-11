@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.69/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.70/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.69');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.69');
+ assert.equal(a.run('APP_VERSION'),'0.17.70');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.70');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.69/);
+ assert.match(sw,/lifequest-v17\.70/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2034,9 +2034,12 @@ test('optional energy duration settles once at end, survives reload and can be r
 });
 test('focus density is continuous, monotonic and preserves shared clock mapping',()=>{
  const a=app();a.run("var n=1000000000,m=60000");
- assert.ok(Math.abs(a.run('agendaFocusScale(n,n+180*m,n)')-1.6)<1e-8);
+ assert.ok(Math.abs(a.run('agendaFocusScale(n,n+60*m,n)')-1.225)<1e-8);
  assert.ok(Math.abs(a.run('agendaFocusScale(n-120*m,n-60*m,n)')-.78)<1e-8);
- assert.ok(Math.abs(a.run('agendaFocusScale(n+270*m,n+330*m,n)')-.85)<1e-8);
+ assert.ok(Math.abs(a.run('agendaFocusScale(n+60*m,n+120*m,n)')-.85)<1e-8);
+ assert.ok(a.run('agendaFocusScale(n,n+30*m,n)')>a.run('agendaFocusScale(n+30*m,n+60*m,n)'));
+ assert.ok(a.run('agendaFocusScale(n-30*m,n,n)')>a.run('agendaFocusScale(n-60*m,n-30*m,n)'));
+ assert.ok(Math.abs(a.run('agendaFocusMeasure(n-90*m,n+90*m,n)-agendaFocusMeasure(n-90*m,n,n)-agendaFocusMeasure(n,n+90*m,n)'))<1e-6);
  assert.ok(a.run('agendaFocusPosition(n-60*m,n+60*m,n,n)')<50);
  assert.equal(a.run('agendaFocusPosition(n,n+60*m,n,n)'),0);
  assert.equal(a.run('agendaFocusPosition(n,n+60*m,n+60*m,n)'),100);
@@ -2420,8 +2423,8 @@ test('gap rows share the moving focus scale while retaining compact base proport
  a.run("var b=LifeCalendar.bounds(new Date(2099,0,1,12)),n=b.start+12*3600000,m=60000");
  const height=expr=>Number(a.run(expr).match(/--gap-height:(\d+)px/)[1]);
  assert.equal(height("agendaGapRow(n,n+30*m,b)"),24);
- assert.equal(height("agendaGapRow(n,n+30*m,b,false,true,{focusNow:n,hours:[]})"),38);
- assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),112);
+ assert.equal(height("agendaGapRow(n,n+30*m,b,false,true,{focusNow:n,hours:[]})"),35);
+ assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),86);
  assert.equal(height("agendaGapRow(n-120*m,n-90*m,b,false,false,{focusNow:n,hours:[]})"),20);
  assert.equal(height("agendaGapRow(n-120*m,n-61*m,b,false,false,{focusNow:n,hours:[]})"),54);
  assert.equal(height("agendaGapRow(n+300*m,n+359*m,b,false,true,{focusNow:n,hours:[]})"),59);
@@ -2429,7 +2432,7 @@ test('gap rows share the moving focus scale while retaining compact base proport
  const future=a.run("agendaTimelineRows([],b,false,n)");
  assert.equal(Number(future.match(/--gap-height:(\d+)px/)[1]),a.run("agendaGapHeight(1440,false,13)"));
  const live=a.run("agendaTimelineRows([],b,true,n,{start:n,end:n+30*m,closed:false})");
- assert.match(live,/--gap-height:38px/);
+ assert.match(live,/--gap-height:35px/);
 });
 
 test('older timeline entries become denser without shrinking the near-current focus window',()=>{
@@ -2438,7 +2441,7 @@ test('older timeline entries become denser without shrinking the near-current fo
  assert.deepEqual(a.json('[0,60,90,120,300].map(d=>agendaPastDensity(n-d*m,n))'),[1,1,.875,.75,.75]);
  const height=expr=>Number(a.run(expr).match(/--gap-height:(\d+)px/)[1]);
  assert.equal(height("agendaGapRow(n-240*m,n-181*m,b,false,false,{focusNow:n,hours:[]})"),41);
- assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),112);
+ assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),86);
  assert.equal(height("agendaGapRow(n-60*m,n-30*m,b,false,false,{focusNow:n,hours:[]})"),a.run("agendaGapHeight(30,false,0,agendaFocusScale(n-60*m,n-30*m,n))"));
  const row=a.run("agendaTimeRow(item,b,null,{focusNow:n})");
  assert.match(row,/data-compact-past="true"/);

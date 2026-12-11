@@ -98,7 +98,8 @@ function agendaRangeLabel(start,end,b){return agendaClock(start,b)+' – '+(end=
 function agendaFocusMeasure(start,end,now){if(!(end>start))return 0;if(!Number.isFinite(now))return end-start;
  const minute=60000, x=(start-now)/minute,y=(end-now)/minute;
  const smooth=t=>t*t*t-.5*t*t*t*t;
- const primitive=t=>t<=-60?.78*(t+60):t<=0?.78*(t+60)+.82*60*smooth((t+60)/60):t<=180?71.4+1.6*t:t<=270?359.4+1.6*(t-180)-.75*90*smooth((t-180)/90):469.65+.85*(t-270);
+ // The magnified window is now exactly one hour on either side of the current time.
+ const primitive=t=>t<=-60?.78*(t+60):t<=0?.78*(t+60)+.82*60*smooth((t+60)/60):t<=60?71.4+1.6*t-.75*60*smooth(t/60):144.9+.85*(t-60);
  return Math.max(0,(primitive(y)-primitive(x))*minute)
 }
 function agendaFocusScale(start,end,now){return end>start?agendaFocusMeasure(start,end,now)/(end-start):1}
