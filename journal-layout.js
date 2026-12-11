@@ -28,4 +28,14 @@ function focusRecordMeta(l){let time=focusRecordTime(l),meta=[time,state.cats[l.
 function focusRecordHeader(l){return '<div class="focus-record-heading"><h3>'+esc(focusRecordTitle(l))+'</h3><div class="journal-day"><time>'+esc(journalDateLabel(l.date))+'</time></div>'+focusRecordMeta(l)+'</div>'}
 function focusJournalCard(l){let has=typeof l.note==='string'&&l.note.trim(),left=journalAction(has?'编辑想法':'写下想法',has?'pencil':'plus','focusNoteForm',[l.id],true),right=has?journalAction('转为待办','plus','focusNoteTask',[l.id]):'';return journalCard(focusRecordTitle(l),focusRecordMeta(l),l.note,l.tags,journalActions(left,right))}
 function journeyJournalCard(p,r){let l=r.focusId?state.log.find(x=>x.id===r.focusId):null,note=r.focusId?(l?.note||r.note||''):r.note||'',left=r.focusId?journalAction(note.trim()?'编辑专注记录':'写下想法',note.trim()?'pencil':'plus','focusNoteForm',[r.focusId],true):journalAction(note.trim()?'编辑记录':'写下想法',note.trim()?'pencil':'plus','journeyEditRecord',[p.id,r.id],true);return journalCard(jf(r.quantity)+' '+p.unit,journalMeta(journalDuration(r.minutes),r.focusId?journalEnergy(l||r):''),note,l?.tags,journalActions(left))}
-function rhythmJournal(){let days=Object.keys(state.rhythm.days).sort().reverse().slice(0,14);return days.length?'<div class="journal-list rhythm-journal">'+journalGroups(days,k=>k,k=>{let x=state.rhythm.days[k];return '<article class="journal-card journal-state-card">'+journalMeta('<span>起始能量</span>','<span class="journal-ep ep-neutral">'+esc(x.initial)+' EP</span>')+(journalNote(x.notes)||'<small class="journal-empty">未填写感受</small>')+'</article>'})+'</div>':'<p class="journal-empty">暂无手动记录。</p>'}
+function rhythmJournal(){
+ const days=Object.keys(state.rhythm.days).filter(validPlanDay).sort().reverse().slice(0,14);
+ return days.length?'<div class="journal-list rhythm-journal">'+days.map(k=>{
+  const x=state.rhythm.days[k],e=reflectEnergyDay(k),mode=Number.isInteger(x.mode)&&x.mode>=0&&x.mode<4?dailyIcons[x.mode]+' '+dailyModes[x.mode]:'',season=/^[0-3]$/.test(String(x.season))?seasonInfo[Number(x.season)][1]:'';
+  return '<article class="journal-card journal-state-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><strong>'+(e.known?'起始 '+e.initial+' EP':'起始能量未记录')+'</strong></div><div class="rhythm-record-meta">'+(mode?'<span>'+esc(mode)+'</span>':'')+(e.known?'<span>'+(k===date()?'当前':'记录余额')+' '+Math.max(0,e.raw)+' / '+e.cap+' EP</span>':'')+(season?'<span>'+esc(season)+'</span>':'')+'</div>'+journalNote(x.notes)+'</article>';
+ }).join('')+'</div>':'<p class="journal-empty">暂无状态记录。</p>';
+}
+function rhythmCycleJournal(){
+ const days=state.rhythm.starts.filter(validPlanDay).slice().sort().reverse();
+ return days.length?'<div class="journal-list rhythm-cycle-journal">'+days.map(k=>'<article class="journal-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><button type="button" class="ghost" onclick="removeStart(\''+k+'\')">删除</button></div></article>').join('')+'</div>':'<p class="journal-empty">暂无历史记录。</p>';
+}
