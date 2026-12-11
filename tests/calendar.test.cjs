@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.39/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.40/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -158,9 +158,9 @@ test('journey rolling estimate distinguishes actual and planned pace and respect
 test('journey session settlement links a note and progress once, ordinary focus still no EP',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.noteDraft='synthetic thought';");
  const before=a.json('[state.coins,state.xp,energyToday().raw]');
- a.run('tick();tick()');assert.equal(a.run('state.coins'),before[0]+27);assert.equal(a.run('state.xp'),before[1]+27);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
+ a.run('tick();tick();focusPause();finishFocusConfirmed(30)');assert.equal(a.run('state.coins'),before[0]+27);assert.equal(a.run('state.xp'),before[1]+27);assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);assert.equal(a.run('state.log[0].note'),'synthetic thought');assert.equal(a.run('state.log[0].notePending'),true);
  a.run("saveFocusDraft(state.log[0].id,'edited');skipFocusNote(state.log[0].id)");assert.equal(a.run('state.log[0].note'),'edited');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.coins'),before[0]+27);
- a.run("state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
+ a.run("state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick();focusPause();finishFocusConfirmed(30)");assert.equal(a.run('energyToday().raw'),before[2]-2);assert.equal(a.run('state.journeys[0].records.length'),1);
 });
 
 test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.39');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.39');
+ assert.equal(a.run('APP_VERSION'),'0.17.40');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.40');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.39/);
+ assert.match(sw,/lifequest-v17\.40/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -254,7 +254,7 @@ test('existing fixed tasks stay fixed, explicit conversion preserves historical 
  assert.equal(app(a.json('state')).run('state.rewardSettings.coins[1]'),3);
 });
 test('linked focus logs minutes without duplicate payout, legacy credits offset later task reward',()=>{
- const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");
+ const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick();focusPause();finishFocusConfirmed(30)");
  assert.equal(a.run('state.coins'),0);assert.equal(a.run('state.xp'),0);assert.equal(a.run('state.focusMinutes'),30);assert.equal(a.run('state.log[0].minutes'),30);
  a.run("state.log.push({type:'focus',taskId:'linked',date:date(),coins:5,xp:4});complete('linked',{minutes:60,energy:-4})");
  assert.equal(a.run('state.coins'),25);assert.equal(a.run('state.xp'),26);
@@ -515,7 +515,7 @@ test('repeating tasks only lock a random receipt for the same occurrence; focus 
  assert.ok(a.run('lockedReceipt(state.tasks[0])'));
  assert.equal(a.run("lockedReceipt(state.tasks[0],'2000-01-01')"),null);
  a.run("state.timer.task='daily'");assert.deepEqual(a.json('timerRewardRange(state.timer)'),{coins:[0,0],xp:[0,0]});
- a.run("state.timer.task='';state.timer.cat=0;state.timer.duration=60;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick()");
+ a.run("state.timer.task='';state.timer.cat=0;state.timer.duration=60;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick();focusPause();finishFocusConfirmed(60)");
  assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].type'),'focus');assert.equal(a.run('receiptValid(state.log[0].rewardReceipt)'),true);assert.equal(a.run('state.focusMinutes'),60);
 });
 test('task reward choice validation, legacy migration and settings controls',()=>{
@@ -1397,7 +1397,7 @@ test('all species use unique mature emoji and appropriate six-stage category cop
  a.run('p.baseline=10;save()');assert.equal(a.run('gardenState(p).icon'),'🪸');assert.deepEqual(a.json('state.gardenCollection'),['coral']);a.run('p.baseline=5;save()');assert.deepEqual(a.json('state.gardenCollection'),['coral']);assert.equal(a.run('gardenState(p).icon'),'');
 });
 test('timer and rewarded manual focus issue tomatoes exactly once; nonrewarded manual focus does not',()=>{
- const a=app();a.run("state.tomatoHalfUnits=0;state.timer.duration=45;state.timer.remaining=2700;state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-2700000;tick();tick()");
+ const a=app();a.run("state.tomatoHalfUnits=0;state.timer.duration=45;state.timer.remaining=2700;state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-2700000;tick();tick();focusPause();finishFocusConfirmed(45)");
  assert.equal(a.run('tomatoCount()'),1.5);a.run("closeModal();state.log=[];var d={name:'reading',minutes:20,cat:1,subject:'',tags:[],reward:true}");assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('recordManualFocus(d)'),false);assert.equal(a.run('tomatoCount()'),2);assert.ok(a.run('recordManualFocus({...d,name:"other",reward:false})'));assert.equal(a.run('tomatoCount()'),2);
 });
 
@@ -1411,7 +1411,7 @@ test('early finish while running, cancellation, mistake eligibility and expirati
  const a=app();a.run("state.log=[];state.timer.duration=60;state.timer.remaining=3600;state.timer.end=Date.now()+900000;state.timer.sessionStartedAt=Date.now()-2700000;state.tomatoHalfUnits=0;var before=state.focusMinutes");
  a.run('focusEndForm()');assert.equal(a.run('state.timer.end'),null);assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/请选择结束原因/);assert.match(a.run("el('modal').innerHTML"),/取消并继续专注/);assert.equal(a.run('state.poisonTomatoes'),0);a.run('closeModal();toggleTimer()');assert.ok(a.run('state.timer.end'));
  assert.equal(a.run('discardFocusMistake()'),false);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[0,0,0]);
- a.run('state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-3600000');assert.equal(a.run('finishFocusEarly("distracted")'),false);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[60,2,0]);a.run('tick()');assert.equal(a.run('tomatoCount()'),2);
+ a.run('state.timer.end=Date.now()-1;state.timer.sessionStartedAt=Date.now()-3600000');assert.equal(a.run('finishFocusEarly("distracted")'),false);a.run('tick();tick()');assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[0,0,0]);a.run('focusPause();finishFocusConfirmed(60);tick()');assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes]'),[60,2,0]);
 });
 test('poison purification is atomic, persists, and never affects other resources',()=>{
  const a=app();a.run('state.poisonTomatoes=3;state.tomatoHalfUnits=9;var before=[state.coins,state.xp,...state.attr,energyToday().raw]');
@@ -1669,7 +1669,7 @@ test('prior-day pending backfill survives reload and settles once on original da
 test('repeat time and duration overrides affect only one day and survive reload',()=>{const a=app();a.run("state.tasks=[{id:'repeat',...quickTaskDraft('阅读',30,'daily'),done:'',planTime:'08:00'}];var tomorrow=addPlanDays(date(),1)");assert.equal(a.run("saveTaskSchedule('repeat','10:00',45)"),true);assert.equal(a.run('state.tasks[0].minutes'),30);assert.equal(a.run('state.tasks[0].planTime'),'08:00');assert.equal(a.run('plannedMinutes(state.tasks[0])'),45);assert.equal(a.run('plannedMinutes(state.tasks[0],tomorrow)'),30);assert.equal(a.run('displayedPlacement(state.tasks[0]).end-displayedPlacement(state.tasks[0]).start'),2700000);const b=app(a.json('state'));assert.equal(b.run('plannedMinutes(state.tasks[0])'),45);assert.equal(b.run('planSnapshot(state.tasks[0]).minutes'),45)});
 test('late deadline confirmation is shared by scheduling and adding to today',()=>{const a=app();a.run("state.tasks=[{id:'late',...quickTaskDraft('逾期任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),-1)}]");let prompts=0;a.context.confirm=()=>{prompts++;return false};assert.equal(a.run("saveTaskSchedule('late','10:00',30)"),false);assert.equal(a.run("addTaskToday('late')"),false);assert.equal(prompts,2);assert.equal(a.run('state.tasks[0].planTime'),undefined)});
 
-test('late journey focus retains the original activity day and EP rather than changing today',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),end=+new Date(yesterday+'T23:30:00');state.rhythm.days[yesterday]={initial:40,cap:40,adjust:0};state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=end;state.timer.sessionStartedAt=end-1800000");a.run('tick();tick()');assert.equal(a.run('state.log[0].date'),a.run('yesterday'));assert.equal(a.run('state.journeys[0].records[0].day'),a.run('yesterday'));assert.equal(a.run('reflectEnergyDay(yesterday).raw'),38);assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.journeys[0].records.length'),1)});
+test('late journey focus retains the original activity day and EP rather than changing today',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),end=+new Date(yesterday+'T23:30:00');state.rhythm.days[yesterday]={initial:40,cap:40,adjust:0};state.journeys[0].total=10;state.timer.journeyId=state.journeys[0].id;state.timer.duration=30;state.timer.remaining=0;state.timer.end=end;state.timer.sessionStartedAt=end-1800000");a.run("tick();tick();settleFocusSession(30,'',end)");assert.equal(a.run('state.log[0].date'),a.run('yesterday'));assert.equal(a.run('state.journeys[0].records[0].day'),a.run('yesterday'));assert.equal(a.run('reflectEnergyDay(yesterday).raw'),38);assert.equal(a.run('energyToday().raw'),40);assert.equal(a.run('state.journeys[0].records.length'),1)});
 test('actual failed completion stays recoverable without a false success toast',()=>{const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',30),done:''}];save()");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run("complete('work',{minutes:30,energy:-2})");assert.equal(a.storage.get('lifequest-v1'),before);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);assert.doesNotMatch(a.run("el('toast').innerHTML"),/任务完成/);assert.equal(JSON.parse(a.storage.get(a.run('storageRecoveryKey'))).log[0].taskId,'work');a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run('save()'),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).log.filter(l=>l.taskId==='work').length,1)});
 test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
 test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
@@ -2145,4 +2145,38 @@ test('home add menu uses four ordered retro line icons with original actions and
 test('home quick add popover anchors 12px above FAB and follows active focus strip',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");assert.match(html,/class="quick-add-overlay"/);assert.match(html,/class="quick-add-popover" role="dialog" aria-label="添加记录"/);assert.doesNotMatch(html,/class="sheet|class="overlay"/);assert.match(html,/if\(event.target===this\)closeModal\(\)/);assert.equal((html.match(/data-add-icon=/g)||[]).length,4);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.quick-add-popover\{position:absolute;right:[^;]+;bottom:calc\(152px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/body\.global-focus-visible \.quick-add-popover\{bottom:calc\(200px \+ env\(safe-area-inset-bottom\)\)/);assert.match(css,/\.quick-add-popover \.add-menu>button\{[^}]*font-size:16px/);assert.match(css,/\.quick-add-popover::after\{/);a.run('closeModal()');assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(a.json('state'),before);
+});
+
+
+test('focus target becomes overtime once, no automatic settlement, and pause/resume/reload keep effective time',()=>{
+ const a=app();a.run("var oldNow=Date.now,now=+new Date(date()+'T12:00:00');Date.now=()=>now;state.log=[];state.timer.duration=25;state.timer.remaining=1500;state.timer.task='';state.timer.journeyId='';state.tomatoHalfUnits=0;var before=state.focusMinutes");
+ try{
+  a.run('toggleTimer();now+=25*60000;tick();tick()');assert.equal(a.run('focusClockText()'),'+00:00');assert.equal(a.run('state.timer.goalNotified'),true);assert.equal(a.run('state.log.length'),0);assert.equal(a.run('tomatoCount()'),0);
+  a.run('now+=12*60000;tick()');assert.equal(a.run('focusClockText()'),'+12:00');assert.equal(a.run('focusElapsedMinutes()'),37);assert.match(a.run('focusView()'),/已达目标 · 继续专注/);assert.match(a.run('focusView()'),/实际专注 37 分钟/);
+  a.run("page='tasks';renderGlobalFocus()");assert.equal(a.run("el('global-focus-clock').textContent"),'+12:00');
+  a.run('focusControl();now+=8*60000;tick()');assert.equal(a.run('focusClockText()'),'+12:00');assert.equal(a.run('state.timer.remaining'),-720);assert.equal(a.run('valid(state)'),true);
+  const b=app(a.json('state'));assert.equal(b.run('focusClockText()'),'+12:00');assert.equal(b.run('focusElapsedMinutes()'),37);assert.equal(b.run('state.timer.goalNotified'),true);assert.equal(b.run('valid(state)'),true);
+  a.run('focusResume();now+=8*60000;tick();focusEndForm()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/一直在专注/);assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);assert.equal(a.run('state.timer.end'),null);
+  a.run('now+=10*60000;tick()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusConfirmed(45)'),true);assert.equal(a.run('state.focusMinutes-before'),45);assert.equal(a.run('state.log[0].minutes'),45);assert.equal(a.run('state.log[0].plannedMinutes'),25);assert.equal(a.run('tomatoCount()'),1.5);assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('now-10*60000'));assert.equal(a.run('finishFocusConfirmed(45)'),false);assert.equal(a.run('state.timer.goalNotified'),undefined);
+ }finally{a.run('Date.now=oldNow')}
+});
+
+test('overtime correction validates integer minutes and settles confirmed duration, not accumulated timer',()=>{
+ const a=app();a.run("var oldNow=Date.now,now=+new Date(date()+'T12:00:00');Date.now=()=>now;state.log=[];state.timer.duration=25;state.timer.remaining=1500;state.timer.journeyId=state.journeys[0].id;state.journeys[0].total=10;state.tomatoHalfUnits=0;var before=state.focusMinutes");
+ try{
+  a.run('toggleTimer();now+=58*60000;tick();focusEndForm()');assert.match(a.run("el('modal').innerHTML"),/max="58"/);assert.match(a.run("el('modal').innerHTML"),/id="focus-corrected-duration" hidden/);
+  for(const value of ['', '59','-1','40.5','NaN'])assert.equal(a.run('focusConfirmedMinutes({elements:{overtimeChoice:{value:"correct"},actualMinutes:{value:'+JSON.stringify(value)+'}}},58,true)'),null);
+  assert.equal(a.run('focusConfirmedMinutes({elements:{overtimeChoice:{value:"actual"}}},58,true)'),58);
+  assert.equal(a.run('focusConfirmedMinutes({elements:{overtimeChoice:{value:"correct"},actualMinutes:{value:"40"}}},58,true)'),40);
+  assert.equal(a.run('finishFocusConfirmed(59,true)'),false);assert.equal(a.run('finishFocusConfirmed(40,false)'),false);
+  a.run("el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'correct'},actualMinutes:{value:'40'}}}})");
+  assert.equal(a.run('state.focusMinutes-before'),40);assert.equal(a.run('state.log[0].minutes'),40);assert.equal(a.run('state.log[0].focusCountedMinutes'),58);assert.equal(a.run('state.log[0].energy'),a.run('journeyFocusEnergy(state.journeys[0].level,40)'));assert.equal(a.run('state.journeys[0].records[0].minutes'),40);assert.equal(a.run('tomatoCount()'),1);assert.equal(a.run('state.poisonTomatoes'),0);assert.match(a.run('focusJournalCard(state.log[0])'),/计时修正/);assert.equal(a.run('finishFocusConfirmed(40,true)'),false);
+ }finally{a.run('Date.now=oldNow')}
+});
+
+test('exact target has normal confirmation without early-end reasons, zero correction earns nothing',()=>{
+ const a=app();a.run("var oldNow=Date.now,now=+new Date(date()+'T12:00:00');Date.now=()=>now;state.log=[];state.timer.duration=25;state.timer.remaining=1500;state.timer.task='';state.timer.journeyId='';state.tomatoHalfUnits=0;var before=state.focusMinutes");
+ try{
+  a.run('toggleTimer();now+=25*60000;focusEndForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/请选择结束原因|忘记结束计时/);assert.equal(a.run('finishFocusConfirmed(25)'),true);assert.equal(a.run('tomatoCount()'),1);a.run('closeModal();toggleTimer();now+=30*60000;focusEndForm()');assert.equal(a.run('finishFocusConfirmed(0,true)'),true);assert.equal(a.run('state.focusMinutes-before'),25);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('tomatoCount()'),1);assert.equal(a.run('state.poisonTomatoes'),0);
+ }finally{a.run('Date.now=oldNow')}
 });
