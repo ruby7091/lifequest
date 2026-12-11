@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.41/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.42/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.41');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.41');
+ assert.equal(a.run('APP_VERSION'),'0.17.42');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.42');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.41/);
+ assert.match(sw,/lifequest-v17\.42/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2188,4 +2188,14 @@ test('global focus strip reuses configured element glyph and displays a clear pa
  a.run("state.cats[1]='木 · 学习';renderGlobalFocus()");assert.match(a.run("el('global-focus-element').innerHTML"),/<svg/);
  a.run("state.timer.end=null;state.timer.remaining=-720;renderGlobalFocus()");assert.equal(a.run("el('global-focus-pause').hidden"),false);assert.equal(a.run("el('global-focus-clock').textContent"),'+12:00');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#global-focus \.global-focus-status\{position:absolute;[^}]*clip-path:inset\(50%\)/);assert.match(css,/#global-focus \.global-focus-clock\{[^}]*font-size:18px;font-weight:500/);assert.match(css,/#global-focus \.global-focus-pause svg\{width:20px;height:20px/);assert.match(css,/#global-focus \.global-focus-clock\.focus-paused\{color:#97856B\}/);assert.match(css,/#global-focus \.global-focus-name\{[^}]*font-size:15px;font-weight:400/);
+});
+
+
+test('global focus strip explicitly overrides vertical nav button layout and preserves horizontal name space',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.nav button\{display:flex;flex-direction:column/);
+ assert.match(css,/#global-focus\{display:flex;flex-direction:row;flex:0 0 auto;align-items:center;line-height:1\.3/);
+ assert.match(css,/#global-focus \.global-focus-copy\{flex:1 1 0;min-width:0;display:flex/);
+ assert.match(css,/#global-focus \.global-focus-clock\{flex:none;[^}]*line-height:1\.2/);
+ assert.match(css,/#global-focus \.global-focus-name\{flex:1;min-width:0;[^}]*line-height:1\.3;[^}]*text-overflow:ellipsis/);
 });
