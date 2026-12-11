@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.86/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.87/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.86');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.86');
+ assert.equal(a.run('APP_VERSION'),'0.17.87');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.87');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.86/);
+ assert.match(sw,/lifequest-v17\.87/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2600,4 +2600,32 @@ test('rhythm energy header restores full-size icon and season heading follows se
  assert.match(css,/\.rhythm-panel \.rhythmcard>\.flex:first-child \.resource-ep\{width:30px;height:30px;flex:none\}/);
  assert.match(css,/\.rhythm-season-heading \.big\{[^}]*color:var\(--season,var\(--ink\)\)/);
  for(let i=0;i<4;i++){const panel=a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:5},{i:"+i+",day:10,label:'手动标记'},seasonInfo["+i+"],{season:'"+i+"'})");assert.ok(panel.includes('--season:'+a.run('seasonInfo['+i+'][3]')))}
+});
+
+
+test('behavior energy-event links use exact names and actual duration without duplicating EP or rewards',()=>{
+ const a=app();
+ a.run("var start=+new Date(date()+'T08:00:00'),end=start+1800000;state.behaviors=[{...bdefault(),id:'exercise',links:[{from:date(),config:blConfig({sources:['energy_event','task'],energyNames:[' 健身 ','午睡'],tags:['运动'],logic:'all'})}]}];var b=state.behaviors[0];state.log=[{id:'gym',type:'energy_event',text:'健身',date:date(),time:end,energyStartedAt:start,energy:-3,energyNote:'舒服'},{id:'nap',type:'energy_event',text:'午睡',date:date(),time:end,energy:0},{id:'other',type:'energy_event',text:'健身准备',date:date(),time:end,energy:-1},{id:'tasklog',type:'task',text:'运动',date:date(),tags:['运动'],minutes:20,energy:-2},{id:'wrong',type:'task',text:'午睡',date:date(),tags:[],minutes:10}]");
+ let before=a.json('state');
+ assert.deepEqual(a.json("['count','minutes','quantity'].map(m=>behaviorSum(b,date(),date(),m))"),[3,50,0]);
+ assert.equal(a.run("blProjected(b).find(e=>e.id==='energy_event:gym').note"),'舒服');
+ assert.equal(a.run("blProjected(b).find(e=>e.id==='energy_event:gym').energy"),null);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log[0].time+=600000");assert.equal(a.run("behaviorSum(b,date(),date(),'minutes')"),60);
+ a.run("state.log[0].text='跑步'");assert.equal(a.run("behaviorSum(b,date(),date(),'count')"),2);
+ a.run("state.log=state.log.filter(x=>x.id!=='nap')");assert.equal(a.run("behaviorSum(b,date(),date(),'count')"),1);
+ a.run("b.links[0].config=blConfig({sources:['energy_event','task'],energyNames:['跑步'],logic:'all'})");
+ assert.equal(a.run("behaviorSum(b,date(),date(),'count')"),1);
+ a.run("b.links[0].config=blConfig({sources:['energy_event'],tags:['运动']})");assert.equal(a.run("blEnabled(b.links[0].config)"),false);
+ a.run("b.links[0].config=blConfig({sources:['energy_event'],energyNames:['跑步']});behaviorLinkForm('exercise')");
+ assert.match(a.run("el('modal').innerHTML"),/能量事件名称/);assert.match(a.run("el('modal').innerHTML"),/value="energy_event" checked/);
+ const restored=app(a.json('state'));assert.equal(restored.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
+});
+test('energy-event linked history respects backfill and settled weekly snapshots',()=>{
+ const a=app();
+ a.run("state.log=[{id:'oldnap',type:'energy_event',text:'午睡',date:'2026-11-03',time:+new Date('2026-11-03T14:30:00'),energyStartedAt:+new Date('2026-11-03T14:00:00'),energy:2}];state.behaviors=[{...bdefault(),id:'nap',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'observe',metric:'minutes'})]}];var b=state.behaviors[0]");
+ assert.equal(a.run("blSet(b,{sources:['energy_event'],energyNames:['午睡']},true)"),true);
+ assert.equal(a.run("behaviorSum(b,'2026-11-02','2026-11-08','minutes')"),30);
+ a.run("b.reviews.push({week:'2026-11-02',linked:blFreeze(b,'2026-11-02')});state.log=[]");
+ assert.equal(a.run("behaviorSum(b,'2026-11-02','2026-11-08','minutes')"),30);
 });
