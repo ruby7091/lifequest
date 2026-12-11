@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.9/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.10/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.9');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.9');
+ assert.equal(a.run('APP_VERSION'),'0.17.10');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.10');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.9/);
+ assert.match(sw,/lifequest-v17\.10/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1863,4 +1863,29 @@ test('energy marker uses auto-height flow, preserves expansion and handles long 
  const html=a.run('agendaEnergyMarker(l,b,{before:10,after:7,actual:-3})');assert.match(html,/<details class="agenda-energy-event energy-drain" data-energy-id="long" ontoggle=/);assert.match(html,/当时剩余能量/);
  a.run("agendaExpandedEnergyEvents.add('long')");assert.match(a.run('agendaEnergyMarker(l,b,null)'),/data-energy-id="long" open /);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-energy-event summary\{[^}]*min-height:44px/);assert.match(css,/\.agenda-energy-summary strong\{[^}]*overflow-wrap:anywhere/);assert.match(css,/\.agenda-energy-detail\{[^}]*display:flex;flex-direction:column/);assert.doesNotMatch(css,/\.agenda-energy-event summary\{[^}]*position:absolute/);
+});
+
+
+test('energy event choices show only emoji and subjective descriptions without EP preview or tier labels',()=>{
+ const a=app();const html=a.run("energyEventFeelingMarkup('',null)");
+ assert.equal((html.match(/class="energy-event-emoji"/g)||[]).length,6);
+ assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
+ assert.match(html,/明显恢复精力，重新有活力/);assert.match(html,/有一点累，不影响接下来的事情/);
+ assert.doesNotMatch(html,/深度恢复|轻度恢复|能量持平|轻度消耗|中度消耗|重度消耗|系统自动换算|energy-event-value/);
+ assert.match(html,/自定义数值（高级）/);assert.match(html,/id="energy-event-amount" hidden/);
+ assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-option>span\{display:flex;align-items:center/);assert.match(css,/\.energy-event-description\{[^}]*overflow-wrap:anywhere/);
+});
+
+
+test('drive archive shows latest three and folds older snapshots without changing the version graph',()=>{
+ const a=app();a.run("var df=(n,parents)=>({id:'f'+n,createdTime:'2026-12-0'+n+'T00:00:00Z',appProperties:{rev:String(n).repeat(32),p:parents.map(x=>String(x).repeat(32)).join(',')}}),graph=driveGraph([df(1,[]),df(2,[1]),df(3,[2]),df(4,[3]),df(5,[4])])");
+ const html=a.run('driveHistoryMarkup(graph)');
+ assert.equal((html.split('<details')[0].match(/恢复 ›/g)||[]).length,3);
+ assert.match(html,/<details class="drive-history-fold" ontoggle=/);assert.match(html,/更早的历史存档/);assert.match(html,/2 份/);assert.equal((html.match(/恢复 ›/g)||[]).length,5);assert.equal(a.run('graph.all.length'),5);
+ a.run('driveHistoryExpanded=true');assert.match(a.run('driveHistoryMarkup(graph)'),/class="drive-history-fold" open /);
+ assert.doesNotMatch(a.run('driveHistoryMarkup(driveGraph([df(1,[]),df(2,[1])]))'),/drive-history-fold/);
+ a.run("graph=driveGraph([df(1,[]),df(2,[1]),df(3,[1]),df(4,[3]),df(5,[4]),df(6,[5])])");
+ const conflict=a.run('driveHistoryMarkup(graph)');
+ assert.match(conflict,/其他最新分支/);assert.ok(conflict.split('<details')[0].includes('22222222'));assert.equal(a.run('graph.heads.length'),2);
 });
