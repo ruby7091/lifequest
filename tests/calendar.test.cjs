@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.55/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.56/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.55');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.55');
+ assert.equal(a.run('APP_VERSION'),'0.17.56');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.56');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.55/);
+ assert.match(sw,/lifequest-v17\.56/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1186,12 +1186,12 @@ test('elapsed same-day gaps backfill without automatic reward or repeat settleme
 test('daily journey wake and sleep are non-settlement boundaries and can be corrected',()=>{
  const a=app();a.run("var originalNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[]");
  try{const before=a.json('[state.coins,state.xp,state.completions,state.log]');
- assert.match(a.run('journeyHeaderButton()'),/起床/);
+ assert.match(a.run('journeyHeaderButton()'),/开启旅程吧/);
  assert.equal(a.run("setJourneyBoundary(date(),'07:30')"),true);
  assert.equal(a.run('dailyJourney().wake'),'07:30');assert.equal(a.run('dailyChosen()'),false);
  assert.match(a.run('timelineHome()'),/07:30/);assert.match(a.run('timelineHome()'),/开启旅程/);
  assert.equal(a.run("setJourneyBoundary(date(),'07:30','13:00')"),false);
- assert.equal(a.run('sleepDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'12:00');assert.match(a.run('journeyHeaderButton()'),/已结束/);
+ assert.equal(a.run('sleepDailyJourney()'),true);assert.equal(a.run('dailyJourney().sleep'),'12:00');assert.match(a.run('journeyHeaderButton()'),/旅程已结束/);
  assert.doesNotMatch(a.run('timelineHome()'),/在此空档安排任务/);
  assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);
  const restored=app(a.json('state'));assert.equal(restored.run('dailyJourney().wake'),'07:30');
@@ -1307,13 +1307,13 @@ test('custom completion time puts compact duration between equal time fields, re
 test('journey title uses three states, requires explicit confirmation and preserves boundary editing',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T14:00:00');state.tasks=[];state.log=[];delete state.rhythm.days[date()]");
  try{
- let h=a.run('journeyHeaderButton()');assert.match(h,/aria-checked="false"[\s\S]*ready[\s\S]*起床/);assert.match(h,/onpointerup="journeySwitchUp/);assert.doesNotMatch(a.run('dailyCheckin()'),/wakeDailyJourney|sleepDailyJourney/);
+ let h=a.run('journeyHeaderButton()');assert.match(h,/aria-checked="false"[\s\S]*ready[\s\S]*开启旅程吧/);assert.match(h,/onpointerup="journeySwitchUp/);assert.doesNotMatch(a.run('dailyCheckin()'),/wakeDailyJourney|sleepDailyJourney/);
  a.run("setJourneyBoundary(date(),'06:31','',false,'hello <note>')");assert.equal(a.run('dailyChosen()'),false);
  h=a.run('journeyHeaderButton()');assert.match(h,/aria-checked="true"[\s\S]*active[\s\S]*旅程进行中/);assert.doesNotMatch(h,/入睡|sleepDailyJourney|06:31/);assert.match(a.run('tasksView()'),/home-title-actions[\s\S]*旅程进行中/);
  a.run('journeyStatusForm()');h=a.run("el('modal').innerHTML");assert.match(h,/是否结束今日旅程/);assert.match(h,/sleepDailyJourney\(\)/);assert.match(h,/closeModal\(\)">继续今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run('closeModal()');assert.equal(a.run('dailyJourney().sleep'),'');
  a.run('chooseDailyMode(1)');assert.doesNotMatch(a.run('compactHomeEnergy([],0,0)'),/sleepDailyJourney|06:31|journeyStatusForm/);assert.match(a.run('timelineHome()'),/06:31/);assert.match(a.run('timelineHome()'),/journey-marker-edit/);
  a.run('journeyBoundaryForm()');h=a.run("el('modal').innerHTML");assert.match(h,/今日随记（选填）<textarea name="note"[^>]*>hello &lt;note&gt;<\/textarea>/);
- a.run('journeyStatusForm()');assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/已结束/);assert.doesNotMatch(a.run('journeyHeaderButton()'),/06:31|14:00/);assert.match(a.run('timelineHome()'),/14:00/);a.run('journeyStatusForm()');assert.match(a.run("el('modal').innerHTML"),/重新开启旅程/);assert.equal(a.run('reopenDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/旅程进行中/);
+ a.run('journeyStatusForm()');assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/旅程已结束/);assert.doesNotMatch(a.run('journeyHeaderButton()'),/06:31|14:00/);assert.match(a.run('timelineHome()'),/14:00/);a.run('journeyStatusForm()');assert.match(a.run("el('modal').innerHTML"),/重新开启旅程/);assert.equal(a.run('reopenDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/旅程进行中/);
  a.run("setPlanningDay(addPlanDays(date(),1))");assert.equal(a.run('journeyHeaderButton()'),'');
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.sheet \.field textarea\{display:block;width:100%;min-width:0;max-width:100%/);
  }finally{a.run('Date.now=oldNow')}
@@ -1323,7 +1323,7 @@ test('journey switch opens to the left and requests confirmation to the right, w
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T14:00:00');state.tasks=[];state.log=[];delete state.rhythm.days[date()]");
  try{assert.equal(a.run("journeySwitchAction('right')"),false);assert.equal(a.run('dailyJourney().wake'),'');assert.equal(a.run("journeySwitchAction('left')"),true);assert.equal(a.run('dailyJourney().wake'),'14:00');assert.equal(a.run("journeySwitchAction('left')"),false);
  a.run("var btn={getAttribute:()=> 'true',classList:{add(){},remove(){}},style:{setProperty(){},removeProperty(){}},querySelector:()=>null,setPointerCapture(){}};journeySwitchDown({button:0,pointerId:1,clientX:10,clientY:10},btn);journeySwitchMove({pointerId:1,clientX:42,clientY:10},btn);journeySwitchUp({pointerId:1,clientX:42,clientY:10},btn)");
- assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run("closeModal();journeySwitchClick({detail:1},btn)");assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('dailyJourney().sleep'),'');a.run("journeySwitchAction('right')");assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/aria-checked="false"[\s\S]*已结束/);
+ assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('dailyJourney().sleep'),'');a.run("closeModal();journeySwitchClick({detail:1},btn)");assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('dailyJourney().sleep'),'');a.run("journeySwitchAction('right')");assert.match(a.run("el('modal').innerHTML"),/是否结束今日旅程/);assert.equal(a.run('sleepDailyJourney()'),true);assert.match(a.run('journeyHeaderButton()'),/aria-checked="false"[\s\S]*旅程已结束/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-header-button.active .journey-switch-thumb\{transform:translateX\(var\(--journey-thumb-x,0px\)\)/);
  }finally{a.run('Date.now=oldNow')}
 });
@@ -2321,15 +2321,21 @@ test('cycle settings use a bounded native date control without altering stored d
  a.run("state.rhythm.cycle.start='';cycleForm()");assert.match(a.run("el('modal').innerHTML"),/data-empty="true">未设置/);
 });
 
-test('home season marker is private and links directly to the season tab',()=>{
- const a=app();
+test('journey switch combines seasonal emoji and consistent state labels',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:7};state.rhythm.days[date()]={...dayRecord(),season:'3'}");
- const html=a.run('homeSeasonMark()');
- assert.match(html,/🍂 秋<\/button>/);assert.match(html,/openHomeSeason\(\)/);assert.doesNotMatch(html,/黄体期|周期第/);
- assert.match(a.run('tasksView()'),/今日旅程<\/h1><div class="home-title-actions"><button[^>]*home-season-mark[^>]*>🍂 秋<\/button><button[^>]*journey-header-button/);
- a.run("state.rhythm.days[date()].season='2'");assert.match(a.run('homeSeasonMark()'),/🦋 夏<\/button>/);assert.equal(a.run('seasonInfo[2][0]'),'🦋');assert.equal(a.run("themeChoices.find(x=>x[0]==='summer')[2]"),'🦋');
- a.run('openHomeSeason()');assert.equal(a.run('rhythmTab'),'season');
- a.run('setPlanningDay(addPlanDays(date(),1))');assert.equal(a.run('homeSeasonMark()'),'');
- a.run('setPlanningDay(date());state.rhythm.cycle.enabled=false');assert.equal(a.run('homeSeasonMark()'),'');
+ assert.match(a.run('journeyHeaderButton()'),/开启旅程吧<\/span><span class="journey-switch-thumb">🍂<\/span>/);
+ for(const [i,icon] of [[0,'❄️'],[1,'🌱'],[2,'🦋'],[3,'🍂']]){
+  a.run("state.rhythm.days[date()].season="+JSON.stringify(String(i)));
+  assert.ok(a.run('journeyHeaderButton()').includes('class="journey-switch-thumb">'+icon+'</span>'));
+ }
+ a.run("state.rhythm.days[date()].season='2';state.rhythm.days[date()].wakeTime='06:30'");
+ assert.match(a.run('journeyHeaderButton()'),/旅程进行中<\/span><span class="journey-switch-thumb">🦋<\/span>/);
+ a.run("state.rhythm.days[date()].sleepTime='22:00'");
+ assert.match(a.run('journeyHeaderButton()'),/旅程已结束<\/span><span class="journey-switch-thumb">🦋<\/span>/);
+ assert.doesNotMatch(a.run('tasksView()'),/home-season-mark|黄体期/);
+ assert.match(css,/\.journey-switch-thumb\{background:transparent;box-shadow:none;border-radius:0;font-size:20px/);
+ a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('journeyHeaderButton()'),/class="journey-switch-thumb">✓/);
+ a.run('setPlanningDay(addPlanDays(date(),1))');assert.equal(a.run('journeyHeaderButton()'),'');
  assert.match(a.run('homeModeControls()'),/>时间轴<\/button>.*>任务<\/button>.*>收件箱<\/button>/);
 });
