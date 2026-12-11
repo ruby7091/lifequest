@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.12/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.13/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.12');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.12');
+ assert.equal(a.run('APP_VERSION'),'0.17.13');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.13');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.12/);
+ assert.match(sw,/lifequest-v17\.13/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1921,4 +1921,17 @@ test('energy event editor uses compact two-column event and time fields with sep
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.energy-event-fields\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\)/);
  assert.match(css,/#energy-event-form \.energy-event-option>span\{[^}]*min-height:44px/);
+});
+
+
+test('energy history date uses compact inline date selector with native date input and existing filter',()=>{
+ const a=app();a.run("energyEventHistory('2020-01-01')");const html=a.run("el('modal').innerHTML");
+ assert.match(html,/<div class="energy-history-date-row"><span id="energy-history-date-label">记录日期<\/span><label class="energy-history-date-control">/);
+ assert.match(html,/aria-hidden="true">2020-01-01<\/span>/);
+ assert.match(html,/type="date" aria-labelledby="energy-history-date-label" value="2020-01-01" max="[^"]+" onchange="if\(this.value\)energyEventHistory\(this.value\)"/);
+ assert.match(html,/记录今日能量/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.energy-history-date-row\{display:grid;grid-template-columns:max-content minmax\(0,1fr\)/);
+ assert.match(css,/\.energy-history-date-control\{[^}]*height:44px;min-height:44px/);
+ assert.match(css,/\.energy-history-date-control input\[type=date\]\{[^}]*opacity:0/);
 });
