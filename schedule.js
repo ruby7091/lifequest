@@ -294,15 +294,12 @@ function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null){
  return save();
 }
 function energyEventFeelingMarkup(choice,old){
- const radio=(key,emoji,label,description)=>'<label class="energy-event-option"><input type="radio" name="feeling" value="'+key+'" '+(choice===key?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span><strong>'+emoji+' '+label+'</strong><small>'+description+'</small></span></label>';
- const value=energyEventFeelingValue(choice,old?.energy);
- return '<fieldset class="energy-event-feelings"><legend>这件事让你感觉怎么样？</legend>'+energyEventFeelings.map(x=>radio(x[0],x[1],x[2],x[3])).join('')+'<label class="energy-event-custom-choice"><input type="radio" name="feeling" value="custom" '+(choice==='custom'?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)">自定义数值（高级）</label></fieldset><label class="field" id="energy-event-amount" '+(choice==='custom'?'':'hidden')+'>实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old&&choice==='custom'?old.energy:'')+'" '+(choice==='custom'?'required':'disabled')+' oninput="energyEventFeelingChanged(this.form)"></label><div class="energy-event-result flex between" aria-live="polite"><span>系统自动换算</span><strong id="energy-event-value">'+(value===null?'请选择感受':epText(value)+' EP')+'</strong></div>';
+ const radio=(key,emoji,description)=>'<label class="energy-event-option"><input type="radio" name="feeling" value="'+key+'" '+(choice===key?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span><span class="energy-event-emoji" aria-hidden="true">'+emoji+'</span><span class="energy-event-description">'+esc(description)+'</span></span></label>';
+ return '<fieldset class="energy-event-feelings"><legend>这件事让你感觉怎么样？</legend>'+energyEventFeelings.map(x=>radio(x[0],x[1],x[3])).join('')+'<label class="energy-event-custom-choice"><input type="radio" name="feeling" value="custom" '+(choice==='custom'?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)">自定义数值（高级）</label></fieldset><label class="field" id="energy-event-amount" '+(choice==='custom'?'':'hidden')+'>实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old&&choice==='custom'?old.energy:'')+'" '+(choice==='custom'?'required':'disabled')+' oninput="energyEventFeelingChanged(this.form)"></label>';
 }
 function energyEventFeelingChanged(form){
  const fields=form.elements,choice=fields.feeling.value,custom=choice==='custom',amount=fields.amount;
  el('energy-event-amount').hidden=!custom;amount.disabled=!custom;amount.required=custom;
- const value=energyEventFeelingValue(choice,amount.value);
- el('energy-event-value').textContent=value===null?(custom?'请输入非零数值':'请选择感受'):epText(value)+' EP';
 }
 function energyEventForm(editId=''){
  const old=editId?state.log.find(l=>l.id===editId&&l.type==='energy_event'):null;if(editId&&!old)return;
