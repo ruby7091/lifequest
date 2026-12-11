@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.11/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.12/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.11');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.11');
+ assert.equal(a.run('APP_VERSION'),'0.17.12');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.12');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.11/);
+ assert.match(sw,/lifequest-v17\.12/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1909,4 +1909,16 @@ test('independent cap migration preserves historical days and custom settings',(
  a.run("state.rhythm.energySettings.cap=60");const c=app(a.json('state'));assert.equal(c.run('state.rhythm.energySettings.cap'),60);c.run('chooseDailyMode(3)');assert.equal(c.run('energyToday().cap'),60);assert.equal(c.run('energyToday().initial'),10);
  c.run("state.rhythm.energySettings.cap=40");assert.equal(app(c.json('state')).run('state.rhythm.energySettings.cap'),40);
  c.run("state.rhythm.days[date()]={initial:10,cap:25,capOverride:true};chooseDailyMode(0)");assert.equal(c.run('energyToday().cap'),25);assert.equal(c.run('energyToday().initial'),25);
+});
+
+
+test('energy event editor uses compact two-column event and time fields with separate custom input',()=>{
+ const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
+ assert.match(html,/<div class="energy-event-fields"><label class="field">发生了什么？<select name="event"[\s\S]*?<\/select><\/label><label class="field">发生时间<input name="eventTime"[^>]*><\/label><\/div><label class="field" id="energy-event-custom"/);
+ assert.match(html,/energy-event-current flex between/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
+ assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
+ assert.match(html,/查看能量事件记录/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.energy-event-fields\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\)/);
+ assert.match(css,/#energy-event-form \.energy-event-option>span\{[^}]*min-height:44px/);
 });
