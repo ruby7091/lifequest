@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.56/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.57/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.56');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.56');
+ assert.equal(a.run('APP_VERSION'),'0.17.57');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.57');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.56/);
+ assert.match(sw,/lifequest-v17\.57/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2338,4 +2338,10 @@ test('journey switch combines seasonal emoji and consistent state labels',()=>{
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('journeyHeaderButton()'),/class="journey-switch-thumb">✓/);
  a.run('setPlanningDay(addPlanDays(date(),1))');assert.equal(a.run('journeyHeaderButton()'),'');
  assert.match(a.run('homeModeControls()'),/>时间轴<\/button>.*>任务<\/button>.*>收件箱<\/button>/);
+});
+
+test('active journey switch inherits current theme colors',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.journey-header-button\.active \.journey-switch-track\{background:var\(--light\);color:var\(--green\);border-color:var\(--accent-border\)\}/);
+ assert.match(css,/\.journey-header-button\.active \.journey-switch-thumb\{[^}]*color:var\(--green\)/);
 });
