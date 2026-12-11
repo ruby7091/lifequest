@@ -40,7 +40,7 @@ function energyDurationFactor(minutes,base){
 }
 function nonlinearEnergy(base,minutes=null){
  if(!Number.isFinite(base)||base===0)return 0;
- const magnitude=Math.round(Math.abs(base)*energyDurationFactor(minutes,base));
+ const magnitude=epRound(Math.abs(base)*energyDurationFactor(minutes,base));
  return magnitude===0?0:Math.sign(base)*magnitude;
 }
 function completionFeelingEnergy(level,minutes){return nonlinearEnergy(energyFeelingBase(level),minutes)}
