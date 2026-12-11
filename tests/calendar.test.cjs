@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.43/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.44/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.43');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.43');
+ assert.equal(a.run('APP_VERSION'),'0.17.44');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.44');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.43/);
+ assert.match(sw,/lifequest-v17\.44/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2198,4 +2198,11 @@ test('global focus strip explicitly overrides vertical nav button layout and pre
  assert.match(css,/#global-focus \.global-focus-copy\{flex:1 1 0;min-width:0;display:flex/);
  assert.match(css,/#global-focus \.global-focus-clock\{flex:none;[^}]*line-height:1\.2/);
  assert.match(css,/#global-focus \.global-focus-name\{flex:1;min-width:0;[^}]*line-height:1\.3;[^}]*text-overflow:ellipsis/);
+});
+
+
+test('focus pause dialog separates the two actions and explanatory text without changing controls',()=>{
+ const a=app();a.run("state.timer.duration=25;state.timer.remaining=-1080;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-2580000;var before=JSON.stringify(state);focusControl()");
+ const html=a.run("el('modal').innerHTML");assert.match(html,/<div class="focus-pause-dialog">/);assert.match(html,/<div class="focus-pause-actions"><button class="primary full" onclick="focusResume\(\)">继续专注<\/button><button class="full" onclick="focusEndForm\(\)">结束本轮专注<\/button><\/div>/);assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.focus-pause-dialog\{display:grid;gap:12px;margin-top:12px\}/);assert.match(css,/\.focus-pause-actions\{display:grid;gap:8px\}/);
 });
