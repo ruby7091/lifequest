@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.30/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.31/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.30');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.30');
+ assert.equal(a.run('APP_VERSION'),'0.17.31');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.31');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.30/);
+ assert.match(sw,/lifequest-v17\.31/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1801,7 +1801,7 @@ test('energy events respect cap, validate input and render quick entry',()=>{
  assert.equal(a.run("energyEventPut('a',d,'休息',5)"),true);assert.equal(a.run('energyToday().raw'),40);
  for(const expr of ["energyEventPut('b',d,'',2)","energyEventPut('b',d,'家务',0)","energyEventPut('b',d,'家务',201)","energyEventPut('b',addPlanDays(d,1),'休息',2)"])assert.equal(a.run(expr),false);
  assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-label="记录能量变化"/);
- a.run('energyEventForm()');assert.match(a.run("el('modal').innerHTML"),/陪伴家人/);assert.match(a.run("el('modal').innerHTML"),/自定义事件/);
+ a.run('energyEventForm()');assert.match(a.run("el('modal').innerHTML"),/name="event" type="text"/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/自定义事件|name="custom"/);
 });
 
 
@@ -1910,7 +1910,7 @@ test('independent cap migration preserves historical days and custom settings',(
 });
 
 
-test('energy event editor uses compact two-column event and time fields with separate custom input',()=>{
+test('energy event editor uses compact two-column editable event and time fields',()=>{
  const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
  assert.match(html,/type="hidden" name="eventMode" value="point"/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
  assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
@@ -2104,4 +2104,21 @@ test('decimal precision agrees across task feedback and manual energy events, pr
   const b=app(a.json('state'));assert.equal(b.run("state.log.find(l=>l.id==='oldinteger').energy"),-2);assert.equal(b.run("state.log.find(l=>l.taskId==='decimal').energy"),-0.8);
   assert.equal(a.run("epText(5)"),'+5');assert.equal(a.run("epText(-0.8)"),'-0.8');assert.equal(a.run("energyToday().raw"),a.run("reflectEnergyDay(d).raw"));
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('energy event name suggestions are hidden until typing, recent unique history only, at most five',()=>{
+ const a=app();a.run("state.log=[{type:'energy_event',text:'阅读杂志',recordedAt:2},{type:'energy_event',text:'阅读书籍',recordedAt:8},{type:'energy_event',text:'阅读杂志',recordedAt:9},{type:'energy_event',text:'英文阅读',recordedAt:7},{type:'energy_event',text:'阅读报纸',recordedAt:6},{type:'energy_event',text:'阅读文章',recordedAt:5},{type:'energy_event',text:'阅读新闻',recordedAt:4},{type:'task',text:'阅读任务',recordedAt:10}]");
+ assert.deepEqual(a.json("energyEventSuggestions('  ')"),[]);assert.deepEqual(a.json("energyEventSuggestions('读')"),['阅读杂志','阅读书籍','英文阅读','阅读报纸','阅读文章']);assert.deepEqual(a.json("energyEventSuggestions('阅读书籍')"),[]);assert.deepEqual(a.json("energyEventSuggestions('新事件')"),[]);
+ a.run("energyEventForm()");const html=a.run("el('modal').innerHTML");assert.match(html,/name="event" type="text" maxlength="100" required value=""/);assert.match(html,/role="combobox" aria-autocomplete="list" aria-expanded="false"/);assert.match(html,/role="listbox" aria-label="历史事件" hidden/);assert.doesNotMatch(html,/onfocus="energyEventSuggest|阅读杂志|name="custom"/);
+ a.run("var input=el('energy-event-name-input'),menu=el('energy-event-suggestions');input.dataset={};input.value='读';energyEventSuggest(input,{isComposing:true})");assert.equal(a.run('menu.hidden'),true);
+ a.run("energyEventSuggest(input,{isComposing:false})");assert.equal(a.run('menu.hidden'),false);assert.equal((a.run('menu.innerHTML').match(/role="option"/g)||[]).length,5);
+ a.run("energyEventChooseSuggestion({textContent:'阅读杂志'})");assert.equal(a.run('input.value'),'阅读杂志');assert.equal(a.run('menu.hidden'),true);
+ a.run("input.value='读';energyEventSuggest(input);energyEventHideSuggestions(input)");assert.equal(a.run('menu.hidden'),true);
+ a.run("input.value='';energyEventSuggest(input)");assert.equal(a.run('menu.hidden'),true);
+ a.run("input.value='新事件';energyEventSuggest(input)");assert.equal(a.run('menu.hidden'),true);
+});
+test('energy event free text saves directly and edit prepopulates name without opening suggestions',()=>{
+ const a=app();a.run("state.log=[];var d=date();energyEventForm();var form=el('energy-event-form');form.onsubmit({preventDefault(){},target:{elements:{event:{value:'  新的事件  '},feeling:{value:'light-drain'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''}}}})");
+ assert.equal(a.run('state.log[0].text'),'新的事件');assert.equal(a.run('state.log[0].energy'),-1);
+ a.run("energyEventForm(state.log[0].id)");assert.match(a.run("el('modal').innerHTML"),/name="event" type="text" maxlength="100" required value="新的事件"/);assert.match(a.run("el('modal').innerHTML"),/role="listbox" aria-label="历史事件" hidden/);
 });
