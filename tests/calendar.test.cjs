@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.68/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.69/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.68');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.68');
+ assert.equal(a.run('APP_VERSION'),'0.17.69');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.69');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.68/);
+ assert.match(sw,/lifequest-v17\.69/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2446,4 +2446,21 @@ test('older timeline entries become denser without shrinking the near-current fo
  assert.doesNotMatch(a.run("agendaTimeRow({...item,start:n,end:n+180*m,completed:false},b,null,{focusNow:n})"),/data-compact-past/);
  const event=a.run("agendaEnergyMarker({id:'old',text:'早饭',time:n-180*m,date:b.day,energy:2},b,null,n)");
  assert.match(event,/data-compact-past="true"/);
+});
+
+test('quiet gap duration is the full-width action with an adjacent plus, no repeated action text',()=>{
+ const a=app();
+ a.run("var savedNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');var b=LifeCalendar.bounds(),s=+new Date(b.day+'T09:00:00'),e=s+50*60000,f=+new Date(b.day+'T13:00:00')");
+ try{
+ const past=a.run('agendaGapRow(s,e,b,false,false)');
+ assert.match(past,/class="agenda-gap-add agenda-gap-hit agenda-gap-backfill"/);
+ assert.match(past,/aria-label="补录过去时段 · 50分"/);
+ assert.match(past,/onclick="openAgendaBackfill\(/);
+ assert.match(past,/<small>50分<\/small><span class="agenda-gap-plus" aria-hidden="true">＋<\/span><\/button>/);
+ assert.doesNotMatch(past,/>＋ 补录</);
+ const future=a.run('agendaGapRow(f,f+50*60000,b,false,true)');
+ assert.match(future,/onclick="openAgendaGap\(/);assert.doesNotMatch(future,/>＋ 安排</);
+ assert.doesNotMatch(a.run('agendaGapRow(s,e,b,true,false)'),/agenda-gap-hit/);
+ assert.doesNotMatch(a.run('agendaGapRow(s,s+5*60000,b,false,false)'),/agenda-gap-hit/);
+ }finally{a.run('Date.now=savedNow')}
 });
