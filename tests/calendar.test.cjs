@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.66/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.67/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.66');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.66');
+ assert.equal(a.run('APP_VERSION'),'0.17.67');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.67');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.66/);
+ assert.match(sw,/lifequest-v17\.67/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2413,4 +2413,21 @@ test('gap rows enforce computed height and remove fixed margins from adjacent en
  assert.match(css,/\.agenda-energy-event:has\(\+ \.agenda-gap-row\)\{margin-bottom:0\}/);
  assert.match(css,/\.agenda-gap-row \+ \.agenda-energy-event\{margin-top:0\}/);
  assert.match(css,/\.agenda-gap-row:not\(\.agenda-energy-continuation\) \.agenda-gap-add\{height:20px;min-height:20px/);
+});
+
+test('gap rows share the moving focus scale while retaining compact base proportions',()=>{
+ const a=app();
+ a.run("var b=LifeCalendar.bounds(new Date(2099,0,1,12)),n=b.start+12*3600000,m=60000");
+ const height=expr=>Number(a.run(expr).match(/--gap-height:(\d+)px/)[1]);
+ assert.equal(height("agendaGapRow(n,n+30*m,b)"),24);
+ assert.equal(height("agendaGapRow(n,n+30*m,b,false,true,{focusNow:n,hours:[]})"),38);
+ assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),112);
+ assert.equal(height("agendaGapRow(n-120*m,n-90*m,b,false,false,{focusNow:n,hours:[]})"),20);
+ assert.equal(height("agendaGapRow(n-120*m,n-61*m,b,false,false,{focusNow:n,hours:[]})"),55);
+ assert.equal(height("agendaGapRow(n+300*m,n+359*m,b,false,true,{focusNow:n,hours:[]})"),59);
+ assert.equal(height("agendaGapRow(n,n+10*m,b,false,true,{focusNow:n,hours:[]})"),10);
+ const future=a.run("agendaTimelineRows([],b,false,n)");
+ assert.equal(Number(future.match(/--gap-height:(\d+)px/)[1]),a.run("agendaGapHeight(1440,false,13)"));
+ const live=a.run("agendaTimelineRows([],b,true,n,{start:n,end:n+30*m,closed:false})");
+ assert.match(live,/--gap-height:38px/);
 });
