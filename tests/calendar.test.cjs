@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.13/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.14/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.13');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.13');
+ assert.equal(a.run('APP_VERSION'),'0.17.14');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.14');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.13/);
+ assert.match(sw,/lifequest-v17\.14/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1934,4 +1934,26 @@ test('energy history date uses compact inline date selector with native date inp
  assert.match(css,/\.energy-history-date-row\{display:grid;grid-template-columns:max-content minmax\(0,1fr\)/);
  assert.match(css,/\.energy-history-date-control\{[^}]*height:44px;min-height:44px/);
  assert.match(css,/\.energy-history-date-control input\[type=date\]\{[^}]*opacity:0/);
+});
+
+
+test('rhythm status keeps historical adjustment and uses compact records after saving',()=>{
+ const a=app();a.run("state.rhythm.days[date()]={...dayRecord(),initial:30,cap:50,mode:2,adjust:3,season:'1'};state.rhythm.cycle.enabled=true;state.rhythm.starts=['2026-11-05'];state.log=[]");
+ const before=a.run('energyToday().raw');
+ assert.equal(a.run("saveRhythmDay({cap:50,initial:30,notes:'睡眠不错\\n精神良好',season:'1'})"),true);
+ assert.equal(a.run('energyToday().raw'),before);assert.equal(a.run('dayRecord().adjust'),3);
+ assert.equal(a.run('dayRecord().mode'),2);
+ const html=a.run('rhythmView()');
+ assert.match(html,/rhythm-state-summary/);assert.match(html,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(html,/name="adjust"/);
+ assert.match(html,/旧版额外调整 \+3 EP/);
+ assert.match(html,/class="journal-note">睡眠不错\n精神良好/);
+ assert.match(html,/当前 33 \/ 50 EP/);assert.match(html,/class="journal-list rhythm-cycle-journal"/);assert.match(html,/2026年11月5日/);
+ assert.doesNotMatch(html,/未填写感受/);
+ assert.equal(a.run("saveRhythmDay({cap:20,initial:30,notes:'bad',season:'auto'})"),false);
+ assert.equal(a.run('dayRecord().initial'),30);
+});
+test('empty rhythm notes stay compact and historical records share date styling',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),-1);state.rhythm.days[day]={initial:20,cap:20,adjust:0,notes:''};state.rhythm.starts=[day]");
+ const before=a.json('state'),html=a.run('rhythmJournal()'),cycle=a.run('rhythmCycleJournal()');
+ assert.match(html,/记录余额 20 \/ 20 EP/);assert.doesNotMatch(html,/未填写感受|class="journal-note"/);assert.match(html,/rhythm-record-head/);assert.match(cycle,/rhythm-record-head/);assert.deepEqual(a.json('state'),before);
 });
