@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.88/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.89/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.88');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.88');
+ assert.equal(a.run('APP_VERSION'),'0.17.89');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.89');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.88/);
+ assert.match(sw,/lifequest-v17\.89/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2635,7 +2635,7 @@ test('energy event behavior tags are limited to active observations, support mul
  const a=app();a.run("state.behaviors=[];state.log=[];var d=date()");assert.equal(a.run('energyEventBehaviorMarkup()'),'');
  a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'},{...bdefault(),id:'rest',name:'休息'},{...bdefault(),id:'old',name:'旧行为',archived:true}]");
  const html=a.run('energyEventBehaviorMarkup()');assert.match(html,/value="sport"/);assert.match(html,/value="rest"/);assert.doesNotMatch(html,/旧行为/);
- assert.equal(a.run("energyEventPut('eventa',d,'随意描述',0,'custom',null,undefined,'',['sport','rest','sport','old','invalid'])"),true);
+ assert.equal(a.run("energyEventPut('eventa',d,'随意描述',0,'neutral',null,undefined,'',['sport','rest','sport','old','invalid'])"),true);
  assert.deepEqual(a.json('state.log[0].behaviorIds'),['sport','rest']);
  assert.deepEqual(a.json("state.behaviors.map(b=>behaviorSum(b,d,d,'count'))"),[1,1,0]);
  assert.deepEqual(a.json("energyEventBehaviorDefaults('随意描述')"),['sport','rest']);
@@ -2645,22 +2645,45 @@ test('energy event behavior tags are limited to active observations, support mul
  assert.equal(a.run("behaviorSum(state.behaviors[1],d,d,'count')"),1);
  a.run("var form={dataset:{behaviorTouched:'1'},querySelectorAll:()=>[{value:'sport',checked:false}]};var picked=energyEventFormBehaviors(form,state.log[0])");
  assert.deepEqual(a.json('picked'),['rest']);
- assert.equal(a.run("energyEventPut('eventa',d,'修改名称',0,'custom',null,undefined,'',picked)"),true);
+ assert.equal(a.run("energyEventPut('eventa',d,'修改名称',0,'neutral',null,undefined,'',picked)"),true);
  assert.deepEqual(a.json("state.behaviors.map(b=>behaviorSum(b,d,d,'count'))"),[0,1,0]);
  const restored=app(a.json('state'));assert.deepEqual(restored.json('state.log[0].behaviorIds'),['rest']);
  a.run("state.behaviors.forEach(b=>b.archived=true)");assert.equal(a.run('energyEventBehaviorMarkup(state.log[0])'),'');
 });
 test('explicit energy behavior selections override name rules without duplicate statistics or new rewards',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'nap',name:'午睡',links:[{from:date(),config:blConfig({sources:['energy_event'],energyNames:['午睡']})}]}];state.log=[];var d=date();var b=state.behaviors[0]");
- a.run("energyEventPut('legacy',d,'午睡',0,'custom')");
+ a.run("energyEventPut('legacy',d,'午睡',0,'neutral')");
  assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
- a.run("energyEventPut('selected',d,'午睡',0,'custom',null,undefined,'',['nap'])");
+ a.run("energyEventPut('selected',d,'午睡',0,'neutral',null,undefined,'',['nap'])");
  assert.equal(a.run("behaviorSum(b,d,d,'count')"),2);
- a.run("energyEventPut('selected',d,'午睡',0,'custom',null,undefined,'',[])");
+ a.run("energyEventPut('selected',d,'午睡',0,'neutral',null,undefined,'',[])");
  assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
  assert.deepEqual(a.json("energyEventBehaviorDefaults('午睡')"),[]);
- a.run("energyEventPut('free',d,'随便写',0,'custom',null,undefined,'',['nap'])");
+ a.run("energyEventPut('free',d,'随便写',0,'neutral',null,undefined,'',['nap'])");
  assert.equal(a.run("behaviorSum(b,d,d,'count')"),2);
  let before=a.json('state');a.run('blProjected(b)');assert.deepEqual(a.json('state'),before);
  a.run("state.log=state.log.filter(l=>l.id!=='free')");assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
+});
+
+
+test('compact home calendar places week arrows around month picker and retains seven selectable days',()=>{
+ const a=app(),html=a.run('dateStrip()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.doesNotMatch(html,/旅程日期/);assert.match(html,/\d{4}年\d{1,2}月/);
+ assert.ok(html.indexOf('前七天')<html.indexOf('planning-date-chip'));assert.ok(html.indexOf('后七天')<html.indexOf('planning-week-nav'));
+ assert.equal((html.match(/aria-pressed=/g)||[]).length,7);
+ assert.match(css,/\.planning-date \.planning-week-nav\{display:block\}/);
+ a.run('shiftPlanningWeek(1)');assert.match(a.run('dateStrip()'),/回到今天/);
+});
+test('today shortcuts share one row and retain full native details',()=>{
+ const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)}];homeMode='timeline'");
+ const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/<div class="home-timeline-shortcuts"><details class="agenda-section flexible-agenda home-deadlines"/);
+ assert.equal((html.match(/class="agenda-section flexible-agenda home-deadlines"/g)||[]).length,1);
+ assert.match(html,/今日灵活任务/);assert.match(html,/home-main-timeline/);
+ assert.match(css,/\.home-timeline-shortcuts\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.home-timeline-shortcuts:has\(>\.flexible-agenda\[open\]\)\{grid-template-columns:minmax\(0,1fr\)\}/);
+});
+test('energy event behavior tags follow specific feeling notes',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'}];energyEventForm()");
+ const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('name="energyNote"')<html.indexOf('class="energy-event-behaviors"'));assert.ok(html.indexOf('class="energy-event-behaviors"')<html.indexOf('保存能量变化'));
 });
