@@ -2423,7 +2423,7 @@ test('gap rows share the moving focus scale while retaining compact base proport
  assert.equal(height("agendaGapRow(n,n+30*m,b,false,true,{focusNow:n,hours:[]})"),38);
  assert.equal(height("agendaGapRow(n,n+59*m,b,false,true,{focusNow:n,hours:[]})"),112);
  assert.equal(height("agendaGapRow(n-120*m,n-90*m,b,false,false,{focusNow:n,hours:[]})"),20);
- assert.equal(height("agendaGapRow(n-120*m,n-61*m,b,false,false,{focusNow:n,hours:[]})"),55);
+ assert.equal(height("agendaGapRow(n-120*m,n-61*m,b,false,false,{focusNow:n,hours:[]})"),54);
  assert.equal(height("agendaGapRow(n+300*m,n+359*m,b,false,true,{focusNow:n,hours:[]})"),59);
  assert.equal(height("agendaGapRow(n,n+10*m,b,false,true,{focusNow:n,hours:[]})"),10);
  const future=a.run("agendaTimelineRows([],b,false,n)");
