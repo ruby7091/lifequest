@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.76/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.77/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.76');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.76');
+ assert.equal(a.run('APP_VERSION'),'0.17.77');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.77');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.76/);
+ assert.match(sw,/lifequest-v17\.77/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -831,7 +831,7 @@ test('unified journal deduplicates linked focus, includes original notes, suppor
  const a=app();a.run("state.log=[{id:'tasklog',type:'task',text:'阅读',date:date(),note:'任务想法',tags:['阅读'],cat:4,coins:0,xp:0},{id:'focuslog',type:'focus',text:'专注 30 分钟 · 学习',date:date(),note:'专注心得',tags:'学习',cat:1,minutes:30,coins:0,xp:0}];state.journeys=[{...journeyDefault('学习'),id:'learn',total:10,records:[{id:'rec',day:date(),focusId:'focuslog',minutes:30,quantity:1,note:'独立旧笔记'},{id:'manual',day:date(),focusId:'',minutes:15,quantity:1,note:'手动学习'}]}];state.rhythm.days[date()]={...dayRecord(),notes:'真实感受'};state.behaviors=[{...bdefault(),id:'game',name:'休息',entries:[{id:'entry',day:date(),count:1,minutes:20,quantity:0,note:'活动心得'}]}]");
  assert.equal(a.run('lifeEntries().length'),5);assert.equal(a.run("lifeEntries().filter(e=>e.also==='focus').length"),1);assert.match(a.run("lifeEntries().find(e=>e.id==='focuslog').note"),/独立旧笔记/);
  const before=a.json('[state.coins,state.xp,energyToday().raw]');assert.equal(a.run("lifeSaveNote('',{day:date(),title:'随笔',note:'<私人记录>',cat:null,tags:['记录']})"),true);assert.equal(a.run('lifeEntries().length'),6);assert.deepEqual(a.json('[state.coins,state.xp,energyToday().raw]'),before);assert.match(a.run('lifeMarkdown()'),/<私人记录>/);
- a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);a.run("lifeJournal('personal')");assert.match(a.run("el('modal').innerHTML"),/&lt;私人记录&gt;/);
+ a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);a.run("lifeJournal('all')");assert.match(a.run("el('modal').innerHTML"),/&lt;私人记录&gt;/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/lifeNoteForm\(\)|lifeJournal\('personal'\)|＋ 随笔/);assert.equal(a.run("lifeKinds.some(x=>x[0]==='personal')"),false);
  const b=app(a.json('state'));assert.equal(b.run('state.lifeNotes.length'),1);assert.equal(b.run("changeTag(taskTagKey('记录'),'随记')"),true);assert.deepEqual(b.json('state.lifeNotes[0].tags'),['随记']);
 });
 
