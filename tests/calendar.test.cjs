@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.83/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.84/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.83');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.83');
+ assert.equal(a.run('APP_VERSION'),'0.17.84');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.84');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.83/);
+ assert.match(sw,/lifequest-v17\.84/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2573,4 +2573,13 @@ test('saved body state compresses lower spacing without changing font sizes',()=
  assert.match(css,/\.rhythm-panel \.rhythm-state-panel\.rhythm-state-saved\{padding-bottom:10px\}/);
  assert.match(css,/\.rhythm-state-saved-note\{[^}]*margin-top:5px;padding-top:5px;[^}]*font-size:14px/);
  assert.match(css,/\.rhythm-state-saved-time\{text-align:right;margin-top:3px;font-size:12px/);
+});
+
+
+test('season heading uses the body heading spacing while keeping cycle settings accessible',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(a.run('rhythmView()'),/<div class="flex between rhythm-season-heading"><h2>内在四季<\/h2><button class="ghost" onclick="cycleForm\(\)">/);
+ assert.match(css,/\.rhythm-panel>\.rhythm-season-heading:first-child\{position:relative;display:block;margin:0 0 11px\}/);
+ assert.match(css,/\.rhythm-season-heading h2\{margin:0;/);
+ assert.match(css,/\.rhythm-season-heading>button\{position:absolute;right:0;top:50%;transform:translateY\(-50%\);min-height:44px;/);
 });
