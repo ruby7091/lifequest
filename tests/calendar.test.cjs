@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.35/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.36/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.35');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.35');
+ assert.equal(a.run('APP_VERSION'),'0.17.36');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.36');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.35/);
+ assert.match(sw,/lifequest-v17\.36/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1454,7 +1454,7 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
 
 test('home add menu creates journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">能量调整/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">新建旅程/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>能量调整<\/span>/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
  assert.doesNotMatch(a.run('journeyView()'),/onclick="journeyForm\(\)"|＋ 新旅程/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
  assert.deepEqual(a.json('state'),before);
@@ -2125,8 +2125,18 @@ test('energy event free text saves directly and edit prepopulates name without o
 
 test('home add energy shortcut reuses event form and keeps ongoing timer and rewards intact',()=>{
  const a=app();a.run("state.log=[];state.timer.end=Date.now()+600000;state.timer.sessionStartedAt=Date.now()-300000;state.timer.remaining=600;var before=JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes]);var d=date()");
- const view=a.run('focusView()');assert.match(view,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);assert.doesNotMatch(view,/focus-energy-entry|能量调整/);a.run('quickAddMenu()');assert.match(a.run("el('modal').innerHTML"),/onclick="energyEventForm\(\)">能量调整/);
+ const view=a.run('focusView()');assert.match(view,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);assert.doesNotMatch(view,/focus-energy-entry|能量调整/);a.run('quickAddMenu()');assert.match(a.run("el('modal').innerHTML"),/onclick="energyEventForm\(\)">[\s\S]*?<span>能量调整<\/span>/);
  a.run("energyEventForm()");assert.match(a.run("el('modal').innerHTML"),/name="event" type="text"/);
  a.run("el('energy-event-form').onsubmit({preventDefault(){},target:{elements:{event:{value:'短暂休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''}}}})");
  assert.equal(a.run('state.log[0].type'),'energy_event');assert.equal(a.run('state.log[0].energy'),2);assert.equal(a.run('JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes])'),a.run('before'));
+});
+
+
+test('home add menu uses four ordered retro line icons with original actions and compact labels',()=>{
+ const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");
+ assert.deepEqual([...html.matchAll(/data-add-icon="([^"]+)"/g)].map(m=>m[1]),['task','energy','behavior','journey']);
+ assert.deepEqual([...html.matchAll(/data-add-icon="[^"]+" style="color:(#[A-Fa-f0-9]+)"/g)].map(m=>m[1]),['#748675','#9582B5','#748A91','#A58D61']);
+ assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="closeModal\(\);switchPage\(/);assert.match(html,/onclick="journeyForm\(\)"/);
+ assert.equal((html.match(/data-add-icon=/g)||[]).length,4);assert.doesNotMatch(html,/计划接下来做的事|记录实际能量感受|记录次数、时长与数量|开启长期项目/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.add-menu\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/\.add-menu-icon\{display:block;width:28px;height:28px/);assert.deepEqual(a.json('state'),before);
 });
