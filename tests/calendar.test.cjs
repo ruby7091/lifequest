@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.79/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.80/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.79');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.79');
+ assert.equal(a.run('APP_VERSION'),'0.17.80');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.80');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.79/);
+ assert.match(sw,/lifequest-v17\.80/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2266,7 +2266,7 @@ test('rhythm energy trend displays recorded aggregates and ledger is on demand',
 
 test('rhythm category panels preserve forms and separate archives',()=>{
  const a=app();a.run("page='rhythm';render()");let v=a.run('rhythmView()');
- assert.match(v,/id="rhythm-tab-energy"[^>]*aria-pressed="true"/);assert.match(v,/id="rhythm-panel-body"[^>]*hidden/);
+ assert.match(v,/id="rhythm-tab-body"[^>]*aria-pressed="true"/);assert.match(v,/id="rhythm-panel-energy"[^>]*hidden/);assert.deepEqual([...v.matchAll(/id="rhythm-tab-(body|season|behavior|energy)"/g)].map(m=>m[1]),['body','season','behavior','energy']);
  assert.match(v,/rhythmStateArchive\(\)/);assert.match(v,/rhythmCycleArchive\(\)|开启周期记录/);
  a.run("el('dayform').unsaved='keep';rhythmSelectTab('body');rhythmSelectTab('season');rhythmSelectTab('body')");
  assert.equal(a.run('rhythmTab'),'body');assert.equal(a.run("el('dayform').unsaved"),'keep');
@@ -2306,7 +2306,7 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  assert.doesNotMatch(html,/rhythm-season-range|预计各阶段长度/);
  assert.doesNotMatch(html,/通常 28 天周期|经期 7 天/);
  assert.match(html,/周期设置/);assert.match(html,/第 16–28 天/);
- assert.match(html,/不用于避孕、备孕或诊断/);
+ assert.doesNotMatch(html,/不用于避孕、备孕或诊断/);
  assert.doesNotMatch(a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})"),/周期第 0 天|通常 28 天周期/);
  a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/通常周期长度/);assert.match(a.run("el('modal').innerHTML"),/通常经期长度/);
 });
@@ -2542,4 +2542,10 @@ test('inner seasons show phase-specific advice inside card and move disclaimer i
  }
  for(const expr of ["rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})","rhythmSeasonPanel({enabled:false,length:28,bleed:7},{i:-1,day:0,label:'未开启'},null,{season:'auto'})"])assert.doesNotMatch(a.run(expr),/rhythm-season-advice/);
  a.run('cycleForm()');assert.match(a.run("el('modal').innerHTML"),/不用于避孕、备孕或诊断/);assert.match(a.run("el('modal').innerHTML"),/以实际身心感受为准/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('rhythm opens body by default when navigating from another main page',()=>{
+ const a=app();a.run("switchPage('rhythm');rhythmSelectTab('energy');switchPage('tasks');switchPage('rhythm')");
+ assert.equal(a.run('rhythmTab'),'body');
 });
