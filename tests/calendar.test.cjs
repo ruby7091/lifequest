@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.84/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.85/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.84');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.84');
+ assert.equal(a.run('APP_VERSION'),'0.17.85');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.85');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.84/);
+ assert.match(sw,/lifequest-v17\.85/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2576,10 +2576,18 @@ test('saved body state compresses lower spacing without changing font sizes',()=
 });
 
 
-test('season heading uses the body heading spacing while keeping cycle settings accessible',()=>{
+
+
+test('rhythm uses four aligned card headers and keeps embedded behavior controls',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(a.run('rhythmView()'),/<div class="flex between rhythm-season-heading"><h2>内在四季<\/h2><button class="ghost" onclick="cycleForm\(\)">/);
- assert.match(css,/\.rhythm-panel>\.rhythm-season-heading:first-child\{position:relative;display:block;margin:0 0 11px\}/);
- assert.match(css,/\.rhythm-season-heading h2\{margin:0;/);
- assert.match(css,/\.rhythm-season-heading>button\{position:absolute;right:0;top:50%;transform:translateY\(-50%\);min-height:44px;/);
+ a.run("state.rhythm.cycle.enabled=true");
+ const v=a.run('rhythmView()');
+ assert.match(v,/<div class="card rhythm-state-panel" id="daily-state-heading"/);
+ assert.doesNotMatch(v,/<h2[^>]*>今日状态<\/h2>|<h2>近期状态记录<\/h2>/);
+ assert.match(v,/class="card season-card"[^>]*><div class="rhythm-season-heading"><div class="big">[^<]+<\/div><button type="button" class="ghost" onclick="cycleForm\(\)">周期设置/);
+ assert.doesNotMatch(v,/近三周趋势|<small>本周记录<\/small>/);
+ assert.match(v,/<h2>行为观察<\/h2><button type="button" class="ghost" onclick="behaviorForm\(\)">新建行为/);
+ assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近三周趋势/);
+ assert.match(css,/\.rhythm-panel \.rhythm-state-summary strong,\.rhythm-panel \.rhythm-season-heading \.big,\.rhythm-panel \.behavior-compact-heading h2,\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{font-size:20px;font-weight:600;/);
+ a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="rhythm-season-heading"><div class="big">内在四季<\/div><button[^>]*>开启周期记录/);
 });
