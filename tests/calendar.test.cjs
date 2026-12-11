@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.14/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.15/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.14');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.14');
+ assert.equal(a.run('APP_VERSION'),'0.17.15');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.15');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.14/);
+ assert.match(sw,/lifequest-v17\.15/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1673,9 +1673,11 @@ test('actual failed completion stays recoverable without a false success toast',
 test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
 test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
 
- test('deadline reminder has readable scoped typography and centered accessible completion controls',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.agenda-fold-title\{font-size:14px/);assert.match(html,/\.home-deadlines \.statline\{align-items:center/);assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:15px[^}]*color:var\(--ink\)[^}]*overflow-wrap:anywhere/);assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:11\.5px/);assert.match(html,/\.home-deadlines \.agenda-check\{[^}]*min-height:44px/);const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-fold-title">截止提醒<\/span>/);assert.match(v,/class="agenda-fold-count">1 项<\/span>/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/taskCompletionForm\('due'\)/)});
+ test('deadline reminder uses the compact row with element icon and schedule-only action',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1),planInbox:true}];state.cats[0]='🪙 金';state.tasks[0].cat=0");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-fold-title">截止提醒<\/span>/);assert.match(v,/class="agenda-fold-count">1 项<\/span>/);assert.match(v,/class="agenda-flex-row compact-flexible deadline-row"/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/🪙/);assert.match(v,/openTaskScheduling\('due',true\)/);assert.doesNotMatch(v,/agenda-check|taskCompletionForm/)});
 
- test('deadline and flexible task controls share element-colored circles and schedule calendar',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="statline" data-element="0"/);assert.match(v,/class="agenda-check" aria-label="完成任务"/);assert.doesNotMatch(v,/class="check"|>○<\/button>/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17\.5 13\.5v8M13\.5 17\.5h8/);});
+
+ test('deadline and flexible task rows share calendar glyph, while only flexible tasks offer completion',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-flex-row compact-flexible deadline-row" data-element="0"/);assert.match(v,/class="agenda-schedule"/);assert.doesNotMatch(v,/agenda-check/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(v,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17\.5 13\.5v8M13\.5 17\.5h8/);});
+
 
  test('schedule calendar has a 26px canvas and full contrast while maintaining 44px touch target',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-schedule svg,\.task-schedule svg\{width:26px;height:26px;opacity:1;flex:none\}/);assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);});
 
@@ -1728,14 +1730,9 @@ test('deadline and flexible task typography and row spacing match on regular and
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.agenda-fold-heading\{[^}]*min-height:44px/);
  assert.match(html,/\.agenda-fold-title\{font-size:14px;font-weight:600;line-height:1\.3/);
- assert.match(html,/\.home-deadlines \.statline\{align-items:center;gap:10px;padding:2px 0;min-height:48px/);
  assert.match(html,/\.agenda-flex-row\.compact-flexible\{padding:2px 0/);
- assert.match(html,/\.home-deadlines \.plan-title\{[^}]*font-size:15px;font-weight:650;line-height:1\.3/);
  assert.match(html,/\.compact-flexible \.agenda-title strong\{font-size:15px;line-height:1\.3/);
- assert.match(html,/\.home-deadlines \.statline>small\{[^}]*font-size:11\.5px;font-weight:400;line-height:1\.3/);
  assert.match(html,/\.compact-flexible \.agenda-meta\{[^}]*font-size:11\.5px;line-height:1\.3/);
- assert.match(html,/\.compact-flexible \.agenda-title strong,\.home-deadlines \.plan-title\{font-size:14\.5px/);
- assert.match(html,/\.home-deadlines \.statline>small\{font-size:11px/);
 });
 
 
@@ -1956,4 +1953,18 @@ test('empty rhythm notes stay compact and historical records share date styling'
  const a=app();a.run("var day=addPlanDays(date(),-1);state.rhythm.days[day]={initial:20,cap:20,adjust:0,notes:''};state.rhythm.starts=[day]");
  const before=a.json('state'),html=a.run('rhythmJournal()'),cycle=a.run('rhythmCycleJournal()');
  assert.match(html,/记录余额 20 \/ 20 EP/);assert.doesNotMatch(html,/未填写感受|class="journal-note"/);assert.match(html,/rhythm-record-head/);assert.match(cycle,/rhythm-record-head/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('deadline scheduling directly moves inbox or future tasks to today only after saving',()=>{
+ const a=app();a.run("var tomorrow=addPlanDays(date(),1);state.tasks=[{id:'inbox',...quickTaskDraft('半月测',30),done:'',planInbox:true,deadline:tomorrow},{id:'future',...quickTaskDraft('复习',45),done:'',planDay:tomorrow,planTime:'08:00',deadline:tomorrow}];state.log=[]");
+ const before=a.json('state.tasks');a.run("openTaskScheduling('inbox',true)");assert.match(a.run("el('modal').innerHTML"),/原截止日期不变/);assert.deepEqual(a.json('state.tasks'),before);
+ assert.equal(a.run("saveTaskSchedule('inbox','10:00',30)"),false);
+ assert.equal(a.run("saveTaskSchedule('inbox','10:00',30,date(),true)"),true);
+ assert.equal(a.run("state.tasks[0].planInbox"),false);assert.equal(a.run("state.tasks[0].deadline"),a.run('tomorrow'));
+ assert.equal(a.run("saveTaskSchedule('future','11:00',45,date(),true)"),true);
+ assert.equal(a.run("agendaDayData(date()).timed.length"),2);assert.equal(a.run("state.tasks.length"),2);assert.equal(a.run("state.log.length"),0);
+ assert.match(a.run('deadlinePanel()'),/已安排 10:00 – 10:30/);
+ a.run("state.tasks[0].deadline=addPlanDays(date(),-1)");a.context.confirm=()=>false;assert.equal(a.run("saveTaskSchedule('inbox','12:00',30,date(),true)"),false);
+ assert.equal(a.run("state.tasks[0].planTime"),'10:00');
 });
