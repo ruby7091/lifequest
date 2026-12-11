@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.32/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.33/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.32');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.32');
+ assert.equal(a.run('APP_VERSION'),'0.17.33');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.33');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.32/);
+ assert.match(sw,/lifequest-v17\.33/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1368,13 +1368,13 @@ test('shop omits duplicate balance hero and keeps global wallet and virtual rewa
  assert.equal(a.run('state.coins'),57);
 });
 
-test('focus studio compact layout avoids duplicate subject and groups stats with manual entry',()=>{
+test('focus studio compact layout groups stats with manual focus and energy entries',()=>{
  const a=app();a.run("state.timer.task='';state.timer.journeyId='';state.timer.end=null;state.timer.remaining=state.timer.duration*60;state.timer.sessionStartedAt=null");
  const before=a.json('state'),view=a.run('focusView()');
  assert.equal((view.match(/自由专注/g)||[]).length,1);
- assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><\/div>/);
+ assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><button[^>]*focus-energy-entry[^>]*onclick="energyEventForm\(\)"[^>]*>[\s\S]*?能量调整<\/button><\/div>/);
  assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="4.5"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
- a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
+ a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);assert.match(paused,/focus-energy-entry" onclick="energyEventForm\(\)">/);
 });
 
 test('focus primary action is centered and unifies pause and end',()=>{
@@ -1452,9 +1452,9 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
  for(const name of ['index.html','journey-garden.js','journal-layout.js','manual-focus.js'])assert.doesNotMatch(fs.readFileSync(require.resolve('../'+name),'utf8'),/🍅/);
 });
 
-test('home add menu creates journeys and no longer duplicates Apple reminders import',()=>{
+test('home add menu creates journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/新建任务/);assert.match(v,/补录专注/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">新建旅程/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">新建旅程/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
  assert.doesNotMatch(a.run('journeyView()'),/onclick="journeyForm\(\)"|＋ 新旅程/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
  assert.deepEqual(a.json('state'),before);
@@ -2121,4 +2121,12 @@ test('energy event free text saves directly and edit prepopulates name without o
  const a=app();a.run("state.log=[];var d=date();energyEventForm();var form=el('energy-event-form');form.onsubmit({preventDefault(){},target:{elements:{event:{value:'  新的事件  '},feeling:{value:'light-drain'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''}}}})");
  assert.equal(a.run('state.log[0].text'),'新的事件');assert.equal(a.run('state.log[0].energy'),-1);
  a.run("energyEventForm(state.log[0].id)");assert.match(a.run("el('modal').innerHTML"),/name="event" type="text" maxlength="100" required value="新的事件"/);assert.match(a.run("el('modal').innerHTML"),/role="listbox" aria-label="历史事件" hidden/);
+});
+
+test('focus energy shortcut reuses event form and keeps ongoing timer and rewards intact',()=>{
+ const a=app();a.run("state.log=[];state.timer.end=Date.now()+600000;state.timer.sessionStartedAt=Date.now()-300000;state.timer.remaining=600;var before=JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes]);var d=date()");
+ const view=a.run('focusView()');assert.match(view,/focus-energy-entry" onclick="energyEventForm\(\)">/);assert.match(view,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
+ a.run("energyEventForm()");assert.match(a.run("el('modal').innerHTML"),/name="event" type="text"/);
+ a.run("el('energy-event-form').onsubmit({preventDefault(){},target:{elements:{event:{value:'短暂休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''}}}})");
+ assert.equal(a.run('state.log[0].type'),'energy_event');assert.equal(a.run('state.log[0].energy'),2);assert.equal(a.run('JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes])'),a.run('before'));
 });
