@@ -6,8 +6,7 @@ const themeChoices=[
  ['winter','雾霜蓝','❄️','#486880','#eef3f6','#dce8f0'],
  ['spring','新芽绿','🌱','#506d46','#f1f5eb','#e2ecd9'],
  ['summer','薰衣草紫','🦋','#77528e','#f4eff8','#eaddf1'],
- ['autumn','枫叶棕','🍂','#8b543e','#f7f0e9','#f0dfd1'],
- ['pink','浅樱粉','🌸','#996277','#faf1f3','#f2dce3']
+ ['autumn','枫叶棕','🍂','#8b543e','#f7f0e9','#f0dfd1']
 ];
 function themeModeValid(v){return v==='auto'||themeChoices.some(t=>t[0]===v)}
 function themeMigrate(s){if(!themeModeValid(s.themeMode))s.themeMode='white';return s}
