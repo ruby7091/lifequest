@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.87/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.88/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.87');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.87');
+ assert.equal(a.run('APP_VERSION'),'0.17.88');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.88');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.87/);
+ assert.match(sw,/lifequest-v17\.88/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2628,4 +2628,39 @@ test('energy-event linked history respects backfill and settled weekly snapshots
  assert.equal(a.run("behaviorSum(b,'2026-11-02','2026-11-08','minutes')"),30);
  a.run("b.reviews.push({week:'2026-11-02',linked:blFreeze(b,'2026-11-02')});state.log=[]");
  assert.equal(a.run("behaviorSum(b,'2026-11-02','2026-11-08','minutes')"),30);
+});
+
+
+test('energy event behavior tags are limited to active observations, support multiple IDs and preserve archived history',()=>{
+ const a=app();a.run("state.behaviors=[];state.log=[];var d=date()");assert.equal(a.run('energyEventBehaviorMarkup()'),'');
+ a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'},{...bdefault(),id:'rest',name:'休息'},{...bdefault(),id:'old',name:'旧行为',archived:true}]");
+ const html=a.run('energyEventBehaviorMarkup()');assert.match(html,/value="sport"/);assert.match(html,/value="rest"/);assert.doesNotMatch(html,/旧行为/);
+ assert.equal(a.run("energyEventPut('eventa',d,'随意描述',0,'custom',null,undefined,'',['sport','rest','sport','old','invalid'])"),true);
+ assert.deepEqual(a.json('state.log[0].behaviorIds'),['sport','rest']);
+ assert.deepEqual(a.json("state.behaviors.map(b=>behaviorSum(b,d,d,'count'))"),[1,1,0]);
+ assert.deepEqual(a.json("energyEventBehaviorDefaults('随意描述')"),['sport','rest']);
+ a.run("state.behaviors[0].name='锻炼';state.behaviors[1].archived=true");
+ assert.deepEqual(a.json("energyEventBehaviorDefaults('随意描述')"),['sport']);
+ assert.doesNotMatch(a.run('energyEventBehaviorMarkup(state.log[0])'),/value="rest"/);
+ assert.equal(a.run("behaviorSum(state.behaviors[1],d,d,'count')"),1);
+ a.run("var form={dataset:{behaviorTouched:'1'},querySelectorAll:()=>[{value:'sport',checked:false}]};var picked=energyEventFormBehaviors(form,state.log[0])");
+ assert.deepEqual(a.json('picked'),['rest']);
+ assert.equal(a.run("energyEventPut('eventa',d,'修改名称',0,'custom',null,undefined,'',picked)"),true);
+ assert.deepEqual(a.json("state.behaviors.map(b=>behaviorSum(b,d,d,'count'))"),[0,1,0]);
+ const restored=app(a.json('state'));assert.deepEqual(restored.json('state.log[0].behaviorIds'),['rest']);
+ a.run("state.behaviors.forEach(b=>b.archived=true)");assert.equal(a.run('energyEventBehaviorMarkup(state.log[0])'),'');
+});
+test('explicit energy behavior selections override name rules without duplicate statistics or new rewards',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'nap',name:'午睡',links:[{from:date(),config:blConfig({sources:['energy_event'],energyNames:['午睡']})}]}];state.log=[];var d=date();var b=state.behaviors[0]");
+ a.run("energyEventPut('legacy',d,'午睡',0,'custom')");
+ assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
+ a.run("energyEventPut('selected',d,'午睡',0,'custom',null,undefined,'',['nap'])");
+ assert.equal(a.run("behaviorSum(b,d,d,'count')"),2);
+ a.run("energyEventPut('selected',d,'午睡',0,'custom',null,undefined,'',[])");
+ assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
+ assert.deepEqual(a.json("energyEventBehaviorDefaults('午睡')"),[]);
+ a.run("energyEventPut('free',d,'随便写',0,'custom',null,undefined,'',['nap'])");
+ assert.equal(a.run("behaviorSum(b,d,d,'count')"),2);
+ let before=a.json('state');a.run('blProjected(b)');assert.deepEqual(a.json('state'),before);
+ a.run("state.log=state.log.filter(l=>l.id!=='free')");assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);
 });
