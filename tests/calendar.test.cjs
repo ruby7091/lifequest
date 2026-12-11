@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.23/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.24/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.23');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.23');
+ assert.equal(a.run('APP_VERSION'),'0.17.24');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.24');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.23/);
+ assert.match(sw,/lifequest-v17\.24/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1913,8 +1913,8 @@ test('energy event editor uses compact two-column event and time fields with sep
  const a=app();a.run('energyEventForm()');const html=a.run("el('modal').innerHTML");
  assert.match(html,/type="hidden" name="eventMode" value="point"/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
  assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
- assert.match(html,/energy-event-current flex between/);assert.match(html,/<span>当前剩余能量<\/span><strong>\d+(?:\.\d+)? EP<\/strong>/);assert.doesNotMatch(html,/<strong>\d+\s*\/\s*\d+ EP<\/strong>/);
- const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> EP<\/small>/);assert.doesNotMatch(home,/<small> \/ \d+ EP<\/small>/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
+ assert.match(html,/energy-event-current flex between/);assert.match(html,/<span>当前剩余能量<\/span><strong>\d+(?:\.\d+)? \/ \d+(?:\.\d+)? EP<\/strong>/);
+ const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> \/ \d+(?:\.\d+)? EP<\/small>/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
@@ -1951,7 +1951,7 @@ test('rhythm status keeps historical adjustment and uses compact records after s
  assert.match(html,/rhythm-state-summary/);assert.match(html,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(html,/name="adjust"/);
  assert.match(html,/旧版额外调整 \+3 EP/);
  assert.match(html,/class="journal-note">睡眠不错\n精神良好/);
- assert.match(html,/当前 33 \/ 50 EP/);assert.match(html,/class="journal-list rhythm-cycle-journal"/);assert.match(html,/2026年11月5日/);
+ assert.match(html,/当前 33 \/ 30 EP/);assert.match(html,/class="journal-list rhythm-cycle-journal"/);assert.match(html,/2026年11月5日/);
  assert.doesNotMatch(html,/未填写感受/);
  assert.equal(a.run("saveRhythmDay({cap:20,initial:30,notes:'bad',season:'auto'})"),false);
  assert.equal(a.run('dayRecord().initial'),30);
@@ -2040,4 +2040,24 @@ test('focus density is continuous, monotonic and preserves shared clock mapping'
  assert.equal(a.run('agendaFocusPosition(n,n+60*m,n,n)'),0);
  assert.equal(a.run('agendaFocusPosition(n,n+60*m,n+60*m,n)'),100);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-energy-edit svg\{width:22px;height:22px/);assert.match(css,/\.agenda-energy-detail-head strong\{display:block;font-size:17px/);
+});
+
+test('daily energy summaries use selected starting energy instead of recovery ceiling',()=>{
+ const a=app();a.run("state.log=[];state.rhythm.energySettings.cap=50;state.rhythm.energySettings.presets=[45,40,30,20]");
+ for(const [i,n] of [45,40,30,20].entries()){
+  a.run('chooseDailyMode('+i+')');
+  assert.equal(a.run('energyToday().cap'),50);
+  assert.ok(a.run('compactHomeEnergy([],0,0)').includes('<strong>'+n+'</strong><small> / '+n+' EP</small>'));
+  assert.ok(a.run('rhythmCard()').includes(n+'<small> / '+n+' EP</small>'));
+  a.run('energyEventForm()');assert.ok(a.run("el('modal').innerHTML").includes('<strong>'+n+' / '+n+' EP</strong>'));
+  assert.equal(a.run('dailyEnergyPercent(energyToday())'),100);
+ }
+ a.run("chooseDailyMode(2);energyEventPut('rest',date(),'午休',5,'deep-recovery')");
+ assert.equal(a.run('energyToday().remaining'),35);assert.equal(a.run('energyToday().cap'),50);
+ assert.ok(a.run('compactHomeEnergy([],0,0)').includes('<strong>35</strong><small> / 30 EP</small>'));
+ assert.ok(a.run('rhythmCard()').includes('35<small> / 30 EP</small>'));
+ assert.equal(a.run('dailyEnergyPercent(energyToday())'),100);
+ assert.equal(a.run('dailyEnergyPercent({initial:0,remaining:0})'),0);
+ assert.equal(a.run('dailyEnergyPercent({initial:0,remaining:5})'),100);
+ assert.equal(a.run('dailyEnergyPercent({initial:30,remaining:15})'),50);
 });
