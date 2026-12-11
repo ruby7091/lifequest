@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.62/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.63/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.62');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.62');
+ assert.equal(a.run('APP_VERSION'),'0.17.63');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.63');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.62/);
+ assert.match(sw,/lifequest-v17\.63/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1837,7 +1837,7 @@ test('energy event editing preserves previous numeric value and advanced input i
 test('energy timeline markers split visual intervals without changing task or gap actions and retain chronological order',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,task={start:at(9),end:at(11),cat:0,html:'UNIQUE_TASK'},events=[{id:'a',type:'energy_event',date:b.day,time:at(9,10),text:'FIRST',energy:2},{id:'b',type:'energy_event',date:b.day,time:at(9,10),text:'SECOND',energy:-1},{id:'c',type:'energy_event',date:b.day,time:at(10,15),text:'THIRD',energy:0},{id:'d',type:'energy_event',date:b.day,time:at(11,10),text:'GAP',energy:5}];state.log=events.slice().reverse();state.rhythm.days[b.day]={initial:20,cap:40,adjust:0}");
  const html=a.run('agendaTimelineRows([task],b,true,at(11,30))');
- assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/未排程<\/strong><small>20分/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
+ assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/aria-label="未排程 20分"/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
  for(const [x,y] of [['UNIQUE_TASK','FIRST'],['FIRST','SECOND'],['SECOND','THIRD'],['THIRD','GAP']])assert.ok(html.indexOf(x)<html.indexOf(y),x+' before '+y);
  assert.match(html,/agenda-energy-continuation/);assert.match(html,/energy-neutral/);assert.match(html,/20 → 22 EP/);assert.match(html,/22 → 21 EP/);
  const during=a.run('agendaTimelineRows([task],b,true,at(10,30))');assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
@@ -2376,7 +2376,7 @@ test('energy activities reserve time and separate compact gaps without double co
  assert.deepEqual(a.json('agendaFreeSegments(items,b,events).filter(x=>x.kind==="gap"&&x.start>=at(12)&&x.end<=at(16,5)).map(x=>[(x.end-x.start)/60000])'),[[50],[36],[64]]);
  const html=a.run('agendaTimelineRows(items,b,true,at(18))');
  assert.doesNotMatch(html,/agenda-gap-range/);
- for(const d of ['50分','36分','1小时4分'])assert.ok(html.includes('未排程</strong><small>'+d));
+ for(const d of ['50分','36分','1小时4分'])assert.ok(html.includes('aria-label="未排程 '+d+'"'));
  assert.equal((html.match(/data-energy-id=/g)||[]).length,2);
  assert.match(html,/家庭维修/);assert.match(html,/1小时35分/);
  assert.match(a.run('agendaGapRow(at(12),at(12,10),b)'),/agenda-gap-short/);
@@ -2384,4 +2384,15 @@ test('energy activities reserve time and separate compact gaps without double co
  assert.deepEqual(a.json('agendaGapTicks(at(12),at(18),b).map(t=>t.label)'),['12:00','14:00','16:00','18:00']);
  a.run("var savedNow=Date.now;Date.now=()=>at(18);state.tasks=[]");
  try{assert.equal(a.run('agendaBackfillWindow(b.day,at(13,30),at(14))'),null);assert.ok(a.run('agendaBackfillWindow(b.day,at(12,50),at(13,26))!==null'))}finally{a.run('Date.now=savedNow')}
+});
+
+test('fixed calendar rows only display the range and boundary ticks, ordinary tasks keep full labels',()=>{
+ const a=app();
+ a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>+new Date(b.day+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00'),item={start:at(9),end:at(12),kind:'actual',fixed:true,cat:0,completed:true,html:'<span class=\"agenda-name-line\"><strong>文2</strong><span class=\"agenda-duration\">180 分钟</span></span><span>Google 日历</span>'}");
+ const fixed=a.run('agendaTimeRow(item,b)');assert.match(fixed,/class="agenda-task-range">09:00 – 12:00</);assert.doesNotMatch(fixed,/实际时间|180 分钟/);
+ assert.deepEqual([...fixed.matchAll(/class="agenda-hour-tick"[^>]*>([^<]+)</g)].map(m=>m[1]),['09:00','12:00']);
+ const ordinary=a.run('agendaTimeRow({...item,fixed:false},b)');assert.match(ordinary,/实际时间/);assert.match(ordinary,/180 分钟/);assert.match(ordinary,/>10:00</);
+ const gap=a.run('agendaGapRow(at(12),at(12,50),b)');
+ assert.match(gap,/aria-label="未排程 50分"/);assert.match(gap,/<small>50分<\/small>/);assert.doesNotMatch(gap,/>未排程</);
+ assert.deepEqual(a.json('agendaFixedTicks({...item,start:at(9,15),end:at(12,25)},at(9,15),at(12,25),b).map(x=>x.label)'),['09:15','12:25']);
 });
