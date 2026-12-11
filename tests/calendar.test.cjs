@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.53/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.54/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.53');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.53');
+ assert.equal(a.run('APP_VERSION'),'0.17.54');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.54');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.53/);
+ assert.match(sw,/lifequest-v17\.54/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2305,4 +2305,18 @@ test('character hero and wallet keep default warm porcelain colors across themes
   a.run("state.themeMode="+JSON.stringify(theme));assert.match(a.run('profileView()'),/class="hero character-hero"/);
   assert.equal(a.run("resourceIcon('coin')"),coin);
  }
+});
+
+test('cycle settings use a bounded native date control without altering stored dates',()=>{
+ const a=app();a.run("state.rhythm.cycle.start='2026-11-05';cycleForm()");
+ const html=a.run("el('modal').innerHTML"),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/class="cycle-date-control"/);
+ assert.match(html,/data-empty="false">2026-11-05<\/span>/);
+ assert.match(html,/name="start" type="date"[^>]*max="[^"]+"[^>]*value="2026-11-05"/);
+ assert.match(html,/oninput="syncJourneyDateControl\(this\)"/);
+ assert.match(css,/#cycleform \.cycle-date-control\{[^}]*width:100%[^}]*height:46px/);
+ assert.match(css,/#cycleform \.cycle-date-control input\[type=date\]\{[^}]*opacity:0[^}]*width:100%!important/);
+ a.run("var v={textContent:'',dataset:{}};syncJourneyDateControl({value:'2026-11-06',previousElementSibling:v})");
+ assert.equal(a.run('v.textContent'),'2026-11-06');assert.equal(a.run('state.rhythm.cycle.start'),'2026-11-05');
+ a.run("state.rhythm.cycle.start='';cycleForm()");assert.match(a.run("el('modal').innerHTML"),/data-empty="true">未设置/);
 });
