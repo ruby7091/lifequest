@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.91/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v17\.92/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.17.91');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.91');
+ assert.equal(a.run('APP_VERSION'),'0.17.92');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.17.92');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v17\.91/);
+ assert.match(sw,/lifequest-v17\.92/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2727,4 +2727,29 @@ test('behavior energy history is capped, searchable, retains selected older name
  assert.match(html,/data-bl-task hidden/);assert.match(html,/data-bl-energy >/);
  assert.equal((html.match(/class="bl-history-result"/g)||[]).length,5);
  assert.match(html,/name="energyNames" value="活动0"/);assert.doesNotMatch(html,/活动39/);
+});
+
+
+test('primary page headings use one title scale and home restores its English subtitle',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ for(const view of ['tasksView','focusView','journeyView','rhythmView','shopView','bagView','profileView']){const html=a.run(view+'()');assert.match(html,/<div class="subtle[^"]*">[^<]+<\/div>/);assert.match(html,/<h1>[^<]+<\/h1>/)}
+ assert.match(a.run('tasksView()'),/TODAY’S JOURNEY<\/div><div class="home-title-row"><h1>今日旅程<\/h1>/);
+ assert.match(css,/main h1\{font-size:29px;line-height:1.25/);
+});
+test('reward tab buttons are in the title row and product grid precedes the disclaimer',()=>{
+ const a=app();let html=a.run('rewardView()');
+ assert.match(html,/<div class="reward-title-row"><h1>心愿商店<\/h1><div class="reward-header-tabs"/);
+ assert.ok(html.indexOf('class="two shopgrid"')<html.indexOf('reward-disclaimer'));
+ a.run("chooseRewardTab('bag')");html=a.run('rewardView()');
+ assert.match(html,/<div class="reward-title-row"><h1>我的仓库<\/h1><div class="reward-header-tabs"/);
+ assert.match(html,/aria-pressed="true" onclick="chooseRewardTab\('bag'\)"/);
+});
+test('behavior setup uses compact choices and automatic count and minute units',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'game',name:'游戏',unit:'分钟',rules:[brule({direction:'reduce',metric:'minutes',target:180,reward:10,xp:5})]}];behaviorForm('game')");
+ let html=a.run("el('modal').innerHTML");assert.match(html,/class="behavior-setting-name"/);assert.match(html,/name="metric" value="minutes" checked/);assert.match(html,/data-behavior-unit hidden/);assert.match(html,/data-behavior-target-unit>分钟\/周/);assert.match(html,/data-behavior-rewards >/);assert.match(html,/name="target"[^>]*value="180"/);
+ a.run("behaviorForm()");html=a.run("el('modal').innerHTML");assert.match(html,/data-behavior-goal hidden/);assert.match(html,/data-behavior-rewards hidden/);assert.match(html,/name="reward"[^>]*disabled/);
+ a.run("var controls={unit:{value:'杯'},metric:{value:'quantity'},direction:{value:'increase'},target:{},reward:{},xp:{},penalty:{},maintain:{}};var nodes={};var form={elements:controls,querySelector:s=>nodes[s]||(nodes[s]={})};behaviorFormRefresh(form)");
+ assert.equal(a.run("nodes['[data-behavior-unit]'].hidden"),false);assert.equal(a.run("nodes['[data-behavior-target-unit]'].textContent"),'杯/周');
+ a.run("controls.metric.value='minutes';controls.direction.value='observe';behaviorFormRefresh(form)");
+ assert.equal(a.run("nodes['[data-behavior-unit]'].hidden"),true);assert.equal(a.run("nodes['[data-behavior-rewards]'].hidden"),true);assert.equal(a.run("nodes['[data-behavior-target-unit]'].textContent"),'分钟/周');assert.equal(a.run('controls.unit.value'),'杯');
 });
