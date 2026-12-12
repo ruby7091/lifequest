@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.21\.1/);
+ assert.match(html,/journey\.js\?v=0\.21\.1-r2/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3319,4 +3319,19 @@ test('ongoing period rates distinguish unknown and partial weeks, growth remains
  a.run("p.records=Array.from({length:28},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:1,quantity:0}));save()");
  assert.equal(a.run('gardenState(p).stageIndex'),5);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('gardenMature(p)'),true);assert.equal(a.run('journeyCanRecord(p)'),true);
  assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/持续生长/);assert.equal(a.run("state.gardenCollection.includes(p.plant)"),true);
+});
+
+test('journey editor saves an ongoing goal without hidden finite fields, and reload preserves it',()=>{
+ const a=app();a.context.FormData=class {constructor(target){this.data=target.data}entries(){return Object.entries(this.data)}getAll(k){return this.data[k]||[]}};
+ a.run("state.journeys=[];state.log=[];var day=date(),plant=gardenSeedChoices(gardenSeedSeason())[0][0];journeyForm();el('jform').onsubmit({preventDefault(){},target:{data:{name:'阅读习惯',cat:'1',goalType:'ongoing',goalPeriod:'week',goalMinutes:'300',start:day,sessionMinutes:'45',level:'-1',plant}}})");
+ assert.equal(a.run('state.journeys.length'),1);
+ const p=a.json('state.journeys[0]');assert.equal(p.total,0);assert.equal(p.target,'');assert.equal(p.goalType,'ongoing');assert.equal(p.goalMinutes,300);assert.equal(p.goalPeriod,'week');assert.equal(p.goalSince,p.start);
+ assert.deepEqual(app(a.json('state')).json('state.journeys[0]'),p);
+});
+test('paused ongoing journeys keep task defaults but do not collect new completions until resumed',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.journeys=[{...journeyDefault('习惯'),id:'read',goalType:'ongoing',goalPeriod:'day',goalMinutes:120,goalSince:d,total:0,paused:true}];state.tasks=[{...quickTaskDraft('阅读',30),id:'taskread',done:'',linkedJourneyId:'read'}];var p=state.journeys[0]");
+ assert.equal(a.run('journeyCompletionLinkDefault(state.tasks[0])'),'');
+ const before=a.json('state');assert.equal(a.run("complete('taskread',{minutes:30,energy:-2,linkedJourneyId:'read'})"),false);assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("complete('taskread',{minutes:30,energy:-2})"),true);assert.equal(a.run('journeyPeriodStats(p).current.minutes'),0);assert.equal(a.run('state.tasks[0].linkedJourneyId'),'read');
+ a.run("p.paused=false;state.tasks.push({...quickTaskDraft('阅读2',30),id:'second',done:'',linkedJourneyId:'read'})");assert.equal(a.run("complete('second',{minutes:30,energy:-2})"),true);assert.equal(a.run('journeyPeriodStats(p).current.minutes'),30);
 });

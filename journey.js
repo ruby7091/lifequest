@@ -60,6 +60,7 @@ function journeyGoalLabel(p){return journeyOngoing(p)?'持续型':journeyGoalTyp
 
 /* Live links: original task/energy logs remain authoritative. */
 function journeyLinkProject(id,day=date(),old=''){const p=jid(id)?jproject(id):null;return p&&validPlanDay(day)&&day>=p.start&&(journeyCanRecord(p,day)||id===old)?p:null}
+function journeyCompletionLinkDefault(t,day=date(),draft=correctionDraft(t)){if(typeof draft.linkedJourneyId==='string')return journeyLinkProject(draft.linkedJourneyId,day,draft.linkedJourneyId)?.id||'';return journeyLinkProject(t.linkedJourneyId,day)?.id||''}
 function journeyLinkUnit(p){if(journeyOngoing(p))return 'minute';const u=String(p?.unit||'').trim().toLowerCase();return ['分钟','min','mins','minute','minutes'].includes(u)?'minute':['小时','h','hr','hours','hour'].includes(u)?'hour':'quantity'}
 function journeyLinkFields(id='',day=date(),qty=undefined,remember=false){
  const eligible=state.journeys.filter(p=>journeyLinkProject(p.id,day,id));if(!eligible.length)return '';
