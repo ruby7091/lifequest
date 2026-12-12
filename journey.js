@@ -42,6 +42,7 @@ function journeyEventDefault(name,day=date()){const key=blEnergyName(name);if(!k
 function journeyEventSync(input){const f=input?.form,e=f?.elements?.linkedJourneyId;if(!e||f.dataset?.editing==='1'||f.dataset?.journeyTouched==='1')return;e.value=journeyEventDefault(input.value,f.dataset?.day||date());journeyLinkChanged(f)}
 function journeyLinkSpec(id,quantity,day,old='',mode=null){if(!id)return {linkedJourneyId:'',linkedJourneyQuantity:null,linkedJourneyMode:''};const p=journeyLinkProject(id,day,old);if(!p)return null;const unit=mode&&id===old&&['minute','hour','quantity'].includes(mode)?mode:journeyLinkUnit(p),q=quantity==null||quantity===''?0:Number(quantity);if(!Number.isFinite(q)||q<0||q>100000)return null;return {linkedJourneyId:p.id,linkedJourneyQuantity:unit==='quantity'?jround(q):null,linkedJourneyMode:unit}}
 function journeyRecords(p,logs=state?.log||[]){
+ if(!Array.isArray(logs))logs=state?.log||[];
  const own=p.records||[],seen=new Set(),rows=[];
  let remaining=Math.max(0,p.total-p.baseline-own.reduce((sum,r)=>sum+r.quantity,0));
  const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&l.linkedJourneyId===p.id&&jid(l.id)&&validPlanDay(l.date)&&l.date>=p.start).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));

@@ -30,7 +30,7 @@ function gardenTogglePause(id){
  p.paused=!p.paused;if(!p.paused)p.gardenSince=date();save();closeModal();render();toast(p.paused?'旅程已暂停，生命休养中。':'旅程已恢复，生命重新获得滋养。');return true;
 }
 function gardenPauseButton(p){return gardenComplete(p)?'':'<button class="ghost full garden-pause" onclick="gardenTogglePause(\''+p.id+'\')">'+(p.paused?'恢复旅程':'暂停旅程')+'</button>'}
-function gardenSection(items,card){let active=items.filter(p=>!p.paused&&!gardenComplete(p)),paused=items.filter(p=>p.paused&&!gardenComplete(p)),done=items.filter(gardenComplete);return active.map(card).join('')+(!active.length?'<div class="empty">暂无进行中的旅程。</div>':'')+(paused.length?'<details class="garden-archive"><summary>休养中的旅程 · '+paused.length+'</summary>'+paused.map(card).join('')+'</details>':'')+(done.length?'<details class="garden-archive"><summary>成长花园 · '+done.length+' 个成熟生命</summary>'+done.map(card).join('')+'</details>':'')}
+function gardenSection(items,card){let active=items.filter(p=>!p.paused&&!gardenComplete(p)),paused=items.filter(p=>p.paused&&!gardenComplete(p)),done=items.filter(p=>gardenComplete(p));return active.map(card).join('')+(!active.length?'<div class="empty">暂无进行中的旅程。</div>':'')+(paused.length?'<details class="garden-archive"><summary>休养中的旅程 · '+paused.length+'</summary>'+paused.map(card).join('')+'</details>':'')+(done.length?'<details class="garden-archive"><summary>成长花园 · '+done.length+' 个成熟生命</summary>'+done.map(card).join('')+'</details>':'')}
 
 const gardenGroups=['花境','树境','森境','果境','水境','灵境','幻境'];
 function tomatoUnits(m){return Number.isFinite(m)&&m>=0?2*Math.floor(m/25)+(m%25>=20?1:0):0}
