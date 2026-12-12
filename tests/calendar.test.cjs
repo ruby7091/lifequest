@@ -635,7 +635,7 @@ test('character progression updates on task completion and undo without altering
 test('shop icons and edit controls are fixed independently of redeem buttons; stored products are unchanged',()=>{
  const a=app();a.run("state.shop=[{id:'coffee',name:'咖啡时光',icon:'☕',price:45,desc:'享受饮品'},{id:'game',name:'游戏时间 30 分钟',icon:'🎮',price:60,desc:'安心玩一会儿'}];state.coins=57");
  const before=a.json('state'),view=a.run('shopView()');
- assert.match(view,/<div class="shopcard-head"><div class="shopicon" aria-hidden="true">☕<\/div><button class="ghost shop-edit" aria-label="编辑商品：咖啡时光"/);
+ assert.match(view,/<div class="shopcard-head"><div class="shopicon" aria-hidden="true">☕<\/div><h3>咖啡时光<\/h3><button class="ghost shop-edit" aria-label="编辑商品：咖啡时光"/);
  assert.match(view,/onclick="shopForm\('coffee'\)"/);assert.match(view,/class="shop-redeem"  onclick="buy\('coffee'\)"/);assert.match(view,/class="shop-redeem" disabled onclick="buy\('game'\)"/);
  assert.match(view,/class="shop-price"><svg class="resource-icon resource-coin"[^>]*>[\s\S]*?<\/svg> 45<\/span>/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.shopicon\{width:48px;height:48px;min-width:48px;max-width:48px;flex:0 0 48px/);assert.match(html,/\.shopcard \.shop-edit\{width:44px;height:44px/);assert.doesNotMatch(html,/\.shopcard button\{width:100%/);
@@ -3137,4 +3137,17 @@ test('inventory uses unified counts, compact available cards and collapsed rever
  assert.match(css,/\.reward-bag-item \.shopicon\{width:38px;height:38px/);
  assert.deepEqual(a.json('state'),before);
  a.run('state.inventory=[]');const empty=a.run('bagView()');assert.match(empty,/仓库暂时空空的/);assert.match(empty,/暂无记录/);
+});
+
+test('compact wishlist cards put the name beside the icon and price beside a separate redemption button',()=>{
+ const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("state.coins=50;state.shop=[{id:'a',name:'完整的较长商品名称',icon:'🎮',desc:'完整的商品说明',price:45},{id:'b',name:'高价奖励',icon:'📚',desc:'说明',price:100000}]");
+ const before=a.json('state'),v=a.run('shopView()');
+ assert.match(v,/<div class="shopcard-head"><div class="shopicon" aria-hidden="true">🎮<\/div><h3>完整的较长商品名称<\/h3><button class="ghost shop-edit"/);
+ assert.match(v,/<\/button><\/div><p>完整的商品说明<\/p><div class="shopcard-footer"><span class="shop-price">[\s\S]*?45<\/span><button class="shop-redeem"  onclick="buy\('a'\)">兑换<\/button><\/div>/);
+ assert.match(v,/100000<\/span><button class="shop-redeem" disabled onclick="buy\('b'\)">兑换/);
+ assert.match(html,/\.shopgrid \.shopcard \.shopicon\{width:34px;height:34px/);
+ assert.match(html,/\.shopcard-footer\{[^}]*flex-wrap:wrap/);
+ assert.match(html,/\.shopgrid \.shopcard \.shop-redeem\{[^}]*width:auto/);
+ assert.deepEqual(a.json('state'),before);assert.match(a.run('bagView()'),/reward-bag-history/);
 });
