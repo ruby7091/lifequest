@@ -36,8 +36,8 @@ function journalFocusDetail(l,{showJourney=true}={}){
  const reason=l.focusEndReason&&Object.hasOwn(focusEndReasons,l.focusEndReason)?'<span title="'+esc(focusEndReasons[l.focusEndReason])+'">提前结束</span>':'',corrected=Number.isSafeInteger(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes?'<span title="原计时 '+esc(l.focusCountedMinutes)+' 分钟">计时修正</span>':'';
  return [focusRecordTime(l),showJourney&&l.journeyId?'旅程':'',l.source==='manual'?'手动补录':''].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('')+(l.tomatoHalfUnits?'<span class="focus-inline-reward">'+tomatoIcon()+' +'+esc(l.tomatoHalfUnits/2)+'</span>':'')+(l.poisonEarned?'<span class="focus-inline-reward">'+poisonIcon()+' 毒番茄 +'+esc(l.poisonEarned)+'</span>':'')+reason+corrected;
 }
-function journalInlineCard(title,edit,meta,metrics,detail,chips,note){
- const inline=chips&&!detail?'<div class="journal-tags focus-inline-tags inline-meta-tags">'+chips+'</div>':'',secondary=chips&&detail?'<div class="journal-tags focus-inline-tags">'+chips+'</div>':'';
+function journalInlineCard(title,edit,meta,metrics,detail,chips,note,{tagsWithMeta=false}={}){
+ const inline=chips&&(!detail||tagsWithMeta)?'<div class="journal-tags focus-inline-tags inline-meta-tags">'+chips+'</div>':'',secondary=chips&&detail&&!tagsWithMeta?'<div class="journal-tags focus-inline-tags">'+chips+'</div>':'';
  return '<article class="journal-card life-journal-card focus-compact-card'+(edit?' has-edit':'')+'"><h3>'+esc(title||'未命名记录')+'</h3>'+edit+(meta||metrics||inline?'<div class="focus-inline-row journal-meta"><div class="journal-meta-left">'+meta+inline+'</div><div class="focus-inline-metrics">'+metrics+'</div></div>':'')+(detail?'<div class="focus-inline-row focus-inline-detail"><div class="focus-record-detail">'+detail+'</div>'+secondary+'</div>':'')+journalNote(note)+'</article>';
 }
 function focusJournalCard(l){

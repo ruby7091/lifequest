@@ -3010,11 +3010,11 @@ test('life journal shares focus cards, filters tags across types and exports fil
  a.run("state.lifeNotes=Array.from({length:205},(_,i)=>({id:'note'+i,day:d,title:'随笔'+i,note:'正文',tags:['Test'],cat:null}));lifeJournalSelectTag('Test')");assert.match(a.run("el('modal').innerHTML"),/已显示 200\/205 条/);a.run('lifeJournalMore()');assert.match(a.run("el('modal').innerHTML"),/<h3>随笔204<\/h3>/);
 });
 
-test('shared journal cards place tags beside primary attributes unless secondary details exist',()=>{
+test('life journal keeps tags beside elements even with secondary details; focus archive retains shared layout',()=>{
  const a=app();a.run("var d=date();state.log=[{id:'t',type:'task',date:d,text:'备课',cat:0,minutes:60,energy:-8,tags:['Job'],note:'任务心得'},{id:'f',type:'focus',date:d,focusTitle:'阅读',cat:1,minutes:43,tags:'job',note:'专注心得',sessionStartedAt:Date.now()-2580000,sessionEndedAt:Date.now()},{id:'m',type:'focus',date:d,focusTitle:'旧记录',cat:1,minutes:15,tags:'Job',note:'旧笔记'},{id:'x',type:'task',date:d,text:'其他',cat:0,tags:'Jobless',note:'其他心得'}];state.lifeNotes=[{id:'p',day:d,title:'随笔',note:'随笔心得',tags:['JOB'],cat:null}]");
  const before=a.json('state'),task=a.run("lifeCard(lifeEntries().find(e=>e.id==='t'))"),personal=a.run("lifeCard(lifeEntries().find(e=>e.id==='p'))"),focus=a.run("lifeCard(lifeEntries().find(e=>e.id==='f'))"),old=a.run("focusJournalCard(state.log[2])");
  for(const v of [task,personal,old]){assert.match(v,/class="journal-tags focus-inline-tags inline-meta-tags"/);assert.doesNotMatch(v,/focus-inline-detail/);assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('focus-inline-metrics'));assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('class="journal-note"'))}
- assert.match(focus,/focus-inline-detail/);assert.doesNotMatch(focus,/inline-meta-tags/);
+ assert.match(focus,/focus-inline-detail/);assert.match(focus,/inline-meta-tags/);assert.ok(focus.indexOf('inline-meta-tags')<focus.indexOf('focus-inline-metrics'));
  assert.match(task,/lifeJournalSelectTag\(this.dataset.tag\)/);assert.match(personal,/lifeJournalSelectTag\(this.dataset.tag\)/);assert.match(focus,/lifeJournalSelectTag\(this.dataset.tag\)/);assert.match(old,/focusArchiveSelectTag\(this.dataset.tag\)/);
  a.run("lifeJournalSelectTag('Job')");assert.equal(a.run('lifeFiltered().length'),4);assert.doesNotMatch(a.run('lifeMarkdown()'),/其他心得/);a.run('lifeJournalClearTag()');assert.equal(a.run('lifeFiltered().length'),5);a.run("focusArchiveSelectTag('JOB')");assert.match(a.run("el('modal').innerHTML"),/2 次 · 58 min/);a.run('focusArchiveClearTag()');assert.deepEqual(a.json('state'),before);
 });
@@ -3653,4 +3653,18 @@ test('reward ledger periods, signed amounts, chart totals and filters are read-o
  const donut=a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-12'),'coins')");assert.match(donut,/reward-ledger-7/);assert.match(donut,/获得金币 92/);assert.match(a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-10'),'xp')"),/暂无/);
  a.run("var ledgerOriginalNow=Date.now;Date.now=()=>+new Date(2026,11,12,12);rewardLedger('today','coins','spend')");const m=a.run("el('modal').innerHTML");assert.match(m,/奖励流水/);assert.match(m,/兑换/);assert.doesNotMatch(m,/午饭|旧记录|>工作</);assert.match(m,/获得金币/);assert.match(m,/上周/);assert.match(m,/本月/);a.run("Date.now=ledgerOriginalNow");
  const profile=a.run('profileView()');assert.match(profile,/onclick="rewardLedger\(\)">奖励流水/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
+});
+
+test('daily journey notes join existing journey filter, retain original day and edit original data',()=>{
+ const a=app();a.run("var d=date(),oldDay=addPlanDays(d,-10);state.rhythm.days[d]={...dayRecord(),wakeTime:'07:00',journeyNote:'今天心得'};state.rhythm.days[oldDay]={initial:40,cap:40,wakeTime:'07:00',sleepTime:'23:00',journeyNote:'历史心得',notes:'身心感受'};state.journeys=[];state.log=[]");
+ const before=a.json('state');a.run("lifeJournal('journey')");const rows=a.json('lifeFiltered()');assert.equal(rows.length,2);assert.ok(rows.every(e=>e.kind==='journey'&&e.journeyKind==='daily'&&e.title==='旅程随记'));assert.equal(rows[1].day,a.run('oldDay'));
+ const v=a.run("el('modal').innerHTML");assert.match(v,/life-journey-source daily">每日/);assert.match(v,/lifeDailyNoteEdit/);assert.match(v,/历史心得/);assert.doesNotMatch(v,/身心感受/);assert.match(a.run('lifeMarkdown()'),/来源：每日旅程/);assert.deepEqual(a.json('state'),before);
+ a.run('lifeDailyNoteEdit(oldDay)');assert.match(a.run("el('modal').innerHTML"),/历史心得/);
+ assert.equal(a.run("lifeDailyNoteSave(oldDay,'修改历史心得')"),true);assert.equal(a.run('dailyJourney(oldDay).note'),'修改历史心得');assert.match(a.run('lifeMarkdown()'),/修改历史心得/);assert.equal(a.run('lifeDailyNoteSave(oldDay,"x".repeat(1001))'),false);
+ const after=a.json('state');before.rhythm.days[a.run('oldDay')].journeyNote='修改历史心得';assert.deepEqual(after,before);assert.equal(app(after).run("lifeEntries().filter(e=>e.journeyKind==='daily').length"),2);
+ assert.equal(a.run("lifeDailyNoteSave(oldDay,'')"),true);assert.equal(a.run("lifeEntries().filter(e=>e.journeyKind==='daily').length"),1);
+});
+test('long-term journey notes show project titles, source labels and inline tags without duplicate linked focus',()=>{
+ const a=app();a.run("state.log=[{id:'focus',type:'focus',date:date(),focusTitle:'旧项目名',cat:1,minutes:45,energy:-5,note:'专注心得',tags:['阅读'],sessionStartedAt:Date.now()-2700000,sessionEndedAt:Date.now()}];state.journeys=[{...journeyDefault('英文阅读'),id:'project',name:'英文阅读',cat:1,records:[{id:'manual',day:date(),minutes:30,energy:-2,note:'手动心得',focusId:''},{id:'linked',day:date(),minutes:45,note:'专注心得',focusId:'focus'}]}]");
+ const before=a.json('state'),rows=a.json("lifeEntries().filter(e=>e.kind==='journey')");assert.equal(rows.length,2);assert.ok(rows.every(e=>e.title==='英文阅读'&&e.journeyKind==='long'));const v=a.run("lifeCard(lifeEntries().find(e=>e.id==='focus'))");assert.match(v,/life-journey-source long">长期/);assert.match(v,/#阅读/);assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('focus-inline-metrics'));assert.match(v,/45 min/);assert.match(v,/-5 EP/);assert.match(v,/focusNoteForm/);assert.match(a.run("lifeCard(lifeEntries().find(e=>e.id==='manual'))"),/-2 EP/);a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);assert.deepEqual(a.json('state'),before);
 });
