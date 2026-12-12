@@ -23,7 +23,8 @@ test('registered mature art is local, versioned and precached; missing art retai
   assert.ok(sw.includes("'./"+asset+"?v="+version+"'"));
  }
  const art=a.run("gardenVisual('snowdrop')");assert.match(art,/snowdrop\.svg\?v=/);assert.match(art,/onerror="this.hidden=true;this.nextElementSibling.hidden=false"/);assert.match(art,/hidden>🤍/);
- assert.equal(a.run("gardenVisual('sunflower')"),'🌻');
+ assert.match(a.run("gardenVisual('sunflower')"),/sunflower\.svg\?v=/);
+ a.run("delete gardenArtAssets.sunflower");assert.equal(a.run("gardenVisual('sunflower')"),'🌻');
  a.run("gardenArtAssets.sunflower='https://example.com/x.svg'");assert.equal(a.run("gardenVisual('sunflower')"),'🌻');
  a.run("gardenArtAssets.sunflower='assets/garden/../x.svg'");assert.equal(a.run("gardenVisual('sunflower')"),'🌻');
  a.run("gardenSpeciesRow('sunflower')[2]=''");assert.equal(a.run("gardenVisual('sunflower')"),'✦');
@@ -46,7 +47,9 @@ test('art stays hidden before maturity and is shared by mature surfaces without 
 
 test('all registered illustrations reveal only at maturity, retain species IDs and show in the correct collection surfaces',()=>{
  const a=app(),ids=a.json('Object.keys(gardenArtAssets)');
- assert.equal(ids.length,11);
+ assert.equal(ids.length,51);
+ assert.deepEqual(ids.slice().sort(),a.json('gardenSpecies.map(r=>r[0])').sort());
+ assert.equal(new Set(a.json('Object.values(gardenArtAssets)')).size,ids.length);
  for(const id of ids){
   const path='assets/garden/'+id+'.svg',markup=read(path);
   assert.match(markup,/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96">/);
