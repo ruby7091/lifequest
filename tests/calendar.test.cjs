@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.1');
+ assert.equal(a.run('APP_VERSION'),'0.18.2');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.2');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.1/);
+ assert.match(sw,/lifequest-v18\.2/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2851,4 +2851,31 @@ test('expanded home energy card has one compact row of three actions in the requ
  assert.match(html,/aria-label="记录能量变化"/);
  assert.match(css,/\.home-energy-actions\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(css,/\.home-energy-detail \.home-energy-actions button\{[^}]*min-height:44px/);
+});
+
+test('atlas uses timeline energy event durations, point samples, neutral samples and independent calibration',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00');state.log=[];state.behaviors=[];state.rhythm.days[day]={initial:30,cap:50,adjust:0};var oldNow=Date.now;Date.now=()=>at('18:00')");
+ try{
+ assert.equal(a.run("energyEventPut('period',day,'午休',6,'custom','13:00','12:00','安静休息')"),true);
+ assert.equal(a.run("energyEventPut('point',day,'午休',2,'custom','14:00',null)"),true);
+ assert.equal(a.run("energyEventPut('neutral',day,'午休',0,'neutral','15:00',null)"),true);
+ assert.equal(a.run("energyCalibrationPut('cal',day,20,'状态调整')"),true);
+ const g=a.json('reviewEnergyAtlas(day,day)[0]');assert.equal(g.name,'午休');assert.equal(g.count,3);assert.equal(g.total,8);assert.equal(g.timedCount,1);assert.equal(g.timedMinutes,60);assert.equal(g.per30,3);assert.equal(g.sources.subjective,3);assert.equal(g.neutral,1);assert.equal(a.run("reviewAtlasClass(reviewEnergyAtlas(day,day)[0],'per30')"),'small');
+ assert.equal(a.run('reviewEnergyAtlas(day,day).length'),1);
+ a.run("energyAtlas('week','all','per30','subjective')");let html=a.run("el('modal').innerHTML");assert.match(html,/手动能量事件 3 次/);assert.match(html,/样本不足/);assert.match(html,/状态校准/);
+ a.run("energyAtlasDetail('week','all','per30','subjective',0)");html=a.run("el('modal').innerHTML");assert.match(html,/安静休息/);assert.match(html,/60 分钟/);assert.match(html,/未记录时长/);assert.match(html,/手动能量事件/);
+ assert.equal(a.run("energyEventPut('period',day,'午休',4,'custom','13:00','12:00')"),true);assert.equal(a.run('reviewEnergyAtlas(day,day)[0].per30'),2);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('atlas source filters distinguish feedback, configured focus estimate and unverified old records',()=>{
+ const a=app();a.run("var day=date();state.log=[{id:'a',type:'task',date:day,text:'阅读',cat:1,energy:-3,minutes:30,energyModel:1,energyFeedbackLevel:-2},{id:'b',type:'task',date:day,text:'阅读',cat:1,energy:-4,minutes:40},{id:'c',type:'focus',date:day,text:'专注',focusTitle:'阅读',journeyId:'project',cat:1,energy:-2,minutes:20},{id:'d',type:'behavior_activity',date:day,text:'实际活动 · 运动',cat:3,energy:3,minutes:45}];state.behaviors=[]");
+ assert.equal(a.run("reviewEnergyAtlas(day,day,'subjective').reduce((s,g)=>s+g.count,0)"),2);
+ assert.equal(a.run("reviewEnergyAtlas(day,day,'estimate')[0].total"),-2);
+ assert.equal(a.run("reviewEnergyAtlas(day,day,'other')[0].total"),-4);
+ const before=a.json('state');a.run("energyAtlas('month','all','total','subjective')");assert.match(a.run("el('modal').innerHTML"),/累计变化/);assert.deepEqual(a.json('state'),before);
+});
+test('journey review shows recorded-only daily trends, energy calibration separately and retained writing',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};var day=date();state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyCalibrationPut('cal',day,20);state.log.unshift({type:'task',date:day,text:'阅读',cat:1,minutes:30,energy:-2,xp:5,coins:0})");
+ const before=a.json('state'),r=a.json("reviewData('month')");assert.equal(r.daily.find(d=>d.day===a.run('day')).minutes,30);assert.equal(r.energy.calibration,-10);assert.equal(r.energy.calibrationCount,1);assert.equal(r.energy.drain,2);assert.ok(r.daily.filter(d=>d.day!==a.run('day')).every(d=>d.minutes===null&&!d.known));
+ a.run("periodReview('month','xp')");const html=a.run("el('modal').innerHTML");for(const label of ['七境投入','能量节律概览','每日趋势','状态校准','本月洞察','我的复盘','空白表示没有时长记录'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
 });
