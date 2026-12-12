@@ -3455,3 +3455,25 @@ test('fixed energy groups reject overlapping schedules, crossing intervals and e
  html=a.run('agendaTimelineRows([],b,false,now)');assert.match(html,/data-energy-id="inside"/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);
 });
+
+test('fixed schedule energy entry allows point records but rejects new overlapping duration records without changing the ledger',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];state.rhythm.days[day]={initial:30,cap:50,adjust:0};state.journeys=[{...journeyDefault('阅读'),id:'read',unit:'分钟',total:1000}];var fixed={start:at('14:20'),end:at('17:20'),cat:0,fixed:true,foldKey:'course',html:'COURSE'},oldAgenda=agendaDayData;agendaDayData=()=>({timed:[fixed],flex:[],allDay:[]})");
+ try{
+  assert.equal(a.run("energyEventFixedAt(day,at('14:20'))"),true);assert.equal(a.run("energyEventFixedAt(day,at('17:20'))"),false);
+  const before=a.json('state');
+  for(const [start,end] of [['15:00','15:20'],['14:00','14:30'],['17:00','17:30'],['14:00','17:30'],['14:00','14:20']])assert.equal(a.run("energyEventPut('bad',day,'休息',2,'custom','"+end+"','"+start+"')"),false);
+  assert.deepEqual(a.json('state'),before);
+  assert.equal(a.run("energyEventPut('point',day,'课间休息',2,'custom','15:20',null,'',[],'read')"),true);
+  assert.equal(a.run("energyEventDuration(state.log[0])"),null);assert.equal(a.run("reflectElements(day,day).totalMinutes"),0);assert.equal(a.run("journeyDailyMinutes(state.journeys[0])"),0);assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='课间休息').timedMinutes"),0);assert.equal(a.run('energyToday().raw'),32);
+  a.run("energyEventForm('point')");assert.match(a.run("el('modal').innerHTML"),/id="energy-event-mode-toggle" aria-expanded="false" hidden/);
+  assert.equal(a.run("energyEventPut('outside',day,'阅读',2,'custom','18:00','17:20','',[],'read')"),true);
+  assert.equal(a.run('journeyDailyMinutes(state.journeys[0])'),40);assert.equal(a.run('reflectElements(day,day).totalMinutes'),40);
+  a.run("energyEventForm('outside')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/id="energy-event-mode-toggle"[^>]*hidden/);
+  a.run("state.log.push({id:'legacy',type:'energy_event',date:day,time:at('16:00'),energyStartedAt:at('15:30'),energy:3,text:'旧记录',energyFeeling:'custom'})");
+  assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00','15:30')"),true);
+  assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),30);
+  assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00','15:40')"),false);
+  assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00',null)"),true);
+  assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),null);
+ }finally{a.run('Date.now=oldNow;agendaDayData=oldAgenda')}
+});
