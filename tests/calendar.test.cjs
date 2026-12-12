@@ -3203,3 +3203,14 @@ test('audit: new system estimates retain provenance and explicit feedback is not
  assert.equal(a.run("reviewEnergySamples(day,day).find(x=>x.name==='真实感受').source"),'subjective');
  const b=app(a.json('state'));assert.equal(b.run("reviewEnergySamples(date(),date()).find(x=>x.name==='预估任务').source"),'estimate');
 });
+
+test('delete confirmations identify the record and cancel without changing tasks, energy, rewards or reports',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.tasks=[{id:'repeat',...quickTaskDraft('每日阅读',30,'daily'),done:''}];state.log=[];state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyEventPut('rest',day,'午休',5,'custom','13:00','12:00')");
+ try{
+  const before=a.json('state'),raw=a.storage.get('lifequest-v1'),prompts=[];a.context.confirm=q=>{prompts.push(q);return false};
+  assert.equal(a.run("deleteTask('repeat')"),false);assert.equal(a.run("energyEventDelete('rest')"),false);
+  assert.match(prompts[0],/每日阅读/);assert.match(prompts[0],/重复任务/);assert.match(prompts[1],/午休/);assert.match(prompts[1],/60 分钟/);assert.match(prompts[1],/\+5 EP/);
+  assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);
+  a.context.confirm=()=>true;assert.equal(a.run("deleteTask('repeat')"),true);assert.equal(a.run("energyEventDelete('rest')"),true);assert.equal(a.run('state.tasks.length'),0);assert.equal(a.run('energyEventRows(day).length'),0);assert.equal(a.run('energyToday().raw'),30);
+ }finally{a.run('Date.now=oldNow')}
+});
