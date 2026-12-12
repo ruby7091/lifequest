@@ -92,7 +92,7 @@ function behaviorArchive(){
 }
 function behaviorCompactList(embedded=false){
  const active=state.behaviors.filter(b=>!b.archived),archived=state.behaviors.filter(b=>b.archived);
- return '<div class="behavior-compact-heading"><h2>行为观察</h2><div class="behavior-heading-actions"><button type="button" class="ghost" onclick="behaviorArchive()">已归档'+(archived.length?' · '+archived.length:'')+'</button><button type="button" class="ghost" onclick="behaviorForm()">新建行为</button></div></div>'+(embedded?'':'<div class="behavior-compact-label"><small>本周记录</small><small>近三周趋势</small><span></span></div>')+'<div class="behavior-compact-list">'+(active.map(b=>behaviorCard(b,embedded)).join('')||'<div class="empty">还没有观察行为。</div>')+'</div>';
+ return '<div class="behavior-compact-heading"><h2>行为观察</h2><button type="button" class="ghost" onclick="behaviorForm()">新建行为</button></div>'+(embedded?'':'<div class="behavior-compact-label"><small>本周记录</small><small>近三周趋势</small><span></span></div>')+'<div class="behavior-compact-list">'+(active.map(b=>behaviorCard(b,embedded)).join('')||'<div class="empty">还没有观察行为。</div>')+'</div><div class="behavior-archive-footer"><button type="button" class="ghost behavior-archive-link" onclick="behaviorArchive()">已归档行为'+(archived.length?' · '+archived.length:'')+' <span aria-hidden="true">›</span></button></div>';
 }
 function behaviorView(){return '<section class="behavior-page"><div class="subtle">BEHAVIOR TRACKER</div><div class="flex between"><h1>行为观察</h1><button class="ghost" onclick="switchPage(behaviorReturnPage)">返回'+(behaviorReturnPage==='profile'?'角色':'节律')+'</button></div>'+behaviorCompactList()+'</section>'}
 function behaviorTrend(id){behaviorHistory(id,7,'trend')}

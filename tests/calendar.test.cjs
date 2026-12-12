@@ -2588,7 +2588,7 @@ test('rhythm uses four aligned card headers and keeps embedded behavior controls
  assert.doesNotMatch(v,/<h2[^>]*>今日状态<\/h2>|<h2>近期状态记录<\/h2>/);
  assert.match(v,/class="card season-card"[^>]*><div class="rhythm-season-heading"><div class="big">[^<]+<\/div><button type="button" class="ghost" onclick="cycleForm\(\)">周期设置/);
  assert.doesNotMatch(v,/近三周趋势|<small>本周记录<\/small>/);
- assert.match(v,/<h2>行为观察<\/h2><div class="behavior-heading-actions"><button type="button" class="ghost" onclick="behaviorArchive\(\)">已归档[^<]*<\/button><button type="button" class="ghost" onclick="behaviorForm\(\)">新建行为/);
+ assert.match(v,/<h2>行为观察<\/h2><button type="button" class="ghost" onclick="behaviorForm\(\)">新建行为/);
  assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近三周趋势/);
  assert.match(css,/\.rhythm-panel \.rhythm-state-summary strong,\.rhythm-panel \.rhythm-season-heading \.big,\.rhythm-panel \.behavior-compact-heading h2,\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{font-size:20px;font-weight:600;/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="rhythm-season-heading"><div class="big">内在四季<\/div><button[^>]*>开启周期记录/);
@@ -3574,13 +3574,23 @@ test('season card removes manual controls and repeated cycle day while preservin
  assert.equal(b.run('cycleInfo().i'),-1);assert.equal(b.run('activeTheme()'),'white');assert.equal(b.run('gardenSeedSeason()'),-1);
 });
 
-test('archived behaviors open from the compact header rather than a footer, preserving restore and history actions',()=>{
+test('archived behaviors open from a single low-emphasis footer, preserving restore and history actions',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'activeone',name:'当前行为'},{...bdefault(),id:'archivedone',name:'旧行为',archived:true}]");
  const before=a.json('state'),html=a.run('behaviorCompactList(true)');
- assert.match(html,/class="behavior-heading-actions"/);assert.match(html,/onclick="behaviorArchive\(\)">已归档 · 1/);
+ assert.match(html,/class="behavior-archive-footer"/);assert.match(html,/onclick="behaviorArchive\(\)">已归档行为 · 1/);assert.doesNotMatch(html,/behavior-heading-actions/);
  assert.doesNotMatch(html,/behavior-compact-archive|旧行为/);assert.match(html,/当前行为/);
  a.run('behaviorArchive()');let modal=a.run("el('modal').innerHTML");assert.match(modal,/已归档行为/);assert.match(modal,/旧行为/);assert.match(modal,/behaviorHistory\('archivedone'\)/);assert.match(modal,/behaviorToggleArchive\('archivedone'\)/);assert.doesNotMatch(modal,/当前行为/);
  assert.deepEqual(a.json('state'),before);
  a.run("behaviorToggleArchive('archivedone')");assert.equal(a.run("behaviorById('archivedone').archived"),false);
  a.run('behaviorArchive()');assert.match(a.run("el('modal').innerHTML"),/暂无归档行为/);
+});
+
+test('archive link appears once after all active behaviors, including empty lists and standalone view',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'firstone',name:'第一项'},{...bdefault(),id:'secondone',name:'第二项'},{...bdefault(),id:'thirdone',name:'第三项'},{...bdefault(),id:'oldone',name:'已归档项目',archived:true}]");
+ for(const embedded of [true,false]){
+  const html=a.run('behaviorCompactList('+embedded+')');assert.equal((html.match(/onclick="behaviorArchive\(\)"/g)||[]).length,1);
+  assert.ok(html.indexOf('新建行为')<html.indexOf('第一项'));assert.ok(html.indexOf('第三项')<html.indexOf('class="behavior-archive-footer"'));assert.match(html,/已归档行为 · 1/);assert.doesNotMatch(html,/已归档项目/);
+ }
+ a.run("state.behaviors=[]");const empty=a.run('behaviorCompactList(true)');assert.match(empty,/还没有观察行为/);assert.match(empty,/onclick="behaviorArchive\(\)">已归档行为 <span/);assert.doesNotMatch(empty,/已归档行为 · 0/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.behavior-archive-footer\{[^}]*justify-content:flex-end[^}]*border:0/);
 });
