@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.20\.2-ui6/);
+ assert.match(html,/journey\.js\?v=0\.20\.2-ui7/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3096,7 +3096,7 @@ test('journey review precedes collapsible active projects; seed summary follows 
  const a=app();
  a.run("state.journeys=[{...journeyDefault('First'),id:'first',total:12,baseline:3},{...journeyDefault('Recent'),id:'recent',plant:'phoenix',total:10,baseline:5,records:[{day:date(),minutes:30,quantity:1}]},{...journeyDefault('Rest'),id:'rest',paused:true,total:10},{...journeyDefault('Done'),id:'done',total:10,baseline:10}]");
  const before=a.json('state'),view=a.run('journeyView()');
- for(const [x,y] of [['class="garden-tools"','学习复盘'],['学习复盘','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
+ for(const [x,y] of [['class="reward-header-tabs journey-header-tabs"','学习复盘'],['学习复盘','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
  assert.match(view,/2 个进行中/);assert.match(view,/data-journey-fold="first" data-fold-open="false"/);assert.match(view,/data-journey-fold="recent" data-fold-open="true" open/);
  const summaries=[...view.matchAll(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/g)].map(x=>x[0]);assert.equal(summaries.length,2);
  assert.match(summaries[0],/向日葵 · 展叶 3\/6/);assert.match(summaries[1],/不死鸟 · 成形 4\/6/);assert.match(summaries[1],/生机盎然|状态稳定|需要滋养|成长暂缓|进入休眠/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
@@ -3109,4 +3109,18 @@ test('journey bulk folding changes only display preferences and survives subsequ
  a.run('journeyFoldAll(btn)');assert.deepEqual(a.json('cards.map(c=>c.open)'),[false,false]);assert.equal(a.run('btn.textContent'),'全部展开');
  a.run('journeyFoldAll(btn)');assert.deepEqual(a.json('cards.map(c=>c.open)'),[true,true]);assert.equal(a.run('btn.textContent'),'全部折叠');
  a.run('journeyFoldPrefs=null');assert.match(a.run('journeyView()'),/data-journey-fold="two" data-fold-open="true" open/);
+});
+
+test('journey uses reward-style header actions and a collapsed-only seed footer',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("state.journeys=[{...journeyDefault('Speakout'),id:'one',total:8,baseline:6}]");
+ const v=a.run('journeyView()');
+ assert.match(v,/<div class="reward-title-row journey-title-row"><h1>我的旅程<\/h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/51<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button><\/div><\/div><p class="page-intro">/);
+ assert.doesNotMatch(v,/class="garden-tools"/);
+ const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
+ assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
+ assert.match(summary,/class="journey-seed-summary"><small>向日葵 · 生长 4\/6<\/small><span class="journey-seed-health/);
+ assert.match(css,/\.journey-fold-card\[open\]>\.journey-fold-summary>\.journey-seed-summary\{display:none\}/);
+ assert.match(css,/\.journey-fold-summary \.journey-seed-health\{margin-left:auto\}/);
+ assert.match(v,/garden-minimal/);
 });
