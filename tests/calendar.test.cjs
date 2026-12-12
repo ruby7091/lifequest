@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v21\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v21\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.21.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.21.0');
+ assert.equal(a.run('APP_VERSION'),'0.21.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.21.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v21\.0/);
+ assert.match(sw,/lifequest-v21\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.21\.0-r3/);
+ assert.match(html,/journey\.js\?v=0\.21\.1/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3276,4 +3276,47 @@ test('journey links validate before settlement, retain undo drafts and avoid hou
  a.run("state.log=Array.from({length:60},(_,i)=>({id:'m'+i,type:'task',date:day,minutes:1,linkedJourneyId:'read',linkedJourneyMode:'hour'}))");
  assert.equal(a.run('jdone(p)'),1);
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('goal modes keep legacy quantity projects and validate distinct time goals',()=>{
+ const a=app();a.run("var p={...journeyDefault('阅读'),id:'read'},d=date(),base={start:d,frequency:3,cap:2,unit:'页',total:100,baseline:0,unitMinutes:2};state.log=[]");
+ assert.equal(a.run('journeyGoalType(p)'),'complete');
+ assert.equal(a.run("journeyGoalSettings(p,{...base,goalType:'ongoing',goalPeriod:'week',goalMinutes:300},false).total"),0);
+ assert.equal(a.run("journeyGoalSettings(p,{...base,goalType:'ongoing',goalPeriod:'day',goalMinutes:1441},false)"),null);
+ assert.equal(a.run("journeyGoalSettings(p,{...base,goalType:'ongoing',goalPeriod:'day',goalMinutes:120},true)"),null);
+ assert.equal(a.run("journeyGoalSettings(p,{...base,goalType:'cumulative',cumulativeUnit:'小时',cumulativeTotal:100,cumulativeBaseline:0},false).unitMinutes"),60);
+ a.run("journeyForm()");const html=a.run("el('modal').innerHTML");for(const v of ['完成型','累计型','持续型','目标周期'])assert.ok(html.includes(v));
+});
+test('ongoing journey links tasks, timed events, manual focus and manual records without requiring total or quantity',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.behaviors=[];state.journeys=[{...journeyDefault('每日阅读'),id:'read',goalType:'ongoing',goalPeriod:'day',goalMinutes:120,goalSince:d,unit:'分钟',total:0}];var p=state.journeys[0];state.tasks=[{...quickTaskDraft('阅读',30),id:'taskread',done:'',linkedJourneyId:'read'}]");
+ try{
+ assert.equal(a.run("journeyCanRecord(p)"),true);assert.equal(a.run("energyEventPut('readone',d,'看书',3,'custom','10:00','09:00','',[],'read')"),true);
+ assert.equal(a.run("complete('taskread',{minutes:30,energy:-2})"),true);assert.equal(a.run('journeyPeriodStats(p).current.minutes'),90);
+ assert.ok(a.run("recordManualFocus({subject:'journey:read',minutes:20,cat:1,quantity:0,reward:false})"));
+ assert.equal(a.run("journeyAddManual(p,{day:d,minutes:10,quantity:0})"),true);
+ assert.equal(a.run('journeyPeriodStats(p).current.met'),true);assert.equal(a.run('journeyPeriodStats(p).current.minutes'),120);
+ assert.equal(a.run('reflectElements(d,d).totalMinutes'),120);assert.equal(a.run('gardenComplete(p)'),false);
+ assert.match(a.run('journeyView()'),/今日 120 \/ 120 分钟/);assert.doesNotMatch(a.run('journeyView()'),/旅程已完成|预计完成/);
+ assert.equal(a.run("energyEventDelete('readone')"),true);assert.equal(a.run('journeyPeriodStats(p).current.minutes'),60);
+ const b=app(a.json('state'));assert.equal(b.run('journeyPeriodStats(state.journeys[0]).current.minutes'),60);assert.equal(b.run('state.journeys[0].goalType'),'ongoing');
+ a.run("journeyStart('read')");assert.equal(a.run('state.timer.journeyId'),'read');assert.equal(a.run('state.timer.duration'),45);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('cumulative hours derive progress from all actual records and do not need quantity input',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.journeys=[{...journeyDefault('累计阅读'),id:'read',goalType:'cumulative',unit:'小时',unitMinutes:60,total:2,cap:3}];var p=state.journeys[0]");
+ try{
+ assert.equal(a.run("journeyAddManual(p,{day:d,minutes:30,quantity:0})"),true);assert.equal(a.run('jdone(p)'),.5);
+ assert.ok(a.run("recordManualFocus({subject:'journey:read',minutes:25,cat:1,reward:false})"));
+ assert.equal(a.run("energyEventPut('rest',d,'阅读',2,'custom','14:05','13:00','',[],'read')"),true);
+ assert.equal(a.run('jdone(p)'),2);assert.equal(a.run('gardenComplete(p)'),true);assert.equal(a.run('reflectElements(d,d).totalMinutes'),120);
+ assert.equal(a.run('jforecast(p).remaining'),0);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('ongoing period rates distinguish unknown and partial weeks, growth remains active after 28 distinct days',()=>{
+ const a=app();a.run("var today=date(),n=jord(today),start=jfrom(n-35),p={...journeyDefault('持续'),id:'habit',goalType:'ongoing',goalPeriod:'day',goalMinutes:120,goalSince:jfrom(n-6),start,total:0,unit:'分钟'};state.journeys=[p];state.log=[];p.records=[{day:jfrom(n-6),minutes:120,quantity:0},{day:jfrom(n-5),minutes:30,quantity:0},{day:today,minutes:60,quantity:0}]");
+ let r=a.json('journeyPeriodStats(p)');assert.equal(r.known,2);assert.equal(r.unknown,4);assert.equal(r.met,1);assert.equal(r.rate,50);assert.equal(r.current.minutes,60);
+ a.run("p.goalPeriod='week';p.goalMinutes=300;p.goalSince=jfrom(n-(new Date(n*JDAY).getUTCDay()+6)%7-3)");r=a.json('journeyPeriodStats(p)');assert.equal(r.known,0);assert.equal(r.rate,null);assert.equal(r.rows.filter(x=>x.partial).length,1);
+ a.run("p.records=Array.from({length:28},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:1,quantity:0}));save()");
+ assert.equal(a.run('gardenState(p).stageIndex'),5);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('gardenMature(p)'),true);assert.equal(a.run('journeyCanRecord(p)'),true);
+ assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/持续生长/);assert.equal(a.run("state.gardenCollection.includes(p.plant)"),true);
 });
