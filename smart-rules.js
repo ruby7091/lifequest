@@ -26,6 +26,7 @@ function matchMigrate(s){
  s.matchRules=raw.filter(r=>validMatchRule(r,types)&&!seen.has(r.id)&&seen.add(r.id)).slice(0,60).map(r=>({id:r.id,keywords:r.keywords,cat:r.cat,rewardType:r.rewardType,level:r.level,minutes:r.minutes,enabled:r.enabled!==false}));
  let f=s.matchFallback;s.matchFallback=matchConfigValid(f,types)?{cat:f.cat,rewardType:f.rewardType,level:f.level,minutes:f.minutes}:fallbackMatchDefault();
  s.matchMemory=matchMemoryClean(s.matchMemory,types);
+ s.calendar.rules=s.calendar.rules.map(r=>({keywords:r.keywords,cat:r.cat,level:r.level,...(types.some(x=>x[0]===r.rewardType)?{rewardType:r.rewardType}:{})}));
  if(typeof s.matchCalendarOverrides!=='boolean')s.matchCalendarOverrides=JSON.stringify(s.calendar.rules)!==JSON.stringify(LifeCalendar.defaults());
  return s
 }
@@ -35,10 +36,10 @@ function rememberedTaskMatch(name){const key=normalizeTaskName(name);return key?
 function rememberTaskMatch(name,cat,rewardType){const row=matchMemoryClean([{name,cat,rewardType}])[0];if(!row)return false;state.matchMemory=matchMemoryClean([row,...(state.matchMemory||[])]);return true}
 function forgetTaskMatch(index){if(!Number.isInteger(index)||!state.matchMemory?.[index])return;state.matchMemory.splice(index,1);save();smartRulesForm()}
 function rememberedMatchMarkup(){const rows=state.matchMemory||[];return '<details class="match-memory-list"><summary>已记住的匹配 · '+rows.length+'</summary>'+(rows.map((r,i)=>'<div class="statline"><div class="grow"><strong>'+esc(r.name)+'</strong><br><small>'+esc(state.cats[r.cat])+' · '+esc(matchTypeName(r.rewardType))+'</small></div><button type="button" class="ghost" onclick="forgetTaskMatch('+i+')">忘记</button></div>').join('')||'<p class="muted">新建任务时可记住确认后的元素与活动类型。</p>')+'</details>'}
-function calendarMatch(e){let title=e.title,key=normalizeTaskName(title);if(state.matchCalendarOverrides){let r=state.calendar.rules.find(r=>matchKeywords(r.keywords).some(k=>key.includes(k)));if(r)return {cat:r.cat,energyLevel:r.level,rewardType:inferLegacyRewardType({name:title,cat:r.cat,energyLevel:r.level})}}
+function calendarMatch(e){let title=e.title,key=normalizeTaskName(title);if(state.matchCalendarOverrides){let r=state.calendar.rules.find(r=>matchKeywords(r.keywords).some(k=>key.includes(k)));if(r)return {cat:r.cat,energyLevel:r.level,rewardType:activityTypes().some(x=>x[0]===r.rewardType)?r.rewardType:inferLegacyRewardType({name:title,cat:r.cat,energyLevel:r.level})}}
  let r=keywordMatch(title);return r?{cat:r.cat,energyLevel:r.level,rewardType:r.rewardType}:{cat:state.matchFallback.cat,energyLevel:0,rewardType:state.matchFallback.rewardType}
 }
-function matchRuleUsed(id){return state.matchRules.filter(r=>r.rewardType===id).length+(state.matchFallback.rewardType===id?1:0)+reminderRuleUsed(id)+(state.matchMemory||[]).filter(r=>r.rewardType===id).length}
+function matchRuleUsed(id){return state.matchRules.filter(r=>r.rewardType===id).length+(state.matchFallback.rewardType===id?1:0)+reminderRuleUsed(id)+state.calendar.rules.filter(r=>r.rewardType===id).length+(state.matchMemory||[]).filter(r=>r.rewardType===id).length}
 function matchRuleSave(id,v){let list=state.matchRules;if(!id&&list.length>=60)return false;let i=list.findIndex(x=>x.id===id);if(id&&i<0)return false;let r={...v,id:id||uid(),enabled:v.enabled!==false};if(!validMatchRule(r))return false;if(i>=0)list[i]=r;else list.push(r);save();return true}
 function matchRuleMove(id,d){let i=state.matchRules.findIndex(r=>r.id===id),j=i+d;if(i<0||![-1,1].includes(d)||j<0||j>=state.matchRules.length)return false;let rs=state.matchRules;[rs[i],rs[j]]=[rs[j],rs[i]];save();return true}
 function matchRuleDelete(id){if(!state.matchRules.some(r=>r.id===id))return false;state.matchRules=state.matchRules.filter(r=>r.id!==id);save();return true}

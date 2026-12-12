@@ -3417,3 +3417,15 @@ test('Apple localized all-day text and inclusive last-second endings do not lose
  const a=app();a.run("var d=date(),at=h=>new Date(d+'T'+h).toISOString();appleCalendarLoad(JSON.stringify([{title:'全天',allDay:'是',start:at('00:00:00'),end:at('23:59:59')},{title:'课程',allDay:'否',start:at('09:00:00'),end:at('12:00:00')}]))");
  assert.deepEqual(a.json('appleCalendarEvents().map(e=>[e.title,e.allDay,e.minutes])'),[['全天',true,0],['课程',false,180]]);
 });
+
+test('calendar rules select explicit activity types and preserve legacy inference, custom types and imported duration',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];saveActivityType('', '课堂教学',1,1);var type=activityTypes().find(x=>x[1]==='课堂教学')[0];var legacy={keywords:'旧规则',cat:0,level:-2};var rule={keywords:'课程',cat:0,level:-2,rewardType:type}");
+ assert.equal(a.run('calendarRuleSaveAll([legacy,rule])'),true);
+ assert.equal(a.run("calendarMatch({title:'课程'}).rewardType"),a.run('type'));assert.equal(a.run("calendarMatch({title:'旧规则'}).rewardType"),a.run("inferLegacyRewardType({name:'旧规则',cat:0,energyLevel:-2})"));
+ assert.equal(a.run('deleteActivityType(type)'),false);
+ a.run('calendarRulesForm()');let html=a.run("el('modal').innerHTML");assert.match(html,/活动类型<select name="rewardType1"/);assert.match(html,/课堂教学/);assert.match(html,/自动推断（原规则）/);
+ const b=app(a.json('state'));assert.equal(b.run("calendarMatch({title:'课程'}).rewardType"),a.run('type'));assert.equal(b.run('state.calendar.rules[0].rewardType'),undefined);
+ b.run("var d=date(),at=h=>new Date(d+'T'+h+':00').toISOString();appleCalendarLoad(JSON.stringify([{title:'课程',calendar:'工作',start:at('09:00'),end:at('12:00')}]))");assert.equal(b.run('plannedActivities()[0].rewardType'),a.run('type'));assert.equal(b.run('plannedActivities()[0].minutes'),180);
+ b.run('importCalendarEvent(0)');assert.equal(b.run('state.tasks[0].rewardType'),a.run('type'));assert.equal(b.run('state.tasks[0].minutes'),180);
+ b.run("state.calendar.rules=[]");assert.equal(b.run('state.tasks[0].rewardType'),a.run('type'));
+});
