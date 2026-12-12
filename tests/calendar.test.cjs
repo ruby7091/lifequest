@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.19.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.5');
+ assert.equal(a.run('APP_VERSION'),'0.19.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v19\.5/);
+ assert.match(sw,/lifequest-v19\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2970,4 +2970,12 @@ test('focus patterns preserve denominator distinctions and apply filters',()=>{
 test('focus patterns stay inside archive without duplicate workshop action',()=>{
  const a=app(),before=a.json('state');const html=a.run('focusView()');assert.match(html,/onclick="focusArchive\(\)"/);assert.doesNotMatch(html,/onclick="focusPatternReport\(\)"/);
  a.run('focusArchive()');assert.match(a.run("el('modal').innerHTML"),/onclick="focusPatternReport\(\)"/);a.run('focusPatternReport()');assert.match(a.run("el('modal').innerHTML"),/专注时段分布/);assert.deepEqual(a.json('state'),before);
+});
+
+test('compact focus report shows column chart with missing averages, count mode and collapsible controls',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.log=[{type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:43,sessionStartedAt:at('14:00'),sessionEndedAt:at('14:43')},{type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:11,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:11')}]");
+ const before=a.json('state');a.run('focusPatternReport()');let html=a.run("el('modal').innerHTML");assert.match(html,/id="focus-pattern-filters" hidden/);assert.match(html,/class="focus-slot-chart"/);assert.match(html,/专注时段单次平均时长柱状图/);assert.match(html,/>43<\/text>/);assert.match(html,/>11<\/text>/);assert.match(html,/>—<\/text>/);assert.match(html,/<strong>54<\/strong><span>分钟/);assert.match(html,/class="focus-pattern-tabs"/);assert.match(html,/当前可比较样本较少/);assert.match(html,/<details class="journal-card atlas-calibration focus-slot-experience">/);
+ a.run("focusPatternReport(30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/专注时段次数柱状图/);assert.match(html,/>0<\/text>/);assert.match(html,/>1<\/text>/);
+ a.run("focusPatternToggleFilters(30,'time','count')");html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/id="focus-pattern-filters" hidden/);assert.match(html,/aria-expanded="true"/);
+ a.run("focusPatternFilterChange('cat','1',30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/已筛选 1\/2 次/);assert.match(html,/<strong>43<\/strong><span>分钟/);assert.deepEqual(a.json('state'),before);
 });

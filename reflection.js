@@ -311,12 +311,35 @@ function rhythmPatternReport(days=30){
  const findings=patternSection('节律发现',observations.length?observations.map(t=>'<p>'+esc(t)+'</p>').join(''):'<p class="muted">暂未积累足够的可比较样本。</p>');
  modal('历史能量分析',head+weekly+cross+trend+findings+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>主动确认起始需有当日确认时间；其余默认预算不计入起始均值。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。跨日比较仅相邻日期，前一日须有预算和能量流水。不同日期上限可能不同；关联不等于因果。</p></details>','rhythm-pattern-sheet');
 }
-let focusPatternFilters={cat:'all',subject:'all',tag:'all'};
+let focusPatternFilters={cat:'all',subject:'all',tag:'all'},focusPatternFiltersOpen=false;
 function focusPatternFilterChange(key,value,days,tab,metric){if(!['cat','subject','tag'].includes(key))return;focusPatternFilters={...focusPatternFilters,[key]:value};focusPatternReport(days,tab,metric)}
 function focusPatternReset(days,tab,metric){focusPatternFilters={cat:'all',subject:'all',tag:'all'};focusPatternReport(days,tab,metric)}
+function focusPatternToggleFilters(days,tab,metric){focusPatternFiltersOpen=!focusPatternFiltersOpen;focusPatternReport(days,tab,metric)}
+function focusPatternToolbar(r,days,tab,metric){
+ const count=Object.values(focusPatternFilters).filter(v=>v!=='all').length;
+ return '<div class="focus-pattern-toolbar"><div class="focus-pattern-period"><select aria-label="统计周期" onchange="focusPatternReport(Number(this.value),\''+tab+'\',\''+metric+'\')">'+[7,30,90].map(n=>'<option value="'+n+'" '+(n===days?'selected':'')+'>近'+n+'天</option>').join('')+'</select><small>'+reportDateRange(r.p)+'</small></div><button type="button" class="ghost focus-pattern-filter-toggle" aria-expanded="'+focusPatternFiltersOpen+'" aria-controls="focus-pattern-filters" onclick="focusPatternToggleFilters('+days+',\''+tab+'\',\''+metric+'\')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="var(--paper)"/><circle cx="16" cy="12" r="2" fill="var(--paper)"/><circle cx="10" cy="18" r="2" fill="var(--paper)"/></svg>筛选'+(count?' · '+count:'')+'</button></div>';
+}
+function focusPatternOverview(r){
+ const hours=r.minutes>=60,amount=hours?jf(r.minutes/60):jf(r.minutes);
+ return '<div class="focus-pattern-overview"><div class="focus-pattern-primary"><small>累计专注</small><div><strong>'+amount+'</strong><span>'+(hours?'小时':'分钟')+'</span></div></div><div class="focus-pattern-secondary"><div><small>专注次数</small><div><strong>'+r.count+'</strong><span>次</span></div></div><div><small>单次平均</small><div><strong>'+patternValue(r.average)+'</strong><span>min</span></div></div></div>'+(r.count<patternMinimum?'<small class="focus-pattern-note">'+(r.count?'正在积累样本 · 暂未形成明确规律':'当前筛选下暂无专注记录')+'</small>':'')+'</div>';
+}
+function focusPatternSlotChart(rows,metric){
+ const count=metric==='count',values=rows.map(r=>r[metric]).filter(Number.isFinite),peak=Math.max(0,...values),rough=Math.max(1,peak/5),power=10**Math.floor(Math.log10(rough)),step=count?Math.max(1,Math.ceil(rough/power)*power):Math.max(1,[1,2,5,10].find(n=>n*power>=rough)*power),max=Math.max(step*2,Math.ceil(peak/step)*step),base=152,top=23,left=30,right=322,w=(right-left)/rows.length,x=i=>left+(i+.5)*w,y=v=>base-v/max*(base-top);
+ const grid=Array.from({length:Math.round(max/step)+1},(_,i)=>i*step).map(v=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" opacity="'+(v===0?.22:.09)+'"/><text x="'+(left-6)+'" y="'+(y(v)+3)+'" text-anchor="end" font-size="10" fill="currentColor" opacity=".6">'+jf(v)+'</text>').join('');
+ const bars=rows.map((r,i)=>{const v=r[metric],cx=x(i),valid=Number.isFinite(v)&&v>0,label=v===null?'—':jf(v),h=valid?base-y(v):0;return (valid?'<rect x="'+(cx-17)+'" y="'+y(v)+'" width="34" height="'+h+'" rx="3" fill="#8da584"><title>'+esc(r.label+' · '+label+(count?' 次':' min')+' · '+r.count+' 次记录')+'</title></rect>':'')+'<text x="'+cx+'" y="'+(valid?y(v)-7:base-8)+'" text-anchor="middle" font-size="12" font-weight="'+(valid?'600':'400')+'" opacity="'+(valid?1:.45)+'" fill="currentColor">'+label+'</text><text x="'+cx+'" y="172" text-anchor="middle" font-size="12" fill="currentColor">'+esc(r.label)+'</text><text x="'+cx+'" y="188" text-anchor="middle" font-size="9" fill="currentColor" opacity=".6">'+r.count+'次记录</text>'}).join('');
+ return '<svg class="focus-slot-chart" viewBox="0 0 330 196" role="img" aria-label="专注时段'+(count?'次数':'单次平均时长')+'柱状图"><text x="8" y="11" font-size="10" fill="currentColor" opacity=".6">'+(count?'次':'min')+'</text>'+grid+bars+'</svg>';
+}
+function focusPatternSlotObservation(r,metric){
+ const rows=r.slots.filter(s=>s.count>0),reliable=rows.filter(s=>s.count>=patternMinimum).sort((a,b)=>b[metric]-a[metric]);
+ if(!rows.length)return '暂无具有明确开始时间的专注记录。';
+ const facts=rows.map(s=>s.label+(metric==='count'?s.count+'次':s.count===1?'记录了'+jf(s.average)+'分钟':'单次平均'+jf(s.average)+'分钟')).join('，')+'。';
+ if(reliable.length<2)return facts+' 当前可比较样本较少，暂不判断最佳专注时段。';
+ if(reliable[0][metric]===reliable[1][metric])return facts+' 有足够样本的时段中，最高值并列。';
+ return facts+' 有足够样本的时段中，'+reliable[0].label+(metric==='count'?'记录次数最多。':'单次平均时长较长。')+' 仅描述已记录样本。';
+}
 function focusPatternFilterMarkup(r,days,tab,metric){
  const select=(key,label,options)=>'<label><span>'+label+'</span><select aria-label="'+label+'" onchange="focusPatternFilterChange(\''+key+'\',this.value,'+days+',\''+tab+'\',\''+metric+'\')">'+[['all','全部'],...options].map(([v,n])=>'<option value="'+esc(v)+'" '+(focusPatternFilters[key]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>';
- return '<div class="pattern-filter-grid">'+select('cat','七元素',Array.from({length:8},(_,i)=>[String(i),reflectName(i)]))+select('subject','专注对象',r.subjectOptions)+select('tag','标签',r.tagOptions.map(t=>[t,t]))+'</div>'+ (Object.values(focusPatternFilters).some(x=>x!=='all')?'<div class="flex between"><small>已筛选 '+r.count+'/'+r.allCount+' 次</small><button class="ghost" onclick="focusPatternReset('+days+',\''+tab+'\',\''+metric+'\')">清除筛选</button></div>':'');
+ return '<div id="focus-pattern-filters" '+(focusPatternFiltersOpen?'':'hidden')+'><div class="pattern-filter-grid">'+select('cat','七元素',Array.from({length:8},(_,i)=>[String(i),reflectName(i)]))+select('subject','专注对象',r.subjectOptions)+select('tag','标签',r.tagOptions.map(t=>[t,t]))+'</div>'+ (Object.values(focusPatternFilters).some(x=>x!=='all')?'<div class="flex between"><small>已筛选 '+r.count+'/'+r.allCount+' 次</small><button class="ghost" onclick="focusPatternReset('+days+',\''+tab+'\',\''+metric+'\')">清除筛选</button></div>':'')+'</div>';
 }
 function focusPatternPlanRows(r){
  const pct=(n,d)=>d?jf(n/d*100)+'%':'—';
@@ -333,15 +356,15 @@ function focusPatternReport(days=30,tab='time',metric='average'){
  // Clear only selectors that no longer exist in a new period, keeping categories.
  let changed=false;for(const [key,options] of [['subject',r.subjectOptions.map(x=>x[0])],['tag',r.tagOptions]])if(focusPatternFilters[key]!=='all'&&!options.includes(focusPatternFilters[key])){focusPatternFilters={...focusPatternFilters,[key]:'all'};changed=true}
  if(changed)return focusPatternReport(days,tab,metric);
- const nav=patternFocusTabs('patterns')+reportSegments([['7','近7天'],['30','近30天'],['90','近90天']],String(days),v=>"focusPatternReport("+v+",'"+tab+"','"+metric+"')",'report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
- const stats=patternSummary([['累计专注',jf(r.minutes/60),'小时'],['专注次数',r.count,'次'],['单次平均',patternValue(r.average),'分钟']]);
- const tabs=reportSegments([['time','时段'],['duration','时长'],['context','情境']],tab,v=>"focusPatternReport("+days+",'"+v+"','"+metric+"')",'report-periods');
+ const nav=patternFocusTabs('patterns')+focusPatternToolbar(r,days,tab,metric);
+ const stats=focusPatternOverview(r);
+ const tabs='<div class="focus-pattern-tabs" role="group" aria-label="分析维度">'+[['time','时段'],['duration','时长'],['context','情境']].map(([key,label])=>'<button type="button" class="'+(key===tab?'active':'')+'" aria-pressed="'+(key===tab)+'" onclick="focusPatternReport('+days+',\''+key+'\',\''+metric+'\')">'+label+'</button>').join('')+'</div>';
  const pct=(n,d)=>d?jf(n/d*100)+'%':'—',observations=[];let body='';
  if(tab==='time'){
- const reliable=r.slots.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.average-a.average);
- if(reliable.length>=2)observations.push('有足够记录的时段中，'+reliable[0].label+'单次平均专注较长（'+jf(reliable[0].average)+'分钟，'+reliable[0].count+'次）。');
- body=patternSection('专注时段分布',reportSegments([['average','单次平均'],['count','专注次数']],metric,v=>"focusPatternReport("+days+",'time','"+v+"')",'report-metrics')+patternSimpleRows(r.slots,metric,metric==='count'?' 次':' min')+'<small>另有 '+(r.count-r.timedCount)+' 次没有可信开始钟点；按实际开始时段归类，不将补录时间当作活动时间。</small>',r.timedCount+'/'+r.count+' 次有钟点');
- body+=patternSection('不同时段的专注体验','<div class="pattern-table"><div class="pattern-table-row pattern-table-head"><span>时段</span><span>反馈</span><span>心流</span><span>分心/疲惫</span></div>'+r.slots.map(x=>'<div class="pattern-table-row"><strong>'+x.label+'</strong><span>'+x.feedbackCount+'</span><span>'+pct(x.moods[0].count,x.feedbackCount)+'</span><span>'+pct(x.moods[2].count+x.moods[3].count,x.feedbackCount)+'</span></div>').join('')+'</div><small>比例仅依据各时段主动反馈，少量样本仅供观察。</small>');
+ const metricSelect='<select class="focus-slot-metric" aria-label="时段统计指标" onchange="focusPatternReport('+days+',\'time\',this.value)">'+[['average','单次平均'],['count','专注次数']].map(([key,label])=>'<option value="'+key+'" '+(metric===key?'selected':'')+'>'+label+'</option>').join('')+'</select>';
+ body='<section class="journal-card pattern-section focus-slot-section"><div class="flex between"><h3>专注时段分布</h3>'+metricSelect+'</div>'+focusPatternSlotChart(r.slots,metric)+'<small class="focus-slot-coverage">'+r.timedCount+'/'+r.count+' 次专注具有明确开始时间</small></section>';
+ body+=patternSection('时段观察','<p>'+esc(focusPatternSlotObservation(r,metric))+'</p>');
+ body+='<details class="journal-card atlas-calibration focus-slot-experience"><summary><strong>不同时段的专注体验</strong></summary><div class="pattern-table"><div class="pattern-table-row pattern-table-head"><span>时段</span><span>反馈</span><span>心流</span><span>分心/疲惫</span></div>'+r.slots.map(x=>'<div class="pattern-table-row"><strong>'+x.label+'</strong><span>'+x.feedbackCount+'</span><span>'+pct(x.moods[0].count,x.feedbackCount)+'</span><span>'+pct(x.moods[2].count+x.moods[3].count,x.feedbackCount)+'</span></div>').join('')+'</div><small>比例仅依据各时段主动反馈，少量样本仅供观察。</small></details>';
  }else if(tab==='duration'){
  const sorted=r.buckets.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.count-a.count);if(sorted.length&&(!sorted[1]||sorted[0].count>sorted[1].count))observations.push(sorted[0].label+'是已记录样本中最常见的单次时长（'+sorted[0].count+'次）。');
  body=patternSection('单次专注时长分布',patternSimpleRows(r.buckets,'count',' 次')+'<small>含补录；记录时长不等于专注效率。</small>');
@@ -352,6 +375,6 @@ function focusPatternReport(days=30,tab='time',metric='average'){
  body+=patternSection('专注体验',focusPatternMood(r),r.feedbackCount+' 次主动反馈');
  const good=r.bands.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.average-a.average);if(good.length>=2)observations.push('可还原账面能量的样本中，'+good[0].label+'能量组的单次平均专注较长（'+jf(good[0].average)+'分钟，'+good[0].count+'次）。');
  }
- modal('专注档案',nav+focusPatternFilterMarkup(r,days,tab,metric)+stats+tabs+body+patternSection('专注发现',observations.length?observations.map(t=>'<p>'+esc(t)+'</p>').join(''):'<p class="muted">继续积累可比较样本，暂不总结规律。</p>')+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>只分析有效专注记录，不以未记录时段为零。时段按实际开始时间分类，不拆分跨时段专注；不明确的时间、计划及反馈分别排除。至少3次有效样本才进行组间观察，关联不等于因果。</p></details>','focus-pattern-sheet');
+ modal('专注档案',nav+focusPatternFilterMarkup(r,days,tab,metric)+stats+tabs+body+(tab==='time'?'':patternSection('专注发现',observations.length?observations.map(t=>'<p>'+esc(t)+'</p>').join(''):'<p class="muted">继续积累可比较样本，暂不总结规律。</p>'))+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>只分析有效专注记录，不以未记录时段为零。时段按实际开始时间分类，不拆分跨时段专注；不明确的时间、计划及反馈分别排除。至少3次有效样本才进行组间观察，关联不等于因果。</p></details>','focus-pattern-sheet');
 }
 function focusPatternObjectRow(x){return '<div class="pattern-table-row"><strong>'+esc(x.label)+'</strong><span>'+x.count+'</span><span>'+patternValue(x.average,'m')+'</span><span>'+patternValue(x.flow,'%')+'<small>'+x.feedbackCount+'反馈</small></span></div>'}
