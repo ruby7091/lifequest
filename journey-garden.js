@@ -10,6 +10,7 @@ function gardenSeasonLabel(i){return i===-2?'特殊':i===-1?'常青':gardenSeaso
 function gardenFields(p){let row=gardenSpeciesRow(p.plant);return {plant:row[0],seedSeason:row[3],gardenSince:Number.isFinite(jord(p.gardenSince))?p.gardenSince:date(),paused:p.paused===true}}
 function gardenComplete(p,logs=state?.log||[]){return !journeyOngoing(p)&&p.total>0&&jdone(p,logs)>=p.total}
 const GARDEN_ONGOING_DAYS=28;
+const gardenMatureLabels={flower:'亭亭玉立',tree:'枝繁叶茂',herb:'郁郁葱葱',fungus:'茁壮长成',fruit:'硕果累累',waterplant:'清姿绰约',marine:'生机焕发',bird:'羽翼丰满',fantasy:'灵光焕发'};
 function gardenMature(p,logs=state?.log||[]){return journeyOngoing(p)?journeyGrowthDays(p,date(),logs)>=GARDEN_ONGOING_DAYS:gardenComplete(p,logs)}
 function gardenState(p,day=date()){
  let now=jord(day),start=jord(p.start),since=jord(p.gardenSince),species=gardenSpeciesRow(p.plant),percent=journeyOngoing(p)?Math.min(100,journeyGrowthDays(p,day)/GARDEN_ONGOING_DAYS*100):p.total?Math.max(0,Math.min(100,jdone(p)/p.total*100)):0;
@@ -18,7 +19,7 @@ function gardenState(p,day=date()){
  let anchor=Math.max(start-1,Number.isFinite(since)?since-1:start-1,last?jord(last):start-1),missed=jslots(p,anchor+1,now-1);
  if(journeyOngoing(p))missed=0;
  let health=gardenComplete(p)?'complete':p.paused?'paused':journeyOngoing(p)?(last?'healthy':'waiting'):!p.total||now<start?'waiting':missed>=6?'dormant':missed>=4?'wilted':missed>=2?'dry':'healthy';
- let label={complete:'已完成',paused:'休养中',waiting:'等待培育',dormant:'进入休眠',wilted:'成长暂缓',dry:'需要滋养',healthy:missed?'状态稳定':'生机盎然'}[health];
+ let label={complete:gardenMatureLabels[species[6]],paused:'休养中',waiting:'等待培育',dormant:'进入休眠',wilted:'成长暂缓',dry:'需要滋养',healthy:missed?'状态稳定':'生机盎然'}[health];
  if(journeyOngoing(p)&&!p.paused&&last)label=stage===5?'持续生长':'状态稳定';
  return {species:species[1],seedSeason:species[3],icon:stage===5?species[2]:'',stage:stages[stage][0],stageIndex:stage,nextStage:stages[stage+1]?.[0]||'',description:stages[stage][1],percent,missed:health==='paused'||health==='complete'||health==='waiting'?0:missed,health,label,last};
 }

@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v21\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.ok(sw.includes("const CACHE='lifequest-v"+JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version+"'"));assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.22.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.22.0');
+ const version=JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version;assert.equal(a.run('APP_VERSION'),version);
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),version);
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v21\.1/);
+ assert.ok(sw.includes("const CACHE='lifequest-v"+JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version+"'"));
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.21\.1-r5/);
+ assert.ok(html.includes('journey.js?v='+JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version));
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3120,7 +3120,7 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  assert.doesNotMatch(v,/class="garden-tools"/);
  const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
  assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
- assert.match(summary,/class="journey-seed-summary"><small>向日葵 · 生长 4\/6<\/small><span class="journey-seed-health/);
+ assert.match(summary,/class="journey-seed-summary"><small>向日葵 · <strong>生长 4\/6<\/strong><\/small><span class="journey-seed-health/);
  assert.match(css,/\.journey-fold-card\[open\]>\.journey-fold-summary>\.journey-seed-summary\{display:none\}/);
  assert.match(css,/\.journey-fold-summary \.journey-seed-health\{margin-left:auto\}/);
  assert.match(v,/garden-minimal/);
@@ -3495,4 +3495,17 @@ test('release version stays synchronized across runtime, HTML metadata, package,
  assert.ok(scripts.length>0);
  for(const script of scripts){assert.ok(script.endsWith('?v='+version),script);assert.ok(sw.includes("'./"+script+"'"),script);}
  assert.ok(readme.includes('## V'+version+' ·'));
+});
+
+test('mature life labels match every species category without changing completion or growth',()=>{
+ const a=app();a.run("var p={...journeyDefault('完成'),total:8,baseline:8};");
+ const expected={flower:'亭亭玉立',tree:'枝繁叶茂',herb:'郁郁葱葱',fungus:'茁壮长成',fruit:'硕果累累',waterplant:'清姿绰约',marine:'生机焕发',bird:'羽翼丰满',fantasy:'灵光焕发'};
+ const species=a.json('gardenSpecies');
+ for(const [id,name,icon,, , ,kind] of species){a.run('p.plant='+JSON.stringify(id));const g=a.json('gardenState(p)');assert.equal(g.label,expected[kind]);assert.equal(g.health,'complete');assert.equal(g.stageIndex,5);assert.equal(g.icon,icon);assert.equal(a.run('gardenComplete(p)'),true);assert.ok(a.run('gardenCard(p)').includes(expected[kind]));}
+ a.run("p.plant='sunflower';p.baseline=6;p.paused=true");assert.equal(a.run('gardenState(p).label'),'休养中');assert.equal(a.run('gardenComplete(p)'),false);
+});
+test('long-term project preview emphasizes percentage and stage using one neutral status area',()=>{
+ const a=app();a.run("var p={...journeyDefault('Speakout'),total:8,baseline:6,plant:'sunflower'}");const summary=a.run('journeyProjectSummary(p,jforecast(p),75)'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长 4\/6<\/strong>/);assert.equal((summary.match(/🌱/g)||[]).length,1);assert.doesNotMatch(summary,/🌻/);
+ assert.match(css,/\.journey-fold-percent\{font-size:22px/);assert.match(css,/\.journey-fold-summary \.journey-seed-summary\{[^}]*background:color-mix/);assert.match(css,/\.journey-seed-health:before\{[^}]*background:currentColor/);
 });
