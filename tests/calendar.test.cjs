@@ -1291,7 +1291,7 @@ test('only the current time marker is emphasized in gaps and inside task slots',
 
 test('completion energy uses explicit feedback only, fixed task EP cannot be overridden by learned feedback',()=>{
  const a=app();a.run("state.tasks=[{id:'energy',...quickTaskDraft('备课',60),done:'',energyMode:'auto',energyLevel:-2,smartEstimate:true}];state.log=[];var t=state.tasks[0]");
- assert.deepEqual(a.json("completionEnergyResult(t,60,'estimate')"),{energy:-3.9,calibrate:false});assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1.3,calibrate:true,energyModel:1,energyFeedbackLevel:-1});assert.deepEqual(a.json("completionEnergyResult(t,0,'-1')"),{energy:0,calibrate:false,energyModel:1,energyFeedbackLevel:-1});
+ assert.deepEqual(a.json("completionEnergyResult(t,60,'estimate')"),{energy:-3.9,calibrate:false,energySource:'estimate'});assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1.3,calibrate:true,energyModel:1,energyFeedbackLevel:-1});assert.deepEqual(a.json("completionEnergyResult(t,0,'-1')"),{energy:0,calibrate:false,energyModel:1,energyFeedbackLevel:-1});
  a.run("state.rhythm.energySettings.autoCalibrate=false");assert.deepEqual(a.json("completionEnergyResult(t,60,'-1')"),{energy:-1.3,calibrate:false,energyModel:1,energyFeedbackLevel:-1});a.run("state.rhythm.energySettings.autoCalibrate=true;t.energyMode='manual';t.energy=-7;state.log=[{type:'task',taskId:t.id,text:t.name,cat:t.cat,calibrate:true,minutes:60,energy:-2}]");
  assert.equal(a.run('energyOf(t)'),-7);assert.deepEqual(a.json("completionEnergyResult(t,30,'-1')"),{energy:-7,calibrate:false});a.run("taskCompletionForm('energy')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/data-feeling=|自定义实际 EP|用于校准以后预计能量/);assert.match(html,/completion-note/);assert.match(html,/-7 EP/);
  assert.equal(a.run("complete('energy',{minutes:30,energy:2,calibrate:true})"),true);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].calibrate'),false);
@@ -3150,4 +3150,56 @@ test('compact wishlist cards put the name beside the icon and price beside a sep
  assert.match(html,/\.shopcard-footer\{[^}]*flex-wrap:wrap/);
  assert.match(html,/\.shopgrid \.shopcard \.shop-redeem\{[^}]*width:auto/);
  assert.deepEqual(a.json('state'),before);assert.match(a.run('bagView()'),/reward-bag-history/);
+});
+
+test('audit: timeline completion and timed energy events propagate through review, elements, atlas and behavior projections without duplication',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];state.journeys=[];state.behaviors=[{...bdefault(),id:'one'},{...bdefault(),id:'two'}];state.rhythm.days[day]={initial:30,cap:50,adjust:0}");
+ try{
+  assert.equal(a.run("backfillAgendaTask(day,at('09:00'),at('10:00'),'','备课',60,'09:00',true,-1)"),true);
+  assert.equal(a.run("energyEventPut('rest',day,'午休',6,'custom','13:00','12:00','休息',['one','two'])"),true);
+  assert.equal(a.run("energyEventPut('point',day,'散步',2,'custom','15:00',null)"),true);
+  assert.equal(a.run("energyEventPut('zero',day,'阅读',0,'neutral','16:00','15:30')"),true);
+  assert.equal(a.run("energyCalibrationPut('cal',day,20)"),true);
+  assert.equal(a.run("reflectElements(day,day).totalMinutes"),150);
+  assert.equal(a.run("reflectElements(day,day).values[7].minutes"),90);
+  assert.equal(a.run("reviewData('week').daily.find(x=>x.day===day).minutes"),150);
+  assert.equal(a.run("reviewData('week').current.totalTasks"),1);
+  assert.equal(a.run("reviewData('week').focusMinutes"),0);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='午休').timedMinutes"),60);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='午休').per30"),3);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='阅读').neutral"),1);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).some(g=>g.name==='当前能量校准')"),false);
+  assert.equal(a.run("reflectEnergyDay(day).raw"),20);
+  assert.equal(a.run("energyToday().raw"),20);
+  assert.equal(a.run("reviewData('week').energy.calibrationCount"),1);
+  assert.equal(a.run("state.behaviors.every(b=>blProjected(b).find(e=>e.id==='energy_event:rest').minutes===60)"),true);
+  assert.equal(a.run("energyEventPut('rest',day,'午休',4,'custom','13:00','12:30')"),true);
+  assert.equal(a.run("reflectElements(day,day).totalMinutes"),120);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='午休').timedMinutes"),30);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='午休').per30"),4);
+  const before=a.json('state');a.run("periodReview('week');energyAtlas('week');rhythmPatternReport(30)");
+  assert.deepEqual(a.json('state'),before);
+  a.run("energyEventDelete('rest')");assert.equal(a.run("reflectElements(day,day).totalMinutes"),90);
+  assert.equal(a.run("reviewEnergyAtlas(day,day).some(g=>g.name==='午休')"),false);
+  assert.equal(a.run("state.behaviors.every(b=>!blProjected(b).some(e=>e.id==='energy_event:rest'))"),true);
+  const b=app(a.json('state'));assert.equal(b.run("reflectElements(date(),date()).totalMinutes"),90);
+  assert.equal(b.run("reflectEnergyDay(date()).raw"),a.run("energyToday().raw"));
+ }finally{a.run('Date.now=oldNow')}
+});
+test('audit: duration-only records do not establish an activity clock or pre-activity energy context',()=>{
+ const a=app();a.run("var day=addPlanDays(date(),-1),at=h=>+new Date(day+'T'+h+':00');state.rhythm.days[day]={initial:20,cap:50,adjust:0};state.log=[{id:'event',type:'energy_event',date:day,text:'午休',energy:5,time:at('12:30'),energyStartedAt:at('12:00')},{id:'task',type:'task',date:day,text:'工作',energy:-3,minutes:30,time:at('11:00'),actualPlacement:null}]");
+ assert.equal(a.run("patternLedgerAt(state.log[1])"),null);
+ assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(day,day).find(g=>g.name==='午休').samples).contextCount"),0);
+ a.run("state.log[1].actualPlacement={start:at('10:00'),end:at('10:30'),kind:'actual'}");
+ assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(day,day).find(g=>g.name==='午休').samples).contextCount"),1);
+ a.run("state.log.push({id:'manual',type:'focus',source:'manual',date:day,energy:-2,time:at('11:30'),minutes:20})");
+ assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(day,day).find(g=>g.name==='午休').samples).contextCount"),0);
+});
+test('audit: new system estimates retain provenance and explicit feedback is not mislabeled',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[{id:'estimated',...quickTaskDraft('预估任务',30),done:''},{id:'felt',...quickTaskDraft('真实感受',30),done:''}];var day=date()");
+ assert.equal(a.run("complete('estimated',{minutes:30,calibrate:false})"),true);
+ assert.equal(a.run("complete('felt',{minutes:30,...completionEnergyResult(state.tasks[1],30,'-1')})"),true);
+ assert.equal(a.run("reviewEnergySamples(day,day).find(x=>x.name==='预估任务').source"),'estimate');
+ assert.equal(a.run("reviewEnergySamples(day,day).find(x=>x.name==='真实感受').source"),'subjective');
+ const b=app(a.json('state'));assert.equal(b.run("reviewEnergySamples(date(),date()).find(x=>x.name==='预估任务').source"),'estimate');
 });

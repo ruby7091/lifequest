@@ -16,7 +16,13 @@ function patternStats(samples){
  const v=samples.map(s=>s.energy).filter(Number.isFinite).sort((a,b)=>a-b),count=v.length,mid=Math.floor(count/2);
  return {count,average:count?epRound(v.reduce((a,b)=>a+b,0)/count):null,median:count?epRound(count%2?v[mid]:(v[mid-1]+v[mid])/2):null,min:v[0]??null,max:v[count-1]??null,recovery:v.filter(x=>x>0).length,neutral:v.filter(x=>x===0).length,drain:v.filter(x=>x<0).length};
 }
-function patternLedgerAt(l){return Number.isFinite(l.actualPlacement?.end)?l.actualPlacement.end:l.type==='focus'&&Number.isFinite(l.sessionEndedAt)?l.sessionEndedAt:Number.isFinite(l.time)?l.time:null}
+function patternLedgerAt(l){
+ // A save timestamp is not evidence of when the activity happened.
+ if(l.type==='task')return recordedActual(l)?.end??null;
+ if(l.type==='focus')return l.source!=='manual'&&!(Number.isFinite(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes)?patternClock(l.sessionEndedAt,l.date):null;
+ if(l.type==='energy_event'||l.type==='energy_calibration')return patternClock(l.time,l.date);
+ return null;
+}
 function patternLedgerDay(day,logs=state.log){
  const d=state.rhythm.days[day];if(!d||!Number.isFinite(d.initial)||!Number.isFinite(d.cap)||d.cap<=0)return null;
  const cap=Math.max(1,Math.min(200,d.cap)),initial=epRound(Math.min(cap,Math.max(0,Math.min(cap,d.initial))+(Number(d.adjust)||0))),entries=energyLedgerOrder(day,logs).map(l=>({at:patternLedgerAt(l),energy:l.energy}));
