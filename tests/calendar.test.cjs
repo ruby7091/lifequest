@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.7');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.7');
+ assert.equal(a.run('APP_VERSION'),'0.18.8');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.8');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.7/);
+ assert.match(sw,/lifequest-v18\.8/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2898,7 +2898,7 @@ test('report headers and period segments match compact design without altering o
  a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/aria-label="下一周期" onclick="periodReview\('week','minutes'\)"/);
  a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
  for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
- a.run("elementReport()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
+ a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.report-segments\{display:grid;grid-template-columns:repeat\(var\(--report-columns\),minmax\(0,1fr\)\)/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -2927,5 +2927,16 @@ test('period review removes duplicate atlas link while retaining independent acc
  const a=app(),before=a.json('state');a.run("periodReview('week')");const html=a.run("el('modal').innerHTML");
  assert.doesNotMatch(html,/onclick="energyAtlas\(/);assert.match(html,/能量与节律/);
  assert.match(a.run('reflectionLinks()'),/onclick="energyAtlas\(\)"/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('element and historical energy reports share header and segmented period style with unchanged data',()=>{
+ const a=app(),before=a.json('state');
+ a.run("elementReport('month','xp')");let html=a.run("el('modal').innerHTML");
+ for(const x of ['element-report-sheet','SEVEN ELEMENTS REPORT','report-header-sheet','report-periods','report-date-range','本周','上周','本月','上月','report-metrics'])assert.ok(html.includes(x),x);
+ assert.match(html,/aria-pressed="true" onclick="elementReport\('month','xp'\)">本月/);
+ a.run('energyReport(30)');html=a.run("el('modal').innerHTML");
+ for(const x of ['history-energy-report-sheet','HISTORICAL ENERGY ANALYSIS','report-periods','report-date-range','近7天','近30天','能量趋势'])assert.ok(html.includes(x),x);
+ assert.match(html,/aria-pressed="true" onclick="energyReport\(30\)">近30天/);
  assert.deepEqual(a.json('state'),before);
 });
