@@ -95,7 +95,7 @@ test('dex filters intersect, distinguish paid unlock and collection, and reveal 
  assert.deepEqual(a.json("gardenDexRows({series:'fantasy',unlock:'unlocked',collected:'unseen'}).map(r=>r[0])"),['dewspirit']);
  assert.deepEqual(a.json("gardenDexRows({series:'fantasy',unlock:'unlocked',collected:'seen'}).map(r=>r[0])"),['nightlotus']);
  assert.ok(a.run("gardenDexRows({unlock:'free'}).every(r=>r[3]!==-2)"));
- const before=a.json('state');a.run("gardenDex({group:'幻境',collected:'seen'})");let html=a.run("el('modal').innerHTML");assert.match(html,/nightlotus\.svg/);assert.doesNotMatch(html,/peony\.svg|dewspirit\.svg/);assert.match(html,/清除筛选/);assert.match(html,/即使身处漫长黑夜/);
+ const before=a.json('state');a.run("gardenDex({group:'幻境',collected:'seen'})");let html=a.run("el('modal').innerHTML");assert.match(html,/nightlotus\.svg/);assert.doesNotMatch(html,/peony\.svg|dewspirit\.svg/);assert.match(html,/清除筛选/);assert.doesNotMatch(html,/即使身处漫长黑夜/);assert.equal(a.run("gardenDexDetail('nightlotus')"),true);assert.match(a.run("el('modal').innerHTML"),/即使身处漫长黑夜/);a.run('gardenDex(gardenDexFilters)');
  a.run("gardenDexFilter('collected','unseen')");html=a.run("el('modal').innerHTML");assert.match(html,/晨露精灵/);assert.doesNotMatch(html,/dewspirit\.svg|在新的一天，收集细小/);
  a.run("gardenDex({group:'花境',series:'fantasy'})");assert.match(a.run("el('modal').innerHTML"),/暂无符合筛选条件/);a.run('gardenDex()');assert.match(a.run("el('modal').innerHTML"),/3 \/ 88/);
  assert.deepEqual(a.json('state'),before);
@@ -161,4 +161,30 @@ test('four new trees preserve free seed pools and obey permanent unlock, tree st
   assert.ok(a.run('gardenShopSections(1).find(s=>s.key==="special").rows.some(r=>r[0]==='+q+')'));
  }
  const b=app(a.json('state'));assert.deepEqual(b.json('state.gardenUnlocked'),added.map(r=>r[0]));assert.deepEqual(b.json('state.gardenCollection'),[]);
+});
+
+test('catalog progress is independent of filters and mature details preserve collection privacy',()=>{
+ const a=app();a.run("state.gardenCollection=['sunflower','peony','nightlotus'];state.gardenUnlocked=['nightlotus','dewspirit']");
+ const before=a.json('state');
+ a.run("gardenDex({group:'花境',collected:'seen'})");let html=a.run("el('modal').innerHTML");
+ assert.match(html,/收藏 2 \/ 26/);assert.match(html,/筛选结果 2 \/ 2/);assert.match(html,/aria-label="花境收藏进度"/);assert.match(html,/garden-rarity-rare/);
+ assert.match(html,/gardenDexDetail\('peony'\)/);assert.doesNotMatch(html,/不慌不忙/);
+ assert.equal(a.run("gardenDexDetail('dewspirit')"),false);
+ assert.equal(a.run("gardenDexDetail('peony')"),true);html=a.run("el('modal').innerHTML");assert.match(html,/peony\.svg/);assert.match(html,/不慌不忙/);
+ a.run('gardenDex(gardenDexFilters)');assert.equal(a.run('gardenDexFilters.group'),'花境');assert.equal(a.run('gardenDexFilters.collected'),'seen');
+ a.run("gardenDexFilter('season','1')");html=a.run("el('modal').innerHTML");assert.match(html,/garden-dex-advanced" open/);assert.match(html,/收藏 2 \/ 26/);assert.match(html,/筛选结果 1 \/ 1/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('shop filters respect seasonal availability, affordability, owned and collection state',()=>{
+ const a=app();a.run("state.gardenUnlocked=['rose'];state.gardenCollection=['rose'];state.tomatoHalfUnits=10");
+ const before=a.json('state');
+ const q=a.json("gardenShopFilteredSections({status:'affordable'},1).flatMap(s=>s.rows)");
+ assert.ok(q.length>0);assert.ok(q.every(r=>r[3]===-2&&r[4]<=5&&r[0]!=='rose'));assert.ok(q.some(r=>r[0]==='birch'));assert.ok(!q.some(r=>r[0]==='cathaya'));
+ assert.deepEqual(a.json("gardenShopFilteredSections({status:'unlocked'},1).flatMap(s=>s.rows.map(r=>r[0]))"),['rose']);
+ const available=a.json("gardenShopFilteredSections({status:'available'},1).flatMap(s=>s.rows.map(r=>r[0]))");
+ assert.equal(available.length,8);assert.ok(available.includes('peony'));assert.ok(available.includes('rose'));assert.ok(!available.includes('bamboo'));
+ a.run("gardenShop({section:'special',group:'树境',status:'affordable'})");let html=a.run("el('modal').innerHTML");assert.match(html,/data-garden-id="birch"/);assert.doesNotMatch(html,/data-garden-id="cathaya"/);assert.match(html,/清除筛选/);
+ a.run("gardenShopFilter('status','unlocked')");assert.match(a.run("el('modal').innerHTML"),/暂无符合筛选条件的种子/);
+ assert.deepEqual(a.json('state'),before);
+ a.run("gardenShop({section:'special',group:'树境',status:'affordable'});gardenBuy('birch')");assert.equal(a.run("gardenShopFilters.group"),'树境');assert.equal(a.run("gardenShopFilters.status"),'affordable');assert.ok(a.run("state.gardenUnlocked.includes('birch')"));assert.equal(a.run('tomatoCount()'),1);
 });

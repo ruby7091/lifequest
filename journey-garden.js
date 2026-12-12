@@ -65,13 +65,33 @@ function gardenCapture(){for(let p of state.journeys||[])if(gardenMature(p)&&!st
 function tomatoSpend(kind,n=1){if(!['eat','sell'].includes(kind)||!Number.isSafeInteger(n)||n<1||n>Math.floor(tomatoCount()))return false;let amount=5*n,coins=kind==='sell'?amount:0,xp=kind==='eat'?amount:0;if(![state.coins+coins,state.xp+xp,state.attr[2]+xp].every(Number.isSafeInteger))return false;state.tomatoHalfUnits-=2*n;gain(coins,xp,2);log((kind==='eat'?'食用':'兑换')+'专注番茄 × '+n,coins,xp,'tomato');state.log[0].tomatoSpent=n;if(kind==='eat')state.log[0].cat=2;save();return true}
 function tomatoSpendForm(kind){if(!['eat','sell'].includes(kind)||tomatoCount()<1)return;let max=Math.floor(tomatoCount()),eat=kind==='eat';modal(eat?'食用番茄':'兑换金币','<p>每颗 '+(eat?'水 · 身心 +5 XP（计入角色总 XP）':'兑换 5 金币')+'。半颗可累积，暂不可单独使用。</p><form id="tomatoform">'+field('数量','count',1,'number','min="1" max="'+max+'" step="1"')+'<button class="primary full">确认'+(eat?'食用':'兑换')+'</button></form>');el('tomatoform').onsubmit=e=>{e.preventDefault();if(!tomatoSpend(kind,Number(new FormData(e.target).get('count')))){toast('请检查番茄数量。');return}closeModal();render();if(page==='focus'&&!el('modal').innerHTML)focusTomatoWallet();toast(eat?'水元素获得成长。':'金币已到账。')}}
 function gardenUnlock(id){let r=gardenSpecies.find(x=>x[0]===id&&x[3]===-2);if(!r||state.gardenUnlocked.includes(id)||state.tomatoHalfUnits<2*r[4])return false;state.tomatoHalfUnits-=2*r[4];state.gardenUnlocked.push(id);log('解锁物种 · '+r[1],0,0,'tomato');state.log[0].tomatoSpent=r[4];save();return true}
-function gardenBuy(id){let r=gardenSpecies.find(x=>x[0]===id&&x[3]===-2);if(!r||!confirm('消耗 '+r[4]+' 颗番茄永久解锁「'+r[1]+'」？'))return;if(gardenUnlock(id)){render();gardenShop();toast('已解锁，可在新旅程中选择。')}}
+function gardenBuy(id){let r=gardenSpecies.find(x=>x[0]===id&&x[3]===-2);if(!r||!confirm('消耗 '+r[4]+' 颗番茄永久解锁「'+r[1]+'」？'))return;if(gardenUnlock(id)){render();gardenShop(gardenShopFilters,true);toast('已解锁，可在新旅程中选择。')}}
 function tomatoActions(){return '<div class="tomato-actions"><button onclick="tomatoSpendForm(\'eat\')" '+(tomatoCount()<1?'disabled':'')+'>食用<small>每颗 +5 XP</small></button><button onclick="tomatoSpendForm(\'sell\')" '+(tomatoCount()<1?'disabled':'')+'>兑换金币<small>每颗 +5 金币</small></button><button onclick="gardenShop()">种子商店<small>永久解锁</small></button></div><button class="tomato-purify" onclick="poisonPurifyForm()" '+(state.poisonTomatoes<1||tomatoCount()<2?'disabled':'')+'>净化毒番茄 · 每颗消耗2个普通番茄</button>'}
 
+
+function gardenRarityMarkup(r){
+ const m=gardenMeta(r[0]);
+ return '<span class="garden-rarity garden-rarity-'+m.rarity+'"><span aria-hidden="true"></span>'+esc(gardenRarityNames[m.rarity])+'</span>';
+}
+function gardenCatalogProgress(rows){
+ const collected=rows.filter(r=>state.gardenCollection.includes(r[0])).length,total=rows.length;
+ return {collected,total,percent:total?Math.round(collected/total*100):0};
+}
+function gardenCatalogBar(p,label){
+ return '<div class="garden-progress" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+Math.max(1,p.total)+'" aria-valuenow="'+p.collected+'"><span style="width:'+p.percent+'%"></span></div>';
+}
+function gardenCatalogModal(title,body,preserve=false,focusId=''){
+ const old=preserve?el('modal').querySelector?.('.sheet'):null,top=old?.scrollTop||0;
+ modal(title,body,'journal-sheet');
+ if(preserve){const sheet=el('modal').querySelector?.('.sheet');if(sheet)sheet.scrollTop=top;if(focusId)document.getElementById(focusId)?.focus?.({preventScroll:true});}
+}
+function gardenCatalogSelect(id,label,options,value,action){
+ return '<label class="garden-catalog-select"><span>'+esc(label)+'</span><select id="'+esc(id)+'" aria-label="'+esc(label)+'" onchange="'+action+'">'+options.map(([v,n])=>'<option value="'+esc(v)+'" '+(value===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>';
+}
 function gardenShopCard(r){
  const unlocked=state.gardenUnlocked.includes(r[0]),paid=r[3]===-2,available=gardenSeedAvailable(r),seen=state.gardenCollection.includes(r[0]);
- const action=paid?'<button '+(unlocked||state.tomatoHalfUnits<r[4]*2?'disabled':'')+' onclick="gardenBuy(\''+r[0]+'\')">'+(unlocked?'已解锁':tomatoIcon()+' '+r[4]+' · 解锁')+'</button>':'<small class="garden-free-note">'+(available?'当前可选 · 免费':'当前未开放 · 免费')+'</small>';
- return '<div class="card seed-shop-item" data-garden-id="'+r[0]+'"><strong>'+(seen?gardenVisual(r[0])+' ':'')+esc(r[1])+'</strong><small>'+esc(r[5]+' · '+gardenRarityLabel(r))+'</small>'+action+'</div>';
+ const action=paid?'<button type="button" '+(unlocked||state.tomatoHalfUnits<r[4]*2?'disabled':'')+' onclick="gardenBuy(\''+r[0]+'\')">'+(unlocked?'已解锁':tomatoIcon()+' '+r[4]+' · 解锁')+'</button>':'<small class="garden-free-note">'+(available?'当前可选 · 免费':'当前未开放 · 免费')+'</small>';
+ return '<div class="card seed-shop-item garden-shop-card" data-garden-id="'+r[0]+'"><div class="garden-shop-card-head"><span class="garden-shop-art'+(seen?' is-seen':'')+'" aria-hidden="true">'+(seen?gardenVisual(r[0]):'？')+'</span><div><strong>'+esc(r[1])+'</strong><div class="garden-shop-meta"><small>'+esc(r[5])+'</small>'+gardenRarityMarkup(r)+'</div></div></div>'+action+'</div>';
 }
 function gardenShopSections(season=gardenSeedSeason()){
  return [
@@ -81,8 +101,37 @@ function gardenShopSections(season=gardenSeedSeason()){
  {key:'legendary',title:'传说种子',note:'稀世生命，兑换后永久解锁。',rows:gardenSpecies.filter(r=>r[3]===-2&&gardenMeta(r[0]).rarity==='legendary')}
  ];
 }
-function gardenShop(){
- modal('种子商店','<div class="garden-shop-balance">'+tomatoIcon()+' <strong>'+tomatoCount()+'</strong><small>专注番茄</small></div><p class="muted">成熟形态将在培育完成后揭晓。</p>'+gardenShopSections().map(s=>'<section class="garden-catalog-section" data-garden-section="'+s.key+'"><div class="garden-catalog-heading"><h3>'+s.title+'</h3><small>'+s.rows.length+' 种</small></div><p class="muted">'+esc(s.note)+'</p>'+ (s.rows.length?'<div class="seed-shop-grid">'+s.rows.map(gardenShopCard).join('')+'</div>':'')+'</section>').join('')+'<button class="full" onclick="gardenDex()">查看生物图鉴</button>','journal-sheet');
+
+const gardenShopOptions={
+ section:[['all','全部种子'],['season','当季种子'],['evergreen','常青种子'],['special','特殊种子'],['legendary','传说种子']],
+ group:[['all','全部境域'],...gardenGroups.map(x=>[x,x])],
+ status:[['all','全部状态'],['available','当前可选'],['affordable','可兑换'],['locked','待解锁'],['unlocked','已解锁'],['unseen','待培育']]
+};
+let gardenShopFilters={};
+function gardenShopNormalize(filters={}){
+ return Object.fromEntries(Object.entries(gardenShopOptions).map(([k,opts])=>[k,opts.some(([v])=>v===filters[k])?filters[k]:'all']));
+}
+function gardenShopFilteredSections(filters={},season=gardenSeedSeason()){
+ const q=gardenShopNormalize(filters);
+ return gardenShopSections(season).filter(s=>q.section==='all'||q.section===s.key).map(s=>({...s,rows:s.rows.filter(r=>{
+  const unlocked=gardenUnlockStatus(r),seen=state.gardenCollection.includes(r[0]);
+  return (q.group==='all'||q.group===r[5])&&(q.status==='all'||q.status==='available'&&gardenSeedAvailable(r,season)||q.status==='affordable'&&unlocked==='locked'&&state.tomatoHalfUnits>=2*r[4]||q.status==='locked'&&unlocked==='locked'||q.status==='unlocked'&&unlocked==='unlocked'||q.status==='unseen'&&!seen);
+ })})); 
+}
+function gardenShopFilter(key,value){
+ if(!Object.prototype.hasOwnProperty.call(gardenShopOptions,key))return;
+ gardenShop({...gardenShopFilters,[key]:value},true,'garden-shop-'+key);
+}
+function gardenShop(filters={},preserve=false,focusId=''){
+ const q=gardenShopNormalize(filters);gardenShopFilters=q;
+ const sections=gardenShopFilteredSections(q),active=Object.values(q).some(v=>v!=='all'),count=sections.reduce((n,s)=>n+s.rows.length,0);
+ const controls=[['section','分区'],['group','境域'],['status','状态']].map(([k,label])=>gardenCatalogSelect('garden-shop-'+k,label,gardenShopOptions[k],q[k],"gardenShopFilter('"+k+"',this.value)")).join('');
+ const body='<div class="garden-shop-balance"><div>'+tomatoIcon()+' <strong>'+tomatoCount()+'</strong><small>专注番茄</small></div><button type="button" class="ghost" onclick="gardenDex()">生物图鉴</button></div><div class="garden-catalog-controls">'+controls+'</div><div class="garden-catalog-heading garden-results"><small>'+count+' 种 · 成熟后揭晓插画</small>'+(active?'<button type="button" class="ghost" onclick="gardenShop({},true)">清除筛选</button>':'')+'</div>'+sections.map(s=>{
+  const open=active||s.key==='special'||s.key==='season'&&gardenSeedSeason()>=0||s.key==='evergreen'&&gardenSeedSeason()<0;
+  const visible=s.rows.length||!active;
+  return visible?'<details class="garden-shop-section" data-garden-section="'+s.key+'" '+(open?'open':'')+'><summary><span>'+s.title+'</span><small>'+s.rows.length+' 种</small><span class="garden-chevron" aria-hidden="true">⌄</span></summary><p class="muted">'+esc(s.note)+'</p>'+(s.rows.length?'<div class="seed-shop-grid">'+s.rows.map(gardenShopCard).join('')+'</div>':'')+'</details>':'';
+ }).join('')+(count?'':'<p class="empty">暂无符合筛选条件的种子。</p>');
+ gardenCatalogModal('种子商店',body,preserve,focusId);
 }
 const gardenDexOptions={
  group:[['all','全部境域'],...gardenGroups.map(x=>[x,x])],
@@ -103,21 +152,38 @@ function gardenDexRows(filters={}){
   return (q.group==='all'||q.group===r[5])&&(q.season==='all'||q.season===String(r[3]))&&(q.rarity==='all'||q.rarity===m.rarity)&&(q.collected==='all'||q.collected===(seen?'seen':'unseen'))&&(q.unlock==='all'||q.unlock===gardenUnlockStatus(r))&&(q.series==='all'||q.series===m.series);
  });
 }
+
 function gardenDexFilter(key,value){
  if(!Object.prototype.hasOwnProperty.call(gardenDexOptions,key))return;
- gardenDex({...gardenDexFilters,[key]:value});
+ gardenDex({...gardenDexFilters,[key]:value},true,'garden-dex-'+key);
 }
 function gardenDexCard(r){
- const seen=state.gardenCollection.includes(r[0]),m=gardenMeta(r[0]);
- return '<div class="seed-face garden-dex-card" data-garden-id="'+r[0]+'"><span class="seed-emoji" aria-hidden="true">'+(seen?gardenVisual(r[0]):'？')+'</span><strong>'+esc(r[1])+'</strong><small>'+esc(gardenSeasonLabel(r[3])+' · '+gardenRarityNames[m.rarity])+'</small><small class="garden-dex-status">'+(seen?'已培育':gardenUnlockStatus(r)==='locked'?'待解锁':'待培育')+'</small>'+(seen?'<p class="garden-dex-description">'+esc(m.description)+'</p>':'')+'</div>';
+ const seen=state.gardenCollection.includes(r[0]),status=seen?'已培育':gardenUnlockStatus(r)==='locked'?'待解锁':'待培育';
+ const content='<span class="garden-dex-art'+(seen?' is-seen':'')+'" aria-hidden="true">'+(seen?gardenVisual(r[0]):'？')+'</span><strong>'+esc(r[1])+'</strong>'+gardenRarityMarkup(r)+'<small class="garden-dex-status">'+status+'</small>';
+ return seen?'<button type="button" class="seed-face garden-dex-card is-collected" data-garden-id="'+r[0]+'" aria-label="'+esc(r[1])+' · 查看详情" onclick="gardenDexDetail(\''+r[0]+'\')">'+content+'</button>':'<div class="seed-face garden-dex-card" data-garden-id="'+r[0]+'">'+content+'</div>';
 }
-function gardenDex(filters={}){
+function gardenDexDetail(id){
+ const r=gardenSpecies.find(r=>r[0]===id);
+ if(!r||!state.gardenCollection.includes(id))return false;
+ const m=gardenMeta(id),status=gardenUnlockStatus(r);
+ const body='<div class="garden-detail"><div class="garden-detail-art" role="img" aria-label="'+esc(r[1])+'">'+gardenVisual(id)+'</div><h3>'+esc(r[1])+'</h3>'+gardenRarityMarkup(r)+'<p class="garden-detail-description">'+esc(m.description)+'</p><dl><div><dt>境域</dt><dd>'+esc(r[5])+'</dd></div><div><dt>种子</dt><dd>'+esc(gardenSeasonLabel(r[3]))+'</dd></div><div><dt>解锁</dt><dd>'+(status==='free'?'免费种子':'永久解锁')+'</dd></div><div><dt>收藏</dt><dd>已培育</dd></div></dl></div><button type="button" class="full" onclick="gardenDex(gardenDexFilters)">返回图鉴</button>';
+ gardenCatalogModal('生物详情',body);return true;
+}
+function gardenDex(filters={},preserve=false,focusId=''){
  const q=gardenDexNormalize(filters);gardenDexFilters=q;
- const rows=gardenDexRows(q),count=rows.filter(r=>state.gardenCollection.includes(r[0])).length,active=Object.values(q).some(v=>v!=='all');
+ const rows=gardenDexRows(q),p=gardenCatalogProgress(rows),total=gardenCatalogProgress(gardenSpecies),active=Object.values(q).some(v=>v!=='all');
  const labels={group:'境域',season:'季节',rarity:'稀有度',collected:'收藏',unlock:'解锁',series:'系列'};
- const controls=Object.entries(gardenDexOptions).map(([k,opts])=>'<label><span>'+labels[k]+'</span><select aria-label="'+labels[k]+'" onchange="gardenDexFilter(\''+k+'\',this.value)">'+opts.map(([v,n])=>'<option value="'+esc(v)+'" '+(q[k]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>').join('');
- const groups=gardenGroups.map(group=>({group,rows:rows.filter(r=>r[5]===group)})).filter(g=>g.rows.length);
- modal('七境生物图鉴','<div class="garden-dex-total"><strong>'+state.gardenCollection.length+' / '+gardenSpecies.length+'</strong><small>已点亮生命 · 永久收藏</small><div class="bar"><span style="width:'+100*state.gardenCollection.length/gardenSpecies.length+'%"></span></div></div><div class="garden-dex-filters">'+controls+'</div><div class="garden-catalog-heading"><small>当前 '+count+' / '+rows.length+' 已培育</small>'+(active?'<button class="ghost" onclick="gardenDex()">清除筛选</button>':'')+'</div>'+ (groups.length?groups.map(g=>'<section class="garden-catalog-section"><div class="garden-catalog-heading"><h3>'+g.group+'</h3><small>'+g.rows.filter(r=>state.gardenCollection.includes(r[0])).length+' / '+g.rows.length+'</small></div><div class="seed-grid garden-dex-grid">'+g.rows.map(gardenDexCard).join('')+'</div></section>').join(''):'<p class="empty">暂无符合筛选条件的生物。</p>')+'<button class="full" onclick="gardenShop()">种子商店</button>','journal-sheet');
+ const controls=keys=>keys.map(k=>gardenCatalogSelect('garden-dex-'+k,labels[k],gardenDexOptions[k],q[k],"gardenDexFilter('"+k+"',this.value)")).join('');
+ const more=['season','unlock','series'],advanced=more.filter(k=>q[k]!=='all').length;
+ const advancedOpen=advanced>0||more.some(k=>focusId==='garden-dex-'+k);
+ const groups=gardenGroups.map(group=>({group,rows:rows.filter(r=>r[5]===group),progress:gardenCatalogProgress(gardenSpecies.filter(r=>r[5]===group))})).filter(g=>g.rows.length);
+ const summary='<div class="garden-dex-total"><div><div><small>已点亮生命 · 永久收藏</small><strong>'+total.collected+' / '+total.total+'</strong></div><button type="button" class="ghost" onclick="gardenShop()">种子商店</button></div>'+gardenCatalogBar(total,'图鉴收藏进度')+'</div>';
+ const filtersHtml='<div class="garden-catalog-controls">'+controls(['group','collected','rarity'])+'</div><details class="garden-dex-advanced" '+(advancedOpen?'open':'')+'><summary>更多筛选'+(advanced?' · '+advanced+' 项':'')+'<span class="garden-chevron" aria-hidden="true">⌄</span></summary><div class="garden-catalog-controls">'+controls(more)+'</div></details>';
+ const body=summary+filtersHtml+'<div class="garden-catalog-heading garden-results"><small>当前 '+p.collected+' / '+p.total+' 已培育</small>'+(active?'<button type="button" class="ghost" onclick="gardenDex({},true)">清除筛选</button>':'')+'</div>'+(groups.length?groups.map(g=>{
+  const progress=g.progress,visible=gardenCatalogProgress(g.rows);
+  return '<section class="garden-catalog-section" data-garden-group="'+esc(g.group)+'"><div class="garden-catalog-heading"><h3>'+esc(g.group)+'</h3><small>收藏 '+progress.collected+' / '+progress.total+'</small></div>'+gardenCatalogBar(progress,g.group+'收藏进度')+(active?'<small class="garden-group-filtered">筛选结果 '+visible.collected+' / '+visible.total+'</small>':'')+'<div class="seed-grid garden-dex-grid">'+g.rows.map(gardenDexCard).join('')+'</div></section>';
+ }).join(''):'<p class="empty">暂无符合筛选条件的生物。</p>');
+ gardenCatalogModal('七境生物图鉴',body,preserve,focusId);
 }
 function gardenPresentPending(){if(!['journey','focus'].includes(page)||el('modal').innerHTML||!state.gardenPending.length)return;let id=state.gardenPending.shift(),r=gardenSpeciesRow(id);save();modal('生命觉醒','<div class="garden-celebration"><small>JOURNEY COMPLETE</small><div class="seed-emoji" aria-hidden="true">'+gardenVisual(r[0])+'</div><h2>'+esc(r[1])+'</h2><p>'+esc(gardenStages[r[6]][5][1])+'。你的努力已点亮生物图鉴。</p><button class="primary full" onclick="closeModal()">收入成长花园</button></div>')}
 
