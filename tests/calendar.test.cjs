@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.2/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.2');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.2');
+ assert.equal(a.run('APP_VERSION'),'0.18.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.2/);
+ assert.match(sw,/lifequest-v18\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2878,4 +2878,13 @@ test('journey review shows recorded-only daily trends, energy calibration separa
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};var day=date();state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyCalibrationPut('cal',day,20);state.log.unshift({type:'task',date:day,text:'阅读',cat:1,minutes:30,energy:-2,xp:5,coins:0})");
  const before=a.json('state'),r=a.json("reviewData('month')");assert.equal(r.daily.find(d=>d.day===a.run('day')).minutes,30);assert.equal(r.energy.calibration,-10);assert.equal(r.energy.calibrationCount,1);assert.equal(r.energy.drain,2);assert.ok(r.daily.filter(d=>d.day!==a.run('day')).every(d=>d.minutes===null&&!d.known));
  a.run("periodReview('month','xp')");const html=a.run("el('modal').innerHTML");for(const label of ['七境投入','能量节律概览','每日趋势','状态校准','本月洞察','我的复盘','空白表示没有时长记录'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
+});
+
+test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.behaviors=[];state.journeys=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'r'+i,date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'n'+i,date:d,text:'工作',energy:-8,time:Date.now()})}state.log.push({type:'energy_calibration',date:d,id:'c',energy:-3,time:Date.now()})");
+ const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");
+ for(const label of ['近7天','近30天','活动能量分布','待积累的活动','状态校准','净调整','手动能量事件 6 次'])assert.ok(html.includes(label),label);
+ assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
+ a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
+ a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);assert.match(html,/review-element-line/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
 });
