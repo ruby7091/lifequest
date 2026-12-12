@@ -3677,3 +3677,18 @@ test('archive tags use plain theme text and retain accessible filter state',()=>
  for(const scope of ['task','focus','life']){const v=a.run("journalInlineTags(['阅读'],'"+scope+"')");assert.match(v,/#阅读/);assert.match(v,/aria-pressed="false"/);assert.match(v,/this\.dataset\.tag/)}
  a.run("lifeJournalSelectTag('阅读')");assert.match(a.run("journalInlineTags(['阅读'],'life')"),/class="focus-compact-tag active"[^>]*aria-pressed="true"/);
 });
+
+test('minimal tag manager live search keeps edit links and does not change saved tags',()=>{
+ const a=app();a.run("state.tasks=[{id:'t',...quickTaskDraft('备课',30),tags:['Job']}];state.log=[];state.lifeNotes=[{id:'n',day:date(),title:'随笔',note:'正文',tags:['English'],cat:null}];state.tagLibrary=[{name:'Unused',uses:1,last:0}];tagManagerQuery='';tagManager()");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");assert.match(html,/id="tag-manager-count">3 个标签/);assert.match(html,/oninput="tagManagerRefresh\(this.value\)"/);assert.match(html,/class="tag-manager-item"/);assert.match(html,/任务 1/);assert.match(html,/手记 1/);assert.doesNotMatch(html,/任务 0|专注 0|>搜索<\/button>|>关闭<\/button>|>编辑 ›/);
+ a.run("tagManagerRefresh('#Eng')");assert.equal(a.run("el('tag-manager-count').textContent"),'1 个标签');assert.match(a.run("el('tag-manager-list').innerHTML"),/#English/);assert.doesNotMatch(a.run("el('tag-manager-list').innerHTML"),/#Job/);
+ a.run("tagManagerRefresh('none')");assert.match(a.run("el('tag-manager-list').innerHTML"),/没有匹配/);a.run("tagManagerClear()");assert.equal(a.run("el('tag-manager-count').textContent"),'3 个标签');assert.deepEqual(a.json('state'),before);
+});
+test('explicit balanced reward preset changes future automatic policy only, preserving custom types and saved records',()=>{
+ const a=app();a.run("state.coins=123;state.xp=456;state.log=[{id:'x',type:'task',date:date(),text:'历史',coins:20,xp:10,cat:1}];saveActivityType('study','我的学习',2,2);saveActivityType('','自定义学习',1.4,1.6);state.tasks=[{id:'manual',...quickTaskDraft('固定任务',30),rewardMode:'manual',coins:9,xp:7}]");
+ const before=a.json('state');a.run('balancedRewardPresetForm()');assert.match(a.run("el('modal').innerHTML"),/应用推荐倍率/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('applyBalancedRewardPreset()'),true);
+ const after=a.json('state');assert.deepEqual(after.rewardSettings,{globalCoins:.5,globalXp:.5,coins:[1.5,1,1,.5,1.5,.5,.8],xp:[.8,1.5,1.3,1,1,1.2,1.5]});
+ assert.deepEqual(after.activityTypes.find(x=>x[0]==='study'),['study','我的学习',1,1.2]);assert.deepEqual(after.activityTypes.at(-1),before.activityTypes.at(-1));
+ for(const k of ['coins','xp','attr','tasks','log','matchRules','matchFallback'])assert.deepEqual(after[k],before[k]);
+ assert.deepEqual(a.json("rewardAmount({cat:0,rewardType:'hard',rewardMode:'auto'},60)"),{coins:68,xp:24});assert.deepEqual(a.json("rewardAmount({cat:1,rewardType:'study',rewardMode:'auto'},60)"),{coins:30,xp:54});assert.deepEqual(a.json('rewardAmount(state.tasks[0])'),{coins:9,xp:7});assert.deepEqual(app(after).json('state.rewardSettings'),after.rewardSettings);
+});
