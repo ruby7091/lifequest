@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v20\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v21\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.20.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.20.3');
+ assert.equal(a.run('APP_VERSION'),'0.21.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.21.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v20\.3/);
+ assert.match(sw,/lifequest-v21\.0/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.20\.2-ui7/);
+ assert.match(html,/journey\.js\?v=0\.21\.0/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3231,4 +3231,29 @@ test('Drive cleanup performs verified root deletion only, cancellation and faile
  a.context.confirm=()=>false;await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),21);assert.equal(a.run('ops.length'),0);
  a.context.confirm=()=>true;a.run('failPatch=true');await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),21);assert.deepEqual(a.json('ops'),['PATCH']);
  a.run('failPatch=false;ops=[]');await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),20);assert.deepEqual(a.json('ops'),['PATCH','DELETE']);assert.equal(a.run('driveGraph(cloud).heads[0].rev'),a.run('base'));assert.equal(a.run('driveBase()'),a.run('base'));
+});
+
+test('linked energy events and tasks advance the same project without duplicate global time or rewards',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.behaviors=[];state.journeys=[{...journeyDefault('阅读'),id:'read',unit:'分钟',total:1000,dailyMinutes:120}];state.tasks=[{...quickTaskDraft('阅读任务',30),id:'taskread',done:'',linkedJourneyId:'read'}];var p=state.journeys[0]");
+ try{
+  const rewards=a.json('[state.coins,state.xp,state.focusMinutes]');
+  assert.equal(a.run("energyEventPut('readone',day,'看书',3,'custom','10:00','09:00','',[],'read')"),true);
+  assert.equal(a.run("journeyDailyMinutes(p)"),60);assert.equal(a.run('jdone(p)'),60);assert.deepEqual(a.json('[state.coins,state.xp,state.focusMinutes]'),rewards);
+  assert.equal(a.run("journeyEventDefault('看书')"),'read');
+  assert.equal(a.run("complete('taskread',{minutes:30,energy:-2})"),true);
+  assert.equal(a.run('jdone(p)'),90);assert.equal(a.run('journeyDailyMinutes(p)'),90);assert.equal(a.run('reflectElements(day,day).totalMinutes'),90);assert.equal(a.run('p.records.length'),0);
+  assert.match(a.run('journeyView()'),/90 \/ 120 分钟/);a.run("journeyHistory('read')");assert.match(a.run("el('modal').innerHTML"),/能量事件/);
+  assert.equal(a.run("energyEventPut('readone',day,'看书',3,'custom','10:00','09:30')"),true);assert.equal(a.run('jdone(p)'),60);
+  assert.equal(a.run("energyEventPut('point',day,'看书',0,'neutral','11:00',null,'',[],'read')"),true);assert.equal(a.run('jdone(p)'),60);
+  const b=app(a.json('state'));assert.equal(b.run('jdone(state.journeys[0])'),60);
+  a.run("energyEventDelete('readone')");assert.equal(a.run('jdone(p)'),30);assert.equal(a.run('reflectElements(day,day).totalMinutes'),30);
+  a.run("var lid=state.log.find(l=>l.taskId==='taskread').id;editCompletion(lid,{minutes:20,energy:-2,note:'',calibrate:false})");assert.equal(a.run('jdone(p)'),20);
+  a.run("undoCompletion('taskread',lid)");assert.equal(a.run('jdone(p)'),0);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('journey source links use historical quantity modes, allow unbinding and preserve other project records',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.journeys=[{...journeyDefault('教材'),id:'book',unit:'小节',total:10}];var p=state.journeys[0]");
+ try{assert.equal(a.run("energyEventPut('read',day,'教材',2,'custom','10:00','09:00','',[],'book',0.5)"),true);assert.equal(a.run('jdone(p)'),.5);assert.equal(a.run('journeyDailyMinutes(p)'),60);
+ assert.equal(a.run("energyEventPut('read',day,'教材',2,'custom','10:00','09:00','',[],'')"),true);assert.equal(a.run('jdone(p)'),0);assert.equal(a.run('reflectElements(day,day).totalMinutes'),60);
+ }finally{a.run('Date.now=oldNow')}
 });
