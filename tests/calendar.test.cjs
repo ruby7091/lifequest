@@ -3477,3 +3477,9 @@ test('fixed schedule energy entry allows point records but rejects new overlappi
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),null);
  }finally{a.run('Date.now=oldNow;agendaDayData=oldAgenda')}
 });
+
+test('energy form submission uses captured day and id even when submitted controls do not expose a dataset',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];var fixed={start:at('14:20'),end:at('17:20'),cat:0,fixed:true,foldKey:'course',html:'COURSE'},oldAgenda=agendaDayData;agendaDayData=()=>({timed:[fixed],flex:[],allDay:[]});energyEventForm();var form=el('energy-event-form'),submit=(mode,start,end)=>form.onsubmit({preventDefault(){},target:{elements:{event:{value:'课间休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:end},eventMode:{value:mode},eventStart:{value:start}}}})");
+ try{const before=a.json('state');a.run("submit('period','15:00','15:20')");assert.deepEqual(a.json('state'),before);a.run("submit('point','','15:20')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('energyEventDuration(state.log[0])'),null);assert.equal(a.run('state.log[0].energy'),2);}
+ finally{a.run('Date.now=oldNow;agendaDayData=oldAgenda')}
+});
