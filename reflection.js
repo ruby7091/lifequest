@@ -217,20 +217,28 @@ function reviewDailyTrend(r,compact=false){
  return '<div class="journal-card"><h3>每日趋势</h3><small>已记录投入 · '+rows.filter(d=>d.minutes!==null).length+'/'+r.days+' 天有时长</small>'+(rows.some(d=>d.minutes!==null)?bar:'<p class="muted">本期暂无明确时长记录。</p>')+'<small>空白表示没有时长记录，不代表没有行动。</small>'+(compact?'':'<h4>能量节律</h4>'+(r.energy.known?reflectEnergyChart({rows}):'<p class="muted">暂无已保存的每日能量预算。</p>')+'<div class="reflect-legend"><span>● 起始能量</span><span>● 记录剩余</span></div>')+'<details class="garden-archive"><summary>逐日记录</summary>'+rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.minutes===null?'时长未记录':jf(d.minutes/60)+' h')+'</strong><small>'+(d.known?d.initial+' → '+d.raw+' EP':'能量未记录')+'</small></div></div>').join('')+'</details></div>';
 }
 function journeyRhythmData(p){
- const count=jord(p.to)-jord(p.from)+1,rows=Array.from({length:Math.max(0,count)},(_,i)=>journeyBoundaryStats(jfrom(jord(p.from)+i))),complete=rows.filter(d=>d.minutes!==null),avg=key=>complete.length?Math.round(complete.reduce((s,d)=>s+d[key],0)/complete.length):null;
- return {rows,count,complete:complete.length,start:avg('start'),end:avg('end'),minutes:avg('minutes')};
+ const count=jord(p.to)-jord(p.from)+1,rows=Array.from({length:Math.max(0,count)},(_,i)=>{const d=journeyBoundaryStats(jfrom(jord(p.from)+i)),before=journeyRestBefore(d.day),after=journeyRestBefore(jfrom(jord(d.day)+1));return {...d,rest:before?.minutes??null,restBands:[before&&[Math.max(0,before.start),before.end],after&&[Math.max(0,after.start+1440),Math.min(1440,after.end+1440)]].filter(x=>x&&x[1]>x[0])}}),complete=rows.filter(d=>d.minutes!==null),avg=key=>complete.length?Math.round(complete.reduce((s,d)=>s+d[key],0)/complete.length):null,rest=rows.filter(d=>d.rest!==null),restTotal=rest.length?rest.reduce((s,d)=>s+d.rest,0):null;
+ return {rows,count,complete:complete.length,start:avg('start'),end:avg('end'),minutes:avg('minutes'),restCount:rest.length,restTotal,restAverage:rest.length?Math.round(restTotal/rest.length):null};
+}
+/* Assign each completed inter-journey rest interval once, to the next opening date. */
+function journeyRestBefore(day){
+ const previous=journeyBoundaryStats(jfrom(jord(day)-1)),current=journeyBoundaryStats(day);
+ if(previous.minutes===null||current.start===null)return null;
+ const start=previous.end-1440,end=current.start,minutes=end-start;
+ return minutes>=0&&minutes<=2880?{start,end,minutes}:null;
 }
 function journeyRhythmChart(data){
- const complete=data.rows.filter(d=>d.minutes!==null),lo=Math.min(360,Math.floor(Math.min(360,...complete.map(d=>d.start))/360)*360),hi=Math.max(1440,Math.ceil(Math.max(1440,...complete.map(d=>d.end))/360)*360),range=hi-lo;
+ const complete=data.rows.filter(d=>d.minutes!==null),lo=0,hi=Math.max(1440,Math.ceil(Math.max(1440,...complete.map(d=>d.end))/360)*360),range=hi-lo;
  const pos=n=>100*(n-lo)/range,marks=Array.from({length:(hi-lo)/360+1},(_,i)=>lo+i*360);
  const axis='<div class="journey-rhythm-axis"><div></div><div class="journey-rhythm-axis-track">'+marks.map(n=>'<span style="left:'+pos(n)+'%">'+journeyClockLabel(n)+'</span>').join('')+'</div><div></div></div>';
  const rows=data.rows.map(d=>{
  const label=d.day.slice(5).replace('-','.'),valid=d.minutes!==null;
  const desc=valid?d.wake+' — '+journeyEndLabel(d.end):d.wake?'未结束':'未记录',wide=valid&&d.minutes/range>=.48;
+ const restBands=d.restBands.map(([start,end])=>'<div class="journey-rhythm-rest-band" style="left:'+pos(start)+'%;width:'+100*(end-start)/range+'%" aria-hidden="true"></div>').join('');
  const band=valid?'<div class="journey-rhythm-band'+(wide?'':' narrow')+'" style="left:'+pos(d.start)+'%;width:'+100*d.minutes/range+'%">'+(wide?'<span>'+esc(d.wake)+'</span><span>'+esc(journeyEndLabel(d.end))+'</span>':'')+'</div>':'';
- return '<div class="journey-rhythm-row" aria-label="'+esc(label+' '+desc+' '+journeySpanLabel(d.minutes))+'"><time>'+esc(label)+'</time><div class="journey-rhythm-track">'+band+(!valid||!wide?'<span class="journey-rhythm-track-label">'+esc(desc)+'</span>':'')+'</div><strong>'+journeySpanLabel(d.minutes)+'</strong></div>';
+ return '<div class="journey-rhythm-row" aria-label="'+esc(label+' '+desc+' '+journeySpanLabel(d.minutes))+'"><time>'+esc(label)+'</time><div class="journey-rhythm-track">'+restBands+band+(!valid||!wide?'<span class="journey-rhythm-track-label">'+esc(desc)+'</span>':'')+'</div><strong>'+journeySpanLabel(d.minutes)+'</strong></div>';
  }).join('');
- return '<div class="journey-rhythm-chart">'+axis+rows+'</div>';
+ return '<div class="journey-rhythm-chart">'+axis+rows+'</div><div class="journey-rhythm-legend"><span><i class="journey-legend-active"></i>旅程</span><span><i class="journey-legend-rest"></i>休息</span></div>';
 }
 function journeyRhythmDetails(data){
  return '<details class="journey-rhythm-details"><summary>每日旅程明细</summary><div class="journey-rhythm-table-wrap"><table class="journey-rhythm-table"><thead><tr><th scope="col">日期</th><th scope="col">开启</th><th scope="col">结束</th><th scope="col">旅程时长</th></tr></thead><tbody>'+data.rows.slice().reverse().map(d=>'<tr><td>'+esc(d.day.slice(5).replace('-','.'))+'</td><td>'+esc(d.wake||'—')+'</td><td><span class="journey-rhythm-end">'+esc(d.sleep||'—')+'<small class="journey-next-day">'+(d.next?'次日':'')+'</small></span></td><td>'+journeySpanLabel(d.minutes)+'</td></tr>').join('')+'</tbody></table></div></details>';
@@ -238,7 +246,7 @@ function journeyRhythmDetails(data){
 function journeyRhythmMarkup(p,mode){
  const d=journeyRhythmData(p),avgEnd=d.end===null?'—':journeyClockLabel(d.end)+(d.end>=1440?'<small class="journey-next-day">次日</small>':'');
  const chart=d.complete||d.rows.some(r=>r.wake)?journeyRhythmChart(d):'<p class="muted">本期暂无旅程时间记录。</p>';
- return '<section class="journal-card journey-rhythm"><div class="journey-rhythm-heading"><h3>旅程节律</h3><small>'+d.complete+' / '+d.count+' 天完整记录</small></div><div class="journey-rhythm-summary"><div><small>平均开启</small><strong>'+journeyClockLabel(d.start)+'</strong></div><div><small>平均结束</small><strong>'+avgEnd+'</strong></div><div><small>日均旅程</small><strong>'+journeySpanLabel(d.minutes)+'</strong></div></div>'+(mode==='month'||mode==='lastmonth'?'<details class="journey-rhythm-details"><summary>查看节律图</summary>'+chart+'</details>':chart)+journeyRhythmDetails(d)+'<small class="journey-rhythm-note">旅程时长为开启至结束的时间跨度（清醒时间的近似值），与活动投入独立；仅完整记录参与平均。</small></section>';
+ return '<section class="journal-card journey-rhythm"><div class="journey-rhythm-heading"><h3>旅程节律</h3><small>'+d.complete+' / '+d.count+' 天完整记录</small></div><div class="journey-rhythm-summary"><div><small>平均开启</small><strong>'+journeyClockLabel(d.start)+'</strong></div><div><small>平均结束</small><strong>'+avgEnd+'</strong></div><div><small>日均旅程</small><strong>'+journeySpanLabel(d.minutes)+'</strong></div><div class="journey-rest-metric"><small>日均休息</small><strong>'+journeySpanLabel(d.restAverage)+'</strong></div></div>'+(mode==='month'||mode==='lastmonth'?'<details class="journey-rhythm-details"><summary>查看节律图</summary>'+chart+'</details>':chart)+'<div class="journey-rest-total"><span>累计休息 <small>'+d.restCount+' 次完整记录</small></span><strong>'+journeySpanLabel(d.restTotal)+'</strong></div>'+journeyRhythmDetails(d)+'<small class="journey-rhythm-note">休息为前一日结束至当日开启的间隔，归入开启日；缺失边界不推算，午睡不计入。旅程与休息均为时间跨度，不等同于活动投入或实际睡眠。</small></section>';
 }
 function periodReview(mode='week',metric='minutes'){
  if(!reflectMetrics.some(x=>x[0]===metric))metric='minutes';
