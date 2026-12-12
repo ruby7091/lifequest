@@ -1263,7 +1263,7 @@ test('current-time marker can render inside an ongoing planned slot',()=>{const 
 test('actual time controls derive custom duration, accept explicit unknown time and reject future or reversed intervals',()=>{
  const a=app();a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',90),done:'',planDay:date(),planTime:'09:00'}];var f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'custom'},actualStart:{value:'09:10'},actualEnd:{value:'10:00'},minutes:{value:'90'}}}");
  try{assert.equal(a.run('actualTimeRead(f,false).minutes'),50);assert.equal(a.run('f.elements.minutes.value'),'50');assert.equal(a.run("f.elements.actualEnd.value='08:00';actualTimeRead(f,false)"),null);assert.equal(a.run("f.elements.actualEnd.value='13:00';actualTimeRead(f,false)"),null);
- assert.equal(a.run("f.elements.timeMode.value='unknown';f.elements.minutes.value='35';actualTimeRead(f,false).actualPlacement"),null);assert.equal(a.run("actualTimeRead(f,false).minutes"),35);assert.equal(a.run("f.elements.timeMode.value='plan';actualTimeRead(f,false).actualPlacement.end"),a.run("+new Date(date()+'T09:35:00')"));
+ assert.equal(a.run("f.elements.timeMode.value='unknown';f.elements.minutes.value='35';actualTimeRead(f,false).actualPlacement"),null);assert.equal(a.run("actualTimeRead(f,false).minutes"),35);assert.equal(a.run("f.elements.timeMode.value='plan';actualTimeRead(f,false).actualPlacement.end"),a.run("+new Date(date()+'T10:30:00')"));
  let html=a.run("completionTimeFields(date(),planSnapshot(state.tasks[0]),null,90,'custom','taskcompletion')");assert.match(html,/data-actual-plan hidden/);assert.match(html,/data-actual-custom /);assert.match(html,/name="minutes"[^>]*readonly/);assert.match(html,/actual-time-grid/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-feedback button,\.energy-feedback button\.active\{display:flex;align-items:center;justify-content:center;text-align:center/);assert.match(css,/\.energy-feedback button\[data-feeling="2"\]\.active\{background:#bdd6b6/);assert.match(css,/\.energy-feedback button\[data-feeling="-3"\]\.active\{background:#dda39d/);
  }finally{a.run('Date.now=oldNow')}
@@ -3060,4 +3060,23 @@ test('task editor section headings match the original task name label without re
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.field\{[^}]*font-size:13px;font-weight:600/);
  assert.match(css,/#taskform \.plan-heading strong,#taskform \.duration-label,#taskform \.plan-time-heading>span,#taskform \.task-tag-heading>span,#taskform \.reward-settings>summary\{font-size:13px;font-weight:600;color:var\(--ink\)\}/);
+});
+
+test('completion plan uses exact saved range, custom derives duration, and only duration mode shows capsule',()=>{
+ const a=app();
+ a.run("var oldNow=Date.now;Date.now=()=>+new Date(date()+'T12:00:00');state.tasks=[{id:'work',...quickTaskDraft('备课',20),done:'',planDay:date(),planTime:'09:00'}];var f={id:'taskcompletion',dataset:{taskId:'work'},elements:{timeMode:{value:'plan'},actualStart:{value:'09:00'},actualEnd:{value:'09:28'},minutes:{value:'28'}}}");
+ try{
+  assert.equal(a.run('actualTimeRead(f,false).minutes'),20);
+  assert.equal(a.run('f.elements.minutes.value'),'20');
+  assert.equal(a.run('actualTimeRead(f,false).actualPlacement.end'),a.run("+new Date(date()+'T09:20:00')"));
+  let html=a.run("completionTimeFields(date(),planSnapshot(state.tasks[0]),null,28,'plan','taskcompletion')");
+  assert.match(html,/data-actual-minutes hidden/);assert.match(html,/name="minutes"[^>]*value="20"[^>]*readonly/);assert.match(html,/<span>20 分钟<\/span>/);
+  html=a.run("completionTimeFields(date(),planSnapshot(state.tasks[0]),null,28,'unknown','taskcompletion')");
+  assert.match(html,/class="field actual-minutes-inline" data-actual-minutes >/);assert.match(html,/name="minutes"[^>]*value="28"/);
+  assert.match(a.run("completionTimeFields(date(),{day:date(),start:+new Date(date()+'T09:00:00'),end:null},null,28,'plan','taskcompletion')"),/name="timeMode" value="plan"[^>]*disabled/);
+  assert.equal(a.run("f.elements.timeMode.value='custom';actualTimeRead(f,false).minutes"),28);
+  assert.equal(a.run("f.elements.timeMode.value='unknown';actualTimeRead(f,false).actualPlacement"),null);
+ }finally{a.run('Date.now=oldNow')}
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.completion-time \.actual-minutes-inline>input\{[^}]*width:60px;[^}]*height:34px;[^}]*border-radius:999px;text-align:center/);
 });
