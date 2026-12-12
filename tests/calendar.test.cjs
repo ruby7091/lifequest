@@ -1468,7 +1468,7 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
 
 test('home add menu and journey heading create journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>能量调整<\/span>/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);assert.match(v,/记录行为/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>开启旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
  assert.match(a.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);
  const empty=app();empty.run('state.journeys=[]');assert.match(empty.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);assert.doesNotMatch(empty.run('journeyView()'),/data-journey-fold-all/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
@@ -2144,7 +2144,7 @@ test('energy event free text saves directly and edit prepopulates name without o
 
 test('home add energy shortcut reuses event form and keeps ongoing timer and rewards intact',()=>{
  const a=app();a.run("state.log=[];state.timer.end=Date.now()+600000;state.timer.sessionStartedAt=Date.now()-300000;state.timer.remaining=600;var before=JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes]);var d=date()");
- const view=a.run('focusView()');assert.match(view,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);assert.doesNotMatch(view,/focus-energy-entry|能量调整/);a.run('quickAddMenu()');assert.match(a.run("el('modal').innerHTML"),/onclick="energyEventForm\(\)">[\s\S]*?<span>能量调整<\/span>/);
+ const view=a.run('focusView()');assert.match(view,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);assert.doesNotMatch(view,/focus-energy-entry|能量调整/);a.run('quickAddMenu()');assert.match(a.run("el('modal').innerHTML"),/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);
  a.run("energyEventForm()");assert.match(a.run("el('modal').innerHTML"),/name="event" type="text"/);
  a.run("el('energy-event-form').onsubmit({preventDefault(){},target:{elements:{event:{value:'短暂休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:journeyMinute()},eventMode:{value:'point'},eventStart:{value:''}}}})");
  assert.equal(a.run('state.log[0].type'),'energy_event');assert.equal(a.run('state.log[0].energy'),2);assert.equal(a.run('JSON.stringify([state.timer,state.coins,state.xp,state.completions,state.focusMinutes])'),a.run('before'));
@@ -3631,4 +3631,12 @@ test('compact cycle settings switch and inline controls preserve validation, sav
  a.run('cycleForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/name="enabled"[^>]*checked/);
  a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{enabled:'1',start:state.rhythm.cycle.start,length:'31',bleed:'6'}}})");assert.equal(a.run('state.rhythm.cycle.enabled'),true);assert.equal(a.run('state.rhythm.cycle.length'),31);assert.deepEqual(a.json('state.rhythm.ends'),before.ends);
  a.context.confirm=()=>false;a.run('clearCycle()');assert.deepEqual(a.json('state.rhythm.ends'),before.ends);
+});
+
+test('quick add labels use consistent action names and retain original destinations',()=>{
+ const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");
+ assert.deepEqual([...html.matchAll(/<span>(新建任务|记录能量|记录行为|开启旅程)<\/span>/g)].map(m=>m[1]),['新建任务','记录能量','记录行为','开启旅程']);
+ assert.doesNotMatch(html,/<span>(能量调整|行为观察|新建旅程)<\/span>/);
+ assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="journeyForm\(\)"/);assert.match(html,/switchPage\([^)]*behavior[^)]*\)/);
+ assert.deepEqual(a.json('state'),before);
 });
