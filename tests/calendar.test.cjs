@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.19.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.1');
+ assert.equal(a.run('APP_VERSION'),'0.19.3');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.3');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v19\.1/);
+ assert.match(sw,/lifequest-v19\.3/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2953,4 +2953,16 @@ test('activity pre-state reconstructs capped ledger with calibration; ambiguous 
  for(const label of ['ACTIVITY ENERGY PROFILE','恢复占比','变化与稳定性','不同时段的能量变化','活动前能量状态','数据来源与口径'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
  a.run("state.log.push({id:'unknown',type:'task',date:d,energy:-1})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
  a.run("state.log.pop();state.log.push({id:'tie',type:'energy_event',date:d,energy:1,time:at('09:00')})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
+});
+
+test('rhythm observation excludes default starts, missing ledgers and current unfinished day',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-2),next=addPlanDays(d,1),now=date(),at=(day,h)=>+new Date(day+'T'+h+':00');state.rhythm.days={[d]:{initial:30,cap:50,adjust:0},[next]:{initial:20,cap:50,adjust:0,checkedAt:at(next,'08:00')},[now]:{initial:40,cap:50,adjust:0}};state.log=[{type:'energy_event',date:d,time:at(d,'12:00'),energy:-40},{type:'energy_event',date:now,time:Date.now(),energy:-5}]");
+ const before=a.json('state'),r=a.json('patternRhythm(30)');assert.equal(r.initialCount,1);assert.equal(r.initial,20);assert.equal(r.endCount,1);assert.equal(r.end,-10);assert.equal(r.cross[0].count,1);assert.equal(r.cross[0].average,20);assert.equal(r.difference,null);
+ a.run('rhythmPatternReport(60)');const html=a.run("el('modal').innerHTML");for(const x of ['节律规律','近60天','每周能量节律','跨日能量关联','近期节律变化','节律发现'])assert.ok(html.includes(x),x);assert.deepEqual(a.json('state'),before);
+});
+test('focus patterns preserve denominator distinctions and apply filters',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.rhythm.days[d]={initial:30,cap:50,adjust:0};state.log=[{id:'a',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:30,plannedMinutes:25,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusMood:'心流',tags:'学习'},{id:'b',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:10,plannedMinutes:25,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:10'),focusMood:'分心'},{id:'c',type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:20,source:'manual',time:at('20:00'),plannedMinutes:25}]");
+ const before=a.json('state'),r=a.json('patternFocus(30)');assert.equal(r.count,3);assert.equal(r.minutes,60);assert.equal(r.timedCount,2);assert.equal(r.plannedCount,2);assert.equal(r.achieved,1);assert.equal(r.early,1);assert.equal(r.over,1);assert.equal(r.feedbackCount,2);assert.equal(r.flow,50);assert.equal(r.contextCount,2);assert.equal(a.run("patternFocus(30,{cat:'1',tag:'学习'}).count"),1);
+ for(const [tab,label] of [['time','专注时段分布'],['duration','计划时长与目标达成'],['context','专注对象分析']]){a.run("focusPatternReport(30,'"+tab+"')");const html=a.run("el('modal').innerHTML");assert.ok(html.includes(label));assert.match(html,/FOCUS ARCHIVE/)}
+ a.run('focusArchive()');assert.match(a.run("el('modal').innerHTML"),/专注规律/);assert.deepEqual(a.json('state'),before);
 });

@@ -34,3 +34,44 @@ function patternActivityAnalysis(samples,logs=state.log){
  for(const s of samples){if(!Number.isFinite(s.start)||s.timeKind!=='range')continue;if(!ledgers.has(s.day))ledgers.set(s.day,patternLedgerDay(s.day,dayLogs.get(s.day)||[]));const before=patternBefore(s,ledgers.get(s.day));if(before)contexts.push({...s,before})}
  return {stats:patternStats(samples),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternStats(timed.filter(s=>patternSlot(s.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternStats(contexts.filter(s=>s.before.band===key))}))};
 }
+
+/* V0.19.2/3: period rhythm and focus observation. All functions are read-only. */
+function patternPeriod(days,today=date()){return {from:jfrom(jord(today)-days+1),to:today}}
+function patternMean(values){const v=values.filter(Number.isFinite);return v.length?epRound(v.reduce((s,x)=>s+x,0)/v.length):null}
+function patternRhythm(days=30,today=date()){
+ days=[30,60,90].includes(days)?days:30;
+ const p=patternPeriod(days,today),byDay=new Map();
+ for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
+ const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&logs.some(l=>l.type!=='behavior_week'&&Number.isFinite(l.energy));return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
+ const summary=rs=>({count:rs.filter(r=>r.initialValue!==null||r.endValue!==null).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue))});
+ const weekdays=Array.from({length:7},(_,i)=>({label:'周'+'一二三四五六日'[i],...summary(rows.filter(r=>(new Date(r.day+'T12:00:00').getDay()+6)%7===i))}));
+ const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
+ const pairs=[[],[]];for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
+ const cross=pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)}));
+ return {p,days,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
+}
+const focusPatternMoods=['心流','专注','分心','疲惫'];
+function patternFocusStats(rows){
+ const count=rows.length,minutes=rows.reduce((s,r)=>s+r.minutes,0),planned=rows.filter(r=>r.planned!==null),feedback=rows.filter(r=>focusPatternMoods.includes(r.mood)),moods=focusPatternMoods.map(label=>({label,count:feedback.filter(r=>r.mood===label).length}));
+ return {count,minutes,average:count?epRound(minutes/count):null,plannedCount:planned.length,achieved:planned.filter(r=>r.minutes>=r.planned).length,early:planned.filter(r=>r.minutes<r.planned).length,over:planned.filter(r=>r.minutes>r.planned).length,feedbackCount:feedback.length,moods,flow:feedback.length?epRound(moods[0].count/feedback.length*100):null};
+}
+function patternFocusRows(days=30,today=date()){
+ const p=patternPeriod(days,today);
+ return state.log.filter(l=>l.type==='focus'&&reflectIn(l.date,p.from,p.to)&&Number.isFinite(l.minutes)&&l.minutes>0).map(l=>{
+ const clock=patternActivityTime(l),name=focusRecordTitle(l),cat=reflectCat(l.cat),tags=[...new Set([...String(l.tags||'').split(/[，,]/),...(Array.isArray(l.taskTags)?l.taskTags:[])].map(t=>String(t).trim()).filter(Boolean))];
+ // Manual duration-only logs do not establish a planned target or a session time.
+ return {day:l.date,name,cat,subject:JSON.stringify([cat,normalizeTaskName(name)]),tags,minutes:l.minutes,mood:l.focusMood,planned:l.source!=='manual'&&Number.isFinite(l.plannedMinutes)&&l.plannedMinutes>0?l.plannedMinutes:null,start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind};
+ });
+}
+function patternFocus(days=30,filters={},today=date()){
+ days=[7,30,90].includes(days)?days:30;const p=patternPeriod(days,today),all=patternFocusRows(days,today),subjects=new Map(),tags=new Set();
+ for(const r of all){subjects.set(r.subject,r.name+' · '+reflectName(r.cat));for(const t of r.tags)tags.add(t)}
+ const rows=all.filter(r=>(!filters.cat||filters.cat==='all'||String(r.cat)===filters.cat)&&(!filters.subject||filters.subject==='all'||r.subject===filters.subject)&&(!filters.tag||filters.tag==='all'||r.tags.includes(filters.tag)));
+ const timed=rows.filter(r=>Number.isFinite(r.at)),dayLogs=new Map(),ledgers=new Map(),contexts=[];
+ for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!dayLogs.has(l.date))dayLogs.set(l.date,[]);dayLogs.get(l.date).push(l)}
+ for(const r of timed){if(!ledgers.has(r.day))ledgers.set(r.day,patternLedgerDay(r.day,dayLogs.get(r.day)||[]));const before=patternBefore(r,ledgers.get(r.day));if(before)contexts.push({...r,band:before.band})}
+ const plans=[...new Set(rows.filter(r=>r.planned!==null).map(r=>r.planned))].sort((a,b)=>a-b).map(n=>({label:n+' min',...patternFocusStats(rows.filter(r=>r.planned===n))}));
+ const buckets=[['15分钟以下',0,15],['15–29分钟',15,30],['30–44分钟',30,45],['45–59分钟',45,60],['60分钟以上',60,Infinity]].map(([label,min,max])=>({label,...patternFocusStats(rows.filter(r=>r.minutes>=min&&r.minutes<max))}));
+ const objects=[...new Set(rows.map(r=>r.subject))].map(key=>({label:subjects.get(key),...patternFocusStats(rows.filter(r=>r.subject===key))})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
+ return {p,days,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})),plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
+}
