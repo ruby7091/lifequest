@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.5');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.5');
+ assert.equal(a.run('APP_VERSION'),'0.18.6');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.6');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.5/);
+ assert.match(sw,/lifequest-v18\.6/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2912,4 +2912,13 @@ test('energy event suggestions keep multi-character and exact matches during Chi
  a.run("input.value='力量';energyEventSuggest(input,{isComposing:true})");assert.equal(a.run('menu.hidden'),false);assert.match(a.run('menu.innerHTML'),/力量训练/);
  a.run("input.value='力量训练';energyEventSuggest(input,{isComposing:false})");assert.equal(a.run('menu.hidden'),false);assert.match(a.run('menu.innerHTML'),/力量训练/);
  a.run("energyEventChooseSuggestion({textContent:'力量训练'})");assert.equal(a.run('input.value'),'力量训练');assert.equal(a.run('menu.hidden'),true);
+});
+
+test('atlas shows first activity sample immediately and distinguishes empty filters from low samples',()=>{
+ const a=app();a.run("var d=date();state.log=[{type:'energy_event',id:'walk',date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'work',date:d,text:'备课',energy:-8,time:Date.now()}];state.behaviors=[]");
+ const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");assert.match(html,/class="atlas-pending"/);assert.match(html,/散步/);assert.match(html,/备课/);assert.match(html,/样本不足/);assert.doesNotMatch(html,/当前周期与筛选下暂无活动能量记录/);assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
+ a.run("energyAtlas('30days','recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/散步/);assert.doesNotMatch(html,/备课/);
+ a.run("energyAtlas('30days','drain')");html=a.run("el('modal').innerHTML");assert.match(html,/备课/);assert.doesNotMatch(html,/散步/);
+ a.run("energyAtlas('30days','all','per30')");html=a.run("el('modal').innerHTML");assert.match(html,/没有明确的持续时长/);assert.doesNotMatch(html,/当前周期与筛选下暂无活动能量记录/);
+ assert.deepEqual(a.json('state'),before);
 });
