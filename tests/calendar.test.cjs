@@ -3668,3 +3668,12 @@ test('long-term journey notes show project titles, source labels and inline tags
  const a=app();a.run("state.log=[{id:'focus',type:'focus',date:date(),focusTitle:'旧项目名',cat:1,minutes:45,energy:-5,note:'专注心得',tags:['阅读'],sessionStartedAt:Date.now()-2700000,sessionEndedAt:Date.now()}];state.journeys=[{...journeyDefault('英文阅读'),id:'project',name:'英文阅读',cat:1,records:[{id:'manual',day:date(),minutes:30,energy:-2,note:'手动心得',focusId:''},{id:'linked',day:date(),minutes:45,note:'专注心得',focusId:'focus'}]}]");
  const before=a.json('state'),rows=a.json("lifeEntries().filter(e=>e.kind==='journey')");assert.equal(rows.length,2);assert.ok(rows.every(e=>e.title==='英文阅读'&&e.journeyKind==='long'));const v=a.run("lifeCard(lifeEntries().find(e=>e.id==='focus'))");assert.match(v,/<div class="journal-meta-left"><span>长期<\/span>/);assert.doesNotMatch(v,/life-journey-source/);assert.match(v,/#阅读/);assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('focus-inline-metrics'));assert.match(v,/45 min/);assert.match(v,/-5 EP/);assert.match(v,/focusNoteForm/);assert.match(a.run("lifeCard(lifeEntries().find(e=>e.id==='manual'))"),/-2 EP/);a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);assert.deepEqual(a.json('state'),before);
 });
+
+test('archive tags use plain theme text and retain accessible filter state',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.journal-sheet button\.focus-compact-tag\{background:transparent;border:0;border-radius:0;padding:2px 0;color:var\(--green\);box-shadow:none\}/);
+ assert.match(css,/button\.focus-compact-tag\.active\{font-weight:600;text-decoration:underline/);
+ assert.match(css,/button\.focus-compact-tag,\.journal-tag-static,\.tasktag\{[^}]*background:var\(--light\)/);
+ for(const scope of ['task','focus','life']){const v=a.run("journalInlineTags(['阅读'],'"+scope+"')");assert.match(v,/#阅读/);assert.match(v,/aria-pressed="false"/);assert.match(v,/this\.dataset\.tag/)}
+ a.run("lifeJournalSelectTag('阅读')");assert.match(a.run("journalInlineTags(['阅读'],'life')"),/class="focus-compact-tag active"[^>]*aria-pressed="true"/);
+});
