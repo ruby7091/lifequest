@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v20\.0/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v20\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.20.0');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.20.0');
+ assert.equal(a.run('APP_VERSION'),'0.20.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.20.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v20\.0/);
+ assert.match(sw,/lifequest-v20\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -436,7 +436,7 @@ test('new default rules put reading in earth, exercise in fire and distinguish d
  assert.equal(a.run("quickTaskDraft('阅读经济学人',30).cat"),4);
  assert.equal(a.run("smartMatch('Speakout').minutes"),45);
 });
-test('editable keyword rules use first enabled match, can reorder, validate, persist and select custom activity types',()=>{
+test('editable keyword rules prefer specific keywords, can reorder, validate, persist and select custom activity types',()=>{
  const a=app();a.run("saveActivityType('','专题积累',1.4,1.6);var customId=activityTypes().at(-1)[0]");
  assert.equal(a.run("matchRuleSave('',{keywords:'阅读经济学人',cat:4,rewardType:customId,level:-2,minutes:50,enabled:true})"),true);
  a.run("var id=state.matchRules.at(-1).id;while(state.matchRules[0].id!==id)matchRuleMove(id,-1)");
@@ -3016,4 +3016,17 @@ test('behavior association coverage distinguishes observed, confirmed absence, u
  const a=app();a.run("var today='2026-12-12',b={...bdefault(),id:'exercise',name:'尊巴',created:'2026-11-16',resumeFrom:'2026-12-07',rules:[brule({from:'2026-11-16',metric:'count'})],entries:[{id:'a',day:'2026-11-17',count:1,minutes:30,quantity:0},{id:'b',day:'2026-11-24',count:1,minutes:20,quantity:0},{id:'c',day:'2026-12-01',count:1,minutes:20,quantity:0},{id:'d',day:today,count:1,minutes:10,quantity:0}],reviews:[{week:'2026-11-16',status:'observe',metric:'count',value:2,linked:[{id:'energy_event:linked',day:'2026-11-19',count:1,minutes:30,quantity:0,linked:true}]},{week:'2026-11-23',status:'skipped',metric:'count',value:1,linked:[]},{week:'2026-11-30',status:'observe',metric:'count',value:3,linked:[]}],links:[]};state.behaviors=[b]");
  const before=a.json('state'),r=a.json('patternBehaviorCoverage(b,30,today)');assert.deepEqual(r.totals,{occurred:5,absent:5,unknown:17,outside:3});assert.equal(r.comparable,9);assert.equal(r.rows.find(x=>x.day==='2026-11-19').linked,1);assert.equal(r.rows.find(x=>x.day==='2026-11-18').status,'absent');assert.equal(r.rows.find(x=>x.day==='2026-11-25').status,'unknown');assert.equal(r.rows.find(x=>x.day==='2026-12-02').status,'unknown');assert.equal(r.rows.find(x=>x.day==='2026-11-13').status,'outside');assert.equal(r.rows.find(x=>x.day==='2026-12-12').status,'occurred');assert.deepEqual(a.json('state'),before);
  a.run("behaviorAssociationReport('exercise',30)");let v=a.run("el('modal').innerHTML");assert.match(v,/BEHAVIOR CORRELATIONS/);assert.match(v,/样本覆盖/);assert.match(v,/确认未进行/);assert.match(v,/情况未知/);assert.match(v,/本阶段仅建立日期样本/);assert.match(v,/逐日样本明细/);a.run("behaviorTrend('exercise')");assert.match(a.run("el('modal').innerHTML"),/behaviorAssociationReport\('exercise'\)/);assert.deepEqual(a.json('state'),before);
+});
+
+test('smart task matching prioritizes explicit memory, recent exact history and specific keywords',()=>{
+ const a=app();a.run("state.tasks=[];state.matchRules=[{id:'a',keywords:'阅读',cat:4,rewardType:'study',level:-1,minutes:30,enabled:true},{id:'b',keywords:'阅读教学资料',cat:0,rewardType:'work',level:-2,minutes:60,enabled:true}]");
+ assert.equal(a.run("smartMatch('阅读教学资料').cat"),0);assert.equal(a.run("smartMatch('阅读小说').cat"),4);
+ a.run("state.tasks=[{...quickTaskDraft('阅读教学资料',30),id:'old',cat:1,rewardType:'study',matchUpdatedAt:1},{...quickTaskDraft('阅读教学资料',45),id:'new',cat:3,rewardType:'fun',matchUpdatedAt:2}]");
+ assert.equal(a.run("smartMatch('阅读教学资料').cat"),3);assert.equal(a.run("rememberTaskMatch(' 阅读教学资料 ',0,'work')"),true);assert.equal(a.run("smartMatch('阅读教学资料').cat"),0);assert.equal(a.run("smartMatch('阅读小说').cat"),4);
+ assert.equal(a.run("rememberTaskMatch('阅读教学资料',8,'work')"),false);a.run("save()");const b=app(a.json('state'));assert.equal(b.run("smartMatch('阅读教学资料').source"),'已记住的匹配');assert.equal(b.run("smartMatch('阅读教学资料').cat"),0);b.run('forgetTaskMatch(0)');assert.equal(b.run("smartMatch('阅读教学资料').cat"),3);
+});
+test('quick match correction drives preview and draft without mutating state until save',()=>{
+ const a=app();a.run("state.tasks=[];quickMatchState=null;var f=el('quicktask');f.elements={name:{value:'阅读教学资料'},minutes:{value:'45'}};quickTaskPreview(false)");
+ const before=a.json('state');a.run("quickMatchChange('cat','0');quickMatchChange('rewardType','work')");assert.equal(a.run('quickMatchState.remember'),true);assert.equal(a.run('quickTaskCurrentDraft(f,45).cat'),0);assert.equal(a.run('quickTaskCurrentDraft(f,45).rewardType'),'work');assert.equal(a.run('quickTaskCurrentDraft(f,45).minutes'),45);assert.match(a.run("el('quickpreview').innerHTML"),/quick-reward-summary/);assert.match(a.run("el('quickpreview').innerHTML"),/手动调整/);assert.doesNotMatch(a.run("el('quickpreview').innerHTML"),/任务预览|reward-estimate/);
+ a.run("quickMatchRemember(false);quickMatchChange('cat','1')");assert.equal(a.run('quickMatchState.remember'),false);assert.deepEqual(a.json('state'),before);a.run("f.elements.name.value='尊巴';quickTaskPreview(true)");assert.equal(a.run('quickTaskCurrentDraft(f,45).cat'),3);assert.equal(a.run('quickMatchState.remember'),false);assert.deepEqual(a.json('state'),before);
 });
