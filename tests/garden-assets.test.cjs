@@ -188,3 +188,29 @@ test('shop filters respect seasonal availability, affordability, owned and colle
  assert.deepEqual(a.json('state'),before);
  a.run("gardenShop({section:'special',group:'树境',status:'affordable'});gardenBuy('birch')");assert.equal(a.run("gardenShopFilters.group"),'树境');assert.equal(a.run("gardenShopFilters.status"),'affordable');assert.ok(a.run("state.gardenUnlocked.includes('birch')"));assert.equal(a.run('tomatoCount()'),1);
 });
+
+test('all nine growth types have five local distinct precached illustrations and no early mature reveal',()=>{
+ const a=app(),assets=a.json('gardenStageAssets'),version=JSON.parse(read('package.json')).version,sw=read('sw.js');
+ assert.equal(Object.keys(assets).length,9);assert.equal(new Set(Object.values(assets).flat()).size,45);
+ for(const [kind,paths] of Object.entries(assets)){
+  assert.equal(paths.length,5);
+  for(const [i,p] of paths.entries()){
+   assert.equal(p,'assets/garden/stages/'+kind+'-'+i+'.svg');assert.ok(fs.existsSync(path.join(root,p)));
+   const s=read(p);assert.match(s,/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96">/);assert.match(s,/<title>[^<]+<\/title>/);assert.doesNotMatch(s,/<script|<foreignObject|\son\w+\s*=|\b(?:href|src)\s*=/i);
+   assert.ok(sw.includes("'./"+p+"?v="+version+"'"));
+  }
+  assert.equal(new Set(paths.map(read)).size,5);
+ }
+ const species=a.json('gardenSpecies');
+ for(const [id,,,,,,kind] of species){
+  const q=JSON.stringify(id);a.run("var p={...journeyDefault(),plant:"+q+",total:100,baseline:0,start:'2020-01-01',gardenSince:'2020-01-01',records:[]}");
+  for(const [stage,baseline] of [0,1,20,50,80,100].entries()){
+   a.run('p.baseline='+baseline);assert.equal(a.run('gardenState(p).stageIndex'),stage);
+   const html=a.run('journeyProjectSummary(p,{done:'+baseline+'},'+baseline+')');
+   if(stage<5){assert.ok(html.includes(assets[kind][stage]));assert.ok(!html.includes('assets/garden/'+id+'.svg'));assert.doesNotMatch(html,/🌱|🌰/);assert.doesNotMatch(a.run('gardenCard(p)'),/garden-stage-art|garden-illustration/);}
+   else {assert.ok(html.includes('assets/garden/'+id+'.svg'));assert.doesNotMatch(html,/garden-stage-art/);}
+  }
+ }
+ a.run("gardenStageAssets.flower[0]='https://example.com/x.svg'");assert.equal(a.run("gardenStageVisual('sunflower',0)"),'✦');
+ assert.equal(a.run("gardenStageVisual('sunflower',-1)"),'✦');assert.equal(a.run("gardenStageVisual('sunflower',6)"),'✦');
+});

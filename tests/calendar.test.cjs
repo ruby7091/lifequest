@@ -3506,6 +3506,6 @@ test('mature life labels match every species category without changing completio
 });
 test('long-term project preview emphasizes percentage and stage using one neutral status area',()=>{
  const a=app();a.run("var p={...journeyDefault('Speakout'),total:8,baseline:6,plant:'sunflower'}");const summary=a.run('journeyProjectSummary(p,jforecast(p),75)'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长 4\/6<\/strong>/);assert.equal((summary.match(/🌱/g)||[]).length,1);assert.doesNotMatch(summary,/🌻/);
+ assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长 4\/6<\/strong>/);assert.equal((summary.match(/assets\/garden\/stages\/flower-3\.svg/g)||[]).length,1);assert.doesNotMatch(summary,/🌻|🌱|🌰/);
  assert.match(css,/\.journey-fold-percent\{font-size:22px/);assert.match(css,/\.journey-fold-summary \.journey-seed-summary\{[^}]*background:color-mix/);assert.match(css,/\.journey-seed-health:before\{[^}]*background:currentColor/);
 });

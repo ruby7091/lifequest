@@ -11,6 +11,16 @@ function gardenVisual(id){
  if(typeof asset!=='string'||!/^assets\/garden\/[a-z0-9][a-z0-9_-]*\.(svg|webp|png)$/.test(asset))return fallback;
  return '<span class="garden-art" aria-hidden="true"><img src="./'+esc(asset)+'?v='+esc(APP_VERSION)+'" alt="" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="garden-art-fallback" hidden>'+fallback+'</span></span>';
 }
+
+const gardenStageAssets=Object.fromEntries(Object.keys(gardenStages).map(kind=>[kind,Array.from({length:5},(_,i)=>'assets/garden/stages/'+kind+'-'+i+'.svg')]));
+function gardenStageVisual(id,stage){
+ const row=gardenSpeciesRow(id),kind=row[6];
+ if(stage===5)return gardenVisual(row[0]);
+ if(!Number.isInteger(stage)||stage<0||stage>4)return '✦';
+ const path=gardenStageAssets[kind]?.[stage],fallback='✦';
+ if(typeof path!=='string'||!/^assets\/garden\/stages\/(?:flower|tree|herb|fungus|fruit|waterplant|marine|bird|fantasy)-[0-4]\.svg$/.test(path))return fallback;
+ return '<span class="garden-art garden-stage-art" aria-hidden="true"><img src="./'+esc(path)+'?v='+esc(APP_VERSION)+'" alt="" decoding="async" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="garden-art-fallback" hidden>'+fallback+'</span></span>';
+}
 function gardenSeedSeason(i=cycleInfo().i){return Number.isInteger(i)&&i>=0&&i<4?i:-1}
 
 const gardenRarityNames={common:'普通',rare:'稀有',precious:'珍藏',legendary:'传说'};
