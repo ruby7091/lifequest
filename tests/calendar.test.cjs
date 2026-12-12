@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.19.7');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.7');
+ assert.equal(a.run('APP_VERSION'),'0.19.8');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.8');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v19\.7/);
+ assert.match(sw,/lifequest-v19\.8/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2986,4 +2986,11 @@ test('compact focus cards filter exact tags across all history and preserve stat
  a.run("focusQuery='甲';focusArchiveSelectTag('Job')");v=a.run("el('modal').innerHTML");assert.match(v,/2 次 · 54 min/);assert.match(v,/<h3>甲<\/h3>/);assert.match(v,/<h3>乙<\/h3>/);assert.doesNotMatch(v,/<h3>丙<\/h3>/);assert.match(v,/focus-active-tag/);assert.match(v,/exportFocusNotes\(\)/);
  a.run("focusArchiveSelectTag('job')");assert.match(a.run("el('modal').innerHTML"),/4 次/);a.run("focusArchiveSelectTag('English')");assert.match(a.run("el('modal').innerHTML"),/1 次 · 43 min/);a.run('focusArchiveClearTag()');assert.deepEqual(a.json('state'),before);
  a.run("state.log=Array.from({length:205},(_,i)=>({id:'id'+i,type:'focus',date:date(),focusTitle:'专注'+i,minutes:1,tags:'Job'}));focusArchiveSelectTag('Job')");v=a.run("el('modal').innerHTML");assert.match(v,/205 次/);assert.match(v,/已显示 200\/205 条/);a.run('focusArchiveMore()');v=a.run("el('modal').innerHTML");assert.match(v,/<h3>专注204<\/h3>/);assert.doesNotMatch(v,/加载更多/);
+});
+
+test('focus history uses life journal layout and the exact timeline clock icon',()=>{
+ const a=app();a.run("var l={id:'f',type:'focus',focusTitle:'阅读',date:date(),cat:1,minutes:43,energy:-5,focusMood:'心流',tags:'English',note:'心得',sessionStartedAt:Date.now()-2580000,sessionEndedAt:Date.now(),tomatoHalfUnits:2};state.log=[l]");
+ const before=a.json('state'),v=a.run('focusJournalCard(l)'),clock=a.run('timelineClockIcon()');
+ assert.match(v,/journal-card life-journal-card focus-compact-card has-edit/);assert.match(v,/life-card-edit focus-compact-edit/);assert.ok(v.includes(clock+'<span>43 min</span>'));assert.match(v,/focus-inline-metrics/);assert.match(v,/focus-inline-tags/);assert.ok(v.indexOf('focus-inline-tags')<v.indexOf('class="journal-note"'));assert.match(v,/EP/);assert.doesNotMatch(v,/focus-compact-duration|转为待办/);assert.deepEqual(a.json('state'),before);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.focus-compact-card \.focus-inline-duration,\.focus-compact-card \.focus-inline-reward\{display:inline-flex;align-items:center/);assert.match(html,/\.focus-inline-duration>svg\{display:block;width:13px;height:13px/);
 });
