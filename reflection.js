@@ -460,3 +460,35 @@ function behaviorAssociationReport(id,days=30){
  const detail='<details class="journal-card atlas-calibration"><summary><strong>逐日样本明细</strong><span>'+r.days+' 天</span></summary><div class="association-day-list">'+r.rows.slice().reverse().map(row=>'<div class="statline"><small>'+esc(row.day)+'</small><span class="association-day-label"><i class="association-status-'+row.status+'" style="background:'+colors[row.status]+'"></i>'+labels[row.status]+'</span><small>'+(row.status==='occurred'?row.manual+'手动 · '+row.linked+'联动':row.status==='absent'?'周记录已确认':'')+'</small></div>').join('')+'</div></details>';
  modal('行为关联',nav+stats+patternSection('样本覆盖',track+legend+calendar+'<small>观察期 '+r.days+' 天'+(t.outside?' · 创建前 '+t.outside+' 天不纳入':'')+'；不含今日的基础对照日期 '+r.comparable+' 天。</small>')+patternSection('关联准备度','<p>'+esc(info)+'</p><small>本阶段仅建立日期样本，不生成相关性结论。</small>')+detail+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>使用手动记录及行为联动（已确认周采用冻结记录）。有明确行为记录即标记发生；仅完整确认且总量可核对的历史周，才将无记录日期视为确认未进行。跳过、未确认、总量不一致或今天无记录均为未知。创建前不纳入；旧联动回溯不扩展观察起始日。行为记录不保证其他指标同样完整。</p></details><button class="ghost full" onclick="behaviorTrend(\''+id+'\')">返回行为趋势</button>','behavior-association-sheet');
 }
+
+/* Reward ledger: a read-only view of recorded coin and XP settlements. */
+const rewardLedgerPeriods=[['today','今日'],['week','本周'],['lastweek','上周'],['month','本月']];
+const rewardLedgerMetrics=[['coins','金币'],['xp','XP']];
+const rewardLedgerFilters=[['all','全部'],['gain','获得'],['spend','消耗']];
+function rewardLedgerPeriod(mode,today=date()){return mode==='today'?{from:today,to:today,label:'今日'}:reflectPeriod(mode,today)}
+function rewardLedgerData(mode='today',today=date(),logs=state.log){
+ const p=rewardLedgerPeriod(mode,today),rows=[],values=Array.from({length:8},(_,cat)=>({cat,coins:0,xp:0}));let income=0,expense=0,xp=0,xpLoss=0;
+ for(const l of logs){if(!reflectIn(l.date,p.from,p.to))continue;const coins=Number.isFinite(l.coins)?l.coins:0,x=Number.isFinite(l.xp)?l.xp:0;if(!coins&&!x)continue;const cat=reflectCat(l.cat);rows.push({log:l,coins,xp:x,cat});income+=Math.max(0,coins);expense+=Math.max(0,-coins);xp+=Math.max(0,x);xpLoss+=Math.max(0,-x);values[cat].coins+=Math.max(0,coins);values[cat].xp+=Math.max(0,x)}
+ rows.sort((a,b)=>b.log.date.localeCompare(a.log.date)||(Number(b.log.time)||0)-(Number(a.log.time)||0));return {p,rows,values,income,expense,xp,xpLoss};
+}
+function rewardLedgerSigned(n){return (n>0?'+':n<0?'−':'')+jf(Math.abs(n))}
+function rewardLedgerDonut(r,metric){
+ const total=metric==='coins'?r.income:r.xp,values=r.values.filter(v=>v[metric]>0),label=metric==='coins'?'获得金币':'获得经验';
+ if(!total)return '<p class="journal-empty">该周期暂无'+label+'记录。</p>';
+ let offset=0;const parts=values.map(v=>{let share=v[metric]/total*100,start=offset;offset+=share;return '<circle cx="80" cy="80" r="59" pathLength="100" fill="none" stroke="url(#reward-ledger-'+v.cat+')" stroke-width="17" stroke-dasharray="'+share+' '+(100-share)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 80 80)" />'}).join('');
+ const defs=values.map(v=>'<linearGradient id="reward-ledger-'+v.cat+'" data-element="'+v.cat+'" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="var(--element-stop-start)"/><stop offset="50%" stop-color="var(--element-stop-mid)"/><stop offset="100%" stop-color="var(--element-stop-end)"/></linearGradient>').join('');
+ return '<div class="reward-ledger-chart"><svg viewBox="0 0 160 160" role="img" aria-label="'+label+' '+esc(jf(total))+'"><defs>'+defs+'</defs><circle cx="80" cy="80" r="59" fill="none" stroke="var(--line)" stroke-width="17"/>'+parts+'<text x="80" y="69" text-anchor="middle" font-size="10" fill="var(--muted)">'+label+'</text><text x="80" y="94" text-anchor="middle" font-size="25" font-weight="600" fill="var(--ink)">'+esc(jf(total))+'</text></svg><div class="reward-ledger-legend">'+values.map(v=>'<div><i data-element="'+v.cat+'"></i><span>'+esc(reflectName(v.cat))+'</span><strong>'+esc(jf(v[metric]))+'</strong><small>'+esc(jf(v[metric]/total*100))+'%</small></div>').join('')+'</div></div>';
+}
+function rewardLedgerRow(r){
+ const coin=r.coins?'<span class="'+(r.coins<0?'reward-ledger-negative':'reward-ledger-coin')+'">'+rewardLedgerSigned(r.coins)+' '+resourceIcon('coin')+'</span>':'<span class="reward-ledger-none">—</span>',xp=r.xp?'<span class="'+(r.xp<0?'reward-ledger-negative':'reward-ledger-xp')+'">'+rewardLedgerSigned(r.xp)+' XP</span>':'<span class="reward-ledger-none">—</span>';
+ return '<div class="reward-ledger-row"><span>'+esc(r.log.text||'未命名记录')+'</span>'+coin+xp+'</div>';
+}
+function rewardLedger(mode='today',metric='coins',filter='all'){
+ if(!rewardLedgerPeriods.some(x=>x[0]===mode))mode='today';if(!rewardLedgerMetrics.some(x=>x[0]===metric))metric='coins';if(!rewardLedgerFilters.some(x=>x[0]===filter))filter='all';
+ const r=rewardLedgerData(mode),call=(p,m,f)=>"rewardLedger('"+p+"','"+m+"','"+f+"')",rows=r.rows.filter(x=>filter==='all'||(filter==='gain'?(x.coins>0||x.xp>0):(x.coins<0||x.xp<0))),groups=new Map();
+ for(const row of rows){const d=row.log.date;if(!groups.has(d))groups.set(d,[]);groups.get(d).push(row)}
+ const summary='<div class="reflect-summary reward-ledger-summary"><div><small>获得金币</small><strong class="reward-ledger-coin">+'+jf(r.income)+'</strong></div><div><small>消耗金币</small><strong class="reward-ledger-negative">'+(r.expense?'−':'')+jf(r.expense)+'</strong></div><div><small>获得经验</small><strong class="reward-ledger-xp">+'+jf(r.xp)+'</strong></div></div>'+(r.xpLoss?'<p class="muted">经验减少 '+jf(r.xpLoss)+' XP</p>':'');
+ const chart='<section class="journal-card reward-ledger-source"><div class="reward-ledger-heading"><h3>奖励来源</h3>'+reportSegments(rewardLedgerMetrics,metric,m=>call(mode,m,filter),'reward-ledger-metrics')+'</div>'+rewardLedgerDonut(r,metric)+'</section>';
+ const details='<div class="reward-ledger-heading reward-ledger-detail-heading"><h3>收支明细</h3><div class="reward-ledger-filters" role="group" aria-label="收支筛选">'+rewardLedgerFilters.map(([v,n])=>'<button type="button" aria-pressed="'+(v===filter)+'" class="'+(v===filter?'active':'')+'" onclick="'+call(mode,metric,v)+'">'+n+'</button>').join('')+'</div></div><div class="journal-list reward-ledger-list">'+[...groups].map(([day,items])=>'<section class="journal-group"><div class="journal-day"><time datetime="'+esc(day)+'">'+esc(journalDateLabel(day))+'</time></div><div class="journal-card reward-ledger-day">'+items.map(rewardLedgerRow).join('')+'</div></section>').join('')+(!rows.length?'<p class="journal-empty">该周期暂无符合筛选条件的奖励记录。</p>':'')+'</div>';
+ modal('奖励流水','<div class="reward-ledger">'+reportSegments(rewardLedgerPeriods,mode,p=>call(p,metric,filter),'report-periods')+'<p class="report-date-range">'+(mode==='today'?esc(journalDateLabel(r.p.from)):esc(reportDateRange(r.p)))+'</p>'+summary+chart+details+'<p class="muted reward-ledger-note">仅统计已记录的金币和 XP 变动；未标记元素的奖励归入未归属。</p></div>','journal-sheet');
+}
