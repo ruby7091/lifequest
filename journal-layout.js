@@ -49,7 +49,7 @@ function journeyJournalCard(p,r){if(r.sourceId){const l=state.log.find(x=>x.id==
 function rhythmJournal(){
  const days=Object.keys(state.rhythm.days).filter(validPlanDay).sort().reverse().slice(0,14);
  return days.length?'<div class="journal-list rhythm-journal">'+days.map(k=>{
-  const x=state.rhythm.days[k],e=reflectEnergyDay(k),mode=Number.isInteger(x.mode)&&x.mode>=0&&x.mode<4?dailyIcons[x.mode]+' '+dailyModes[x.mode]:'',season=/^[0-3]$/.test(String(x.season))?seasonInfo[Number(x.season)][1]:'';
+  const x=state.rhythm.days[k],e=reflectEnergyDay(k),mode=Number.isInteger(x.mode)&&x.mode>=0&&x.mode<4?dailyIcons[x.mode]+' '+dailyModes[x.mode]:'',season=/^[0-3]$/.test(String(x.season))?'旧版标记 · '+seasonInfo[Number(x.season)][1]:'';
   return '<article class="journal-card journal-state-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><strong>'+(e.known?'起始 '+e.initial+' EP':'起始能量未记录')+'</strong></div><div class="rhythm-record-meta">'+(mode?'<span>'+esc(mode)+'</span>':'')+(e.known?'<span>'+(k===date()?'当前':'记录余额')+' '+Math.max(0,e.raw)+' / '+e.initial+' EP</span>':'')+(season?'<span>'+esc(season)+'</span>':'')+'</div>'+journalNote(x.notes)+'</article>';
  }).join('')+'</div>':'<p class="journal-empty">暂无状态记录。</p>';
 }

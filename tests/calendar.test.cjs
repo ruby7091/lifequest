@@ -554,7 +554,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
 
 
-test('season theme follows cycle day and manual override, with safe default for uncertain or disabled cycles',()=>{
+test('season theme follows actual cycle records and ignores legacy overrides, with safe default for uncertain or disabled cycles',()=>{
  const a=app();
  assert.equal(a.run("state.themeMode"),'white');
  assert.equal(a.run("activeTheme('auto')"),'white');
@@ -565,7 +565,7 @@ test('season theme follows cycle day and manual override, with safe default for 
   assert.equal(a.run('activeTheme()'),expected);
  }
  a.run("state.rhythm.days[date()]={...dayRecord(),season:'2'}");
- assert.equal(a.run("activeTheme()"),'summer');
+ assert.equal(a.run("activeTheme()"),'white');
  a.run("state.rhythm.cycle.enabled=false");assert.equal(a.run('activeTheme()'),'white');
  assert.equal(a.run("activeTheme('autumn')"),'autumn');
 });
@@ -743,7 +743,7 @@ test('focus archive emphasizes subject, duration, time and note; old records sta
 test('seasonal seed choices follow inner seasons, not visual theme; existing species survive season changes',()=>{
  const a=app();assert.deepEqual(a.json("[-1,0,1,2,3].map(i=>gardenSeedChoices(i).map(r=>r[0]))"),[['bamboo','cactus','pine','fern','ivy','snakeplant','monstera'],['plum','camellia','snowdrop','wintersweet','narcissus','cyclamen','christmasrose'],['tulip','cherry','daisy','lilyofthevalley','peony','wisteria','magnolia'],['sunflower','lotus','lavender','hydrangea','gardenia','jasmine','lily'],['oak','maple','chrysanthemum','osmanthus','spiderlily','cottonrose','cosmos']]);
  a.run("state.rhythm.cycle.enabled=false;state.themeMode='summer'");assert.equal(a.run('gardenSeedSeason()'),-1);assert.match(a.run("gardenPlantField(journeyDefault())"),/常青专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/向日葵/);
- a.run("state.rhythm.cycle.enabled=true;state.rhythm.days[date()]={...dayRecord(),season:'1'}");assert.equal(a.run('gardenSeedSeason()'),1);assert.match(a.run("gardenPlantField(journeyDefault())"),/春季专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/仙人掌/);
+ a.run("state.rhythm.cycle.enabled=true;state.rhythm.cycle.start=addPlanDays(date(),-7);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(date(),-3)};state.rhythm.days[date()]={...dayRecord(),season:'3'}");assert.equal(a.run('gardenSeedSeason()'),1);assert.match(a.run("gardenPlantField(journeyDefault())"),/春季专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/仙人掌/);
  a.run("state.journeys[0].plant='cactus';state.journeys[0].seedSeason=-1");assert.match(a.run("gardenPlantField(state.journeys[0],true)"),/仙人掌/);assert.doesNotMatch(a.run("gardenPlantField(state.journeys[0],true)"),/name="plant"/);
  const b=app(a.json('state'));assert.equal(b.run('state.journeys[0].plant'),'cactus');assert.equal(b.run('gardenState(state.journeys[0]).seedSeason'),-1);
 });
@@ -2342,13 +2342,13 @@ test('cycle settings use a bounded native date control without altering stored d
 
 test('journey switch combines seasonal emoji and consistent state labels',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:7};state.rhythm.days[date()]={...dayRecord(),season:'3'}");
- assert.match(a.run('journeyHeaderButton()'),/开启旅程吧<\/span><span class="journey-switch-thumb">🍂<\/span>/);
- for(const [i,icon] of [[0,'❄️'],[1,'🌱'],[2,'🦋'],[3,'🍂']]){
-  a.run("state.rhythm.days[date()].season="+JSON.stringify(String(i)));
+ a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:7};state.rhythm.starts=[date()];state.rhythm.ends={};state.rhythm.days[date()]={...dayRecord(),season:'3'}");
+ assert.match(a.run('journeyHeaderButton()'),/开启旅程吧<\/span><span class="journey-switch-thumb">❄️<\/span>/);
+ for(const [day,icon] of [[1,'❄️'],[8,'🌱'],[14,'🦋'],[23,'🍂']]){
+  a.run("state.rhythm.cycle.start=addPlanDays(date(),"+(1-day)+");state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");if(day>7)a.run("state.rhythm.ends[state.rhythm.cycle.start]=addPlanDays(state.rhythm.cycle.start,6)");
   assert.ok(a.run('journeyHeaderButton()').includes('class="journey-switch-thumb">'+icon+'</span>'));
  }
- a.run("state.rhythm.days[date()].season='2';state.rhythm.days[date()].wakeTime='06:30'");
+ a.run("state.rhythm.cycle.start=addPlanDays(date(),-13);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(state.rhythm.cycle.start,6)};state.rhythm.days[date()].wakeTime='06:30'");
  assert.match(a.run('journeyHeaderButton()'),/旅程进行中<\/span><span class="journey-switch-thumb">🦋<\/span>/);
  a.run("state.rhythm.days[date()].sleepTime='22:00'");
  assert.match(a.run('journeyHeaderButton()'),/旅程已结束<\/span><span class="journey-switch-thumb">🦋<\/span>/);
@@ -3529,7 +3529,7 @@ test('actual menstrual end confirmation and grace boundary drive season, theme a
  assert.equal(a.run("rhythmPeriodPut(state.rhythm.cycle.start,state.rhythm.cycle.start,addPlanDays(date(),-1))"),true);
  assert.equal(a.run('cycleInfo().i'),1);assert.equal(a.run('activeTheme()'),'spring');assert.equal(a.run('gardenSeedSeason()'),1);
  assert.match(a.run('rhythmPeriodControls()'),/本次经期已结束/);assert.match(a.run('rhythmPeriodControls()'),/8 天/);
- a.run("state.rhythm.days[date()]={...dayRecord(),season:'3'}");assert.equal(a.run('cycleInfo().i'),3);assert.equal(a.run('rhythmPeriodStatus().duration'),8);
+ a.run("state.rhythm.days[date()]={...dayRecord(),season:'3'}");assert.equal(a.run('cycleInfo().i'),1);assert.equal(a.run('rhythmPeriodStatus().duration'),8);
 });
 test('actual period records migrate without fabricated ends, round trip, prevent overlap, support correction and clear',()=>{
  const a=app();a.run("var old=addPlanDays(date(),-40),start=addPlanDays(date(),-9);state.rhythm.cycle={enabled:true,start,length:28,bleed:5};state.rhythm.starts=[old,start];delete state.rhythm.ends");
@@ -3557,4 +3557,19 @@ test('period end action retains a visible border and fill instead of a text-only
  a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:5};state.rhythm.starts=[date()];state.rhythm.ends={}");
  assert.match(a.run('rhythmPeriodControls()'),/<button type="button" class="full rhythm-period-end" onclick="rhythmPeriodEndForm\(\)">确认月经结束<\/button>/);
  assert.match(css,/\.rhythm-period-end\{[^}]*min-height:44px[^}]*border:1px solid var\(--season\)[^}]*background:var\(--light\)[^}]*color:var\(--ink\)/);
+});
+
+test('season card removes manual controls and repeated cycle day while preserving legacy notes as history only',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:date(),length:30,bleed:6};state.rhythm.starts=[date()];state.rhythm.ends={};state.rhythm.days[date()]={...dayRecord(),notes:'旧记录',season:'3'};state.themeMode='auto'");
+ const before=a.json('state'),html=a.run('rhythmView()');
+ assert.doesNotMatch(html,/今日四季标记|rhythmSeasonMark|月经开始已记录|<small>第 1 天<\/small>/);
+ assert.match(html,/周期第 1 天/);assert.match(html,/确认月经结束/);assert.match(html,/经期进行中/);
+ assert.doesNotMatch(a.run('rhythmDailyState(energyToday(),dayRecord(),state.rhythm.cycle)'),/今日四季标记|name="season"/);
+ assert.equal(a.run('cycleInfo().i'),0);assert.equal(a.run('activeTheme()'),'winter');assert.equal(a.run('gardenSeedSeason()'),0);
+ assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("saveRhythmDay({cap:50,initial:30,notes:'新的感受',season:'2'})"),true);
+ assert.equal(a.run('dayRecord().season'),'3');assert.equal(a.run('cycleInfo().i'),0);assert.match(a.run('rhythmJournal()'),/旧版标记/);
+ const b=app(a.json('state'));assert.equal(b.run('dayRecord().season'),'3');assert.equal(b.run('cycleInfo().i'),0);
+ b.run("state.rhythm.cycle.start=addPlanDays(date(),-9);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
+ assert.equal(b.run('cycleInfo().i'),-1);assert.equal(b.run('activeTheme()'),'white');assert.equal(b.run('gardenSeedSeason()'),-1);
 });
