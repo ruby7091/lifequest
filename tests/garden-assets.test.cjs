@@ -47,7 +47,7 @@ test('art stays hidden before maturity and is shared by mature surfaces without 
 
 test('all registered illustrations reveal only at maturity, retain species IDs and show in the correct collection surfaces',()=>{
  const a=app(),ids=a.json('Object.keys(gardenArtAssets)');
- assert.equal(ids.length,51);
+ assert.equal(ids.length,63);
  assert.deepEqual(ids.slice().sort(),a.json('gardenSpecies.map(r=>r[0])').sort());
  assert.equal(new Set(a.json('Object.values(gardenArtAssets)')).size,ids.length);
  for(const id of ids){
@@ -72,4 +72,31 @@ test('all registered illustrations reveal only at maturity, retain species IDs a
   const restored=app(a.json('state'));assert.equal(restored.run('state.journeys[0].plant'),id);
   assert.ok(restored.json('state.gardenCollection').includes(id));assert.ok(restored.run('gardenCard(state.journeys[0])').includes(path));
  }
+});
+
+test('expanded species metadata, seasonal availability and shop partitions preserve existing unlock rules',()=>{
+ const a=app(),rows=a.json('gardenSpecies'),meta=a.json('gardenSpecies.map(r=>gardenMeta(r[0]))');
+ assert.equal(rows.length,63);assert.equal(meta.length,63);
+ for(let i=0;i<rows.length;i++){const r=rows[i],m=meta[i];assert.equal(m.id,r[0]);assert.equal(m.season,r[3]);assert.equal(m.unlockCost,r[4]);assert.equal(m.group,r[5]);assert.ok(['common','rare','precious','legendary'].includes(m.rarity));assert.ok(m.description.length>5);}
+ assert.deepEqual(a.json("gardenShopSections(1).map(s=>s.key)"),['season','evergreen','special','legendary']);
+ assert.ok(a.run("gardenShopSections(1)[0].rows.some(r=>r[0]==='peony')"));
+ assert.ok(a.run("gardenSeedChoices(2).some(r=>r[0]==='hydrangea')"));
+ assert.ok(!a.run("gardenSeedChoices(0).some(r=>r[0]==='hydrangea')"));
+ assert.ok(!a.run("gardenSeedChoices(2).some(r=>r[0]==='bamboo')"));
+ a.run("state.tomatoHalfUnits=30;state.gardenUnlocked=[]");assert.equal(a.run("gardenUnlock('hydrangea')"),false);assert.equal(a.run("gardenUnlock('nightlotus')"),true);assert.equal(a.run("gardenUnlock('nightlotus')"),false);assert.equal(a.run('tomatoCount()'),0);
+ assert.ok(a.run("gardenSeedChoices(0).some(r=>r[0]==='nightlotus')"));
+ const b=app(a.json('state'));assert.ok(b.run("state.gardenUnlocked.includes('nightlotus')"));
+ b.run('gardenShop()');const html=b.run("el('modal').innerHTML");for(const label of ['当季种子','常青种子','特殊种子','传说种子'])assert.ok(html.includes(label));
+ assert.doesNotMatch(html,/nightlotus\.svg/);assert.match(html,/已解锁/);
+});
+test('dex filters intersect, distinguish paid unlock and collection, and reveal descriptions only after maturity',()=>{
+ const a=app();a.run("state.gardenCollection=['sunflower','peony','nightlotus'];state.gardenUnlocked=['nightlotus','dewspirit']");
+ assert.deepEqual(a.json("gardenDexRows({group:'花境',season:'1',rarity:'rare',collected:'seen'}).map(r=>r[0])"),['peony']);
+ assert.deepEqual(a.json("gardenDexRows({series:'fantasy',unlock:'unlocked',collected:'unseen'}).map(r=>r[0])"),['dewspirit']);
+ assert.deepEqual(a.json("gardenDexRows({series:'fantasy',unlock:'unlocked',collected:'seen'}).map(r=>r[0])"),['nightlotus']);
+ assert.ok(a.run("gardenDexRows({unlock:'free'}).every(r=>r[3]!==-2)"));
+ const before=a.json('state');a.run("gardenDex({group:'幻境',collected:'seen'})");let html=a.run("el('modal').innerHTML");assert.match(html,/nightlotus\.svg/);assert.doesNotMatch(html,/peony\.svg|dewspirit\.svg/);assert.match(html,/清除筛选/);assert.match(html,/即使身处漫长黑夜/);
+ a.run("gardenDexFilter('collected','unseen')");html=a.run("el('modal').innerHTML");assert.match(html,/晨露精灵/);assert.doesNotMatch(html,/dewspirit\.svg|在新的一天，收集细小/);
+ a.run("gardenDex({group:'花境',series:'fantasy'})");assert.match(a.run("el('modal').innerHTML"),/暂无符合筛选条件/);a.run('gardenDex()');assert.match(a.run("el('modal').innerHTML"),/3 \/ 63/);
+ assert.deepEqual(a.json('state'),before);
 });
