@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.21\.1-r4/);
+ assert.match(html,/journey\.js\?v=0\.21\.1-r5/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3350,4 +3350,20 @@ test('journey focus end uses chosen feeling and actual minutes, not preset',()=>
  const a=app();a.run("var p=state.journeys[0];p.total=10;p.level=-2;state.log=[];state.timer.journeyId=p.id;state.timer.duration=30;state.timer.remaining=0;state.timer.sessionStartedAt=Date.now()-1800000;state.timer.end=null;focusEndForm()");
  assert.match(a.run("el('modal').innerHTML"),/本次能量感受/);assert.match(a.run("el('modal').innerHTML"),/不记录/);
  assert.equal(a.run("finishFocusConfirmed(30,false,'2')"),true);assert.equal(a.run('state.log[0].energy'),5);assert.equal(a.run('p.records[0].energy'),5);assert.equal(a.run("reviewSampleSource(state.log[0])"),'subjective');assert.equal(a.run("finishFocusConfirmed(30,false,'2')"),false);
+});
+
+test('energy event associations share compact pickers and show quantity only for quantity journeys',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'},{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10,unit:'小节'},{...journeyDefault('累计阅读'),id:'hours',total:100,unit:'小时',goalType:'cumulative'},{...journeyDefault('习惯'),id:'habit',goalType:'ongoing',goalPeriod:'day',goalMinutes:120}];energyEventForm()");
+ const html=a.run("el('modal').innerHTML");assert.match(html,/关联设置/);assert.equal((html.match(/class="energy-link-picker"/g)||[]).length,2);assert.doesNotMatch(html,/<details class="energy-link-picker"[^>]* open/);assert.match(html,/data-journey-quantity hidden/);assert.match(html,/name="linkedJourneyQuantity"[^>]*disabled/);
+ assert.match(a.run("energyEventJourneyMarkup('book',date(),2)"),/data-journey-quantity ><span>实际完成量/);assert.match(a.run("energyEventJourneyMarkup('book',date(),2)"),/data-energy-journey-unit>小节/);assert.match(a.run("energyEventJourneyMarkup('hours')"),/data-journey-quantity hidden/);assert.match(a.run("energyEventJourneyMarkup('habit')"),/data-journey-quantity hidden/);
+ assert.match(fs.readFileSync(require.resolve('../index.html'),'utf8'),/\[data-journey-quantity\]\[hidden\],\.energy-link-settings \[hidden\]\{display:none!important\}/);
+ a.run("var row={},unit={},hint={},summary={},options=[{dataset:{energyJourneyId:'book'},setAttribute(k,v){this[k]=v}},{dataset:{energyJourneyId:'hours'},setAttribute(k,v){this[k]=v}}],input={value:'2'},form={dataset:{},elements:{linkedJourneyId:{value:'book'},linkedJourneyQuantity:input},querySelector(s){return s==='[data-journey-quantity]'?row:s==='[data-energy-journey-unit]'?unit:s==='[data-energy-journey-time]'?hint:summary},querySelectorAll(){return options}};energyEventRefreshJourney(form)");
+ assert.equal(a.run('row.hidden'),false);assert.equal(a.run('unit.textContent'),'小节');assert.equal(a.run('input.value'),'2');
+ a.run("energyEventChooseJourney({form,dataset:{energyJourneyId:'hours'}})");assert.equal(a.run('row.hidden'),true);assert.equal(a.run('input.disabled'),true);assert.equal(a.run('input.value'),'');assert.equal(a.run('hint.hidden'),false);assert.equal(a.run('summary.textContent'),'累计阅读');
+ a.run("energyEventChooseJourney({form,dataset:{energyJourneyId:'book'}})");assert.equal(a.run('row.hidden'),false);assert.equal(a.run('input.disabled'),false);assert.equal(a.run('input.value'),'');assert.equal(a.run('form.dataset.journeyTouched'),'1');
+});
+test('energy association summaries follow remembered behavior and explicit choices',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'},{...bdefault(),id:'read',name:'阅读'}];state.log=[{type:'energy_event',text:'运动',date:date(),behaviorIds:['sport']}];var summary={},boxes=[{value:'sport',checked:false},{value:'read',checked:false}],form={dataset:{day:date()},querySelector(){return summary},querySelectorAll(){return boxes}};energyEventSyncBehaviors({form,value:'运动'})");
+ assert.deepEqual(a.json('boxes.map(x=>x.checked)'),[true,false]);assert.match(a.run('summary.textContent'),/运动/);
+ a.run('boxes[0].checked=false;boxes[1].checked=true;energyEventBehaviorChanged(form);energyEventSyncBehaviors({form,value:"运动"})');assert.deepEqual(a.json('boxes.map(x=>x.checked)'),[false,true]);assert.match(a.run('summary.textContent'),/阅读/);
 });
