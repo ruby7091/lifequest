@@ -79,7 +79,7 @@ test('pre-V0.3 migration and original snapshot remain available',()=>{
   a.run('state=migrate(state)');assert.equal(a.run('state.tasks[0].energy'),-6);
 });
 test('import is explicit, no reward/EP until manual completion; ledger survives deletion, reload and backup',()=>{
-  const a=app();a.run(`state.tasks=[];state.log=[];appleCalendarLoad(JSON.stringify([{id:'e',calendar:'synthetic',title:'会议',start:new Date(new Date().setHours(9,0,0,0)).toISOString(),end:new Date(new Date().setHours(10,0,0,0)).toISOString()}]));`);
+  const a=app();a.run(`state.tasks=[];state.log=[];calendarSession.events=LifeCalendar.normalizeAll([{calendarId:'synthetic',items:[{id:'e',summary:'会议',start:{dateTime:new Date(new Date().setHours(9,0,0,0)).toISOString()},end:{dateTime:new Date(new Date().setHours(10,0,0,0)).toISOString()}}]}]);calendarSession.syncedDay=date();`);
   const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');
   a.run('importCalendarEvent(0);importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);
   assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);
@@ -92,9 +92,9 @@ test('import is explicit, no reward/EP until manual completion; ledger survives 
   const restored=app(a.json('state'));assert.equal(restored.run('state.calendar.imported.length'),1);
   assert.equal(restored.run('valid(state)'),true);
 });
-test('Apple preview is never saved and legacy backup calendar fields are whitelisted',()=>{
-  const a=app();a.run("appleCalendarSession.rows=[{title:'PRIVATE_PREVIEW'}];save()");
-  const saved=a.storage.get('lifequest-v1');assert.ok(!saved.includes('PRIVATE_PREVIEW'));
+test('session token/event preview is never saved and imported backup calendar fields are whitelisted',()=>{
+  const a=app();a.run("calendarSession.token='SYNTHETIC_TOKEN';calendarSession.events=[{title:'PRIVATE_PREVIEW'}];save()");
+  const saved=a.storage.get('lifequest-v1');assert.ok(!saved.includes('SYNTHETIC_TOKEN'));assert.ok(!saved.includes('PRIVATE_PREVIEW'));
   const s=a.json('state');s.calendar.token='bad';s.calendar.events=[{}];
   assert.deepEqual(Object.keys(app(s).json('state.calendar')).sort(),['imported','rules','selected']);
 });
@@ -102,8 +102,40 @@ test('forecast applies per-activity cap in chronological order and ignores yeste
   const a=app();a.run(`state.rhythm.days[date()]={initial:40,cap:40,adjust:0};state.tasks=[{id:'restore',name:'rest',repeat:'once',done:'',energyMode:'manual',energy:10,scheduledStart:Date.now()+2000},{id:'work',name:'work',repeat:'once',done:'',energyMode:'manual',energy:-10,scheduledStart:Date.now()+1000}];`);
   assert.equal(a.run('energyToday().forecast'),40);
   a.run('state.tasks[0].scheduledStart=Date.now();');assert.equal(a.run('energyToday().forecast'),30);
-  a.run("appleCalendarLoad(JSON.stringify([{title:'old',start:'2026-01-01T09:00:00+08:00',end:'2026-01-01T10:00:00+08:00'}]))");
+  a.run("calendarSession.syncedDay='2026-01-01';calendarSession.events=[{key:'old',title:'old'}]");
   assert.equal(a.run('todayCalendarEvents().length'),0);
+});
+test('mock GIS only requests two read-only scopes; explicit paginated sync uses GET and atomically replaces',async()=>{
+  const a=app();let config,requested,requests=[];
+  a.context.google={accounts:{oauth2:{initTokenClient:c=>(config=c,{requestAccessToken:x=>requested=x}),hasGrantedAllScopes:()=>true,revoke:()=>{}}}};
+  a.context.fetch=async(url,options)=>{
+    requests.push({url,options});let data;
+    if(url.includes('calendarList')) data=url.includes('pageToken')?{items:[{id:'B',summary:'B',accessRole:'reader'}]}:{items:[{id:'A',primary:true,accessRole:'owner'}],nextPageToken:'page2'};
+    else data=url.includes('pageToken')?{items:[]}:{items:[event('test',new Date(new Date().setHours(9,0,0,0)).toISOString(),new Date(new Date().setHours(10,0,0,0)).toISOString())],nextPageToken:'page2'};
+    return {ok:true,json:async()=>data};
+  };
+  a.run('connectCalendar()');assert.equal(requested.prompt,'select_account');
+  assert.deepEqual(config.scope.split(' '),['https://www.googleapis.com/auth/calendar.calendarlist.readonly','https://www.googleapis.com/auth/calendar.events.readonly']);
+  assert.equal(config.include_granted_scopes,false);
+  await config.callback({access_token:'fake',expires_in:3600});
+  assert.equal(a.run('calendarSession.calendars.length'),2);assert.equal(a.run('calendarSession.events.length'),0);
+  await a.run('syncCalendar()');assert.equal(a.run('calendarSession.events.length'),1);
+  assert.ok(requests.every(r=>r.options.method==='GET'&&r.options.cache==='no-store'));
+  assert.ok(requests.find(r=>r.url.includes('/events')).url.includes('singleEvents=true'));
+  a.context.fetch=async()=>({ok:false,status:403});await a.run('syncCalendar()');
+  assert.equal(a.run('calendarSession.events.length'),1);assert.match(a.run('calendarSession.message'),/拒绝/);
+  a.run('disconnectCalendar()');assert.equal(a.run('calendarSession.token'),'');assert.equal(a.run('calendarSession.events.length'),0);
+});
+test('OAuth rejection/partial scope, expiry, popup closure and disconnect races are recoverable',async()=>{
+  const a=app();let config,grant=false,resolve;
+  a.context.google={accounts:{oauth2:{initTokenClient:c=>(config=c,{requestAccessToken:()=>{}}),hasGrantedAllScopes:()=>grant,revoke:()=>{}}}};
+  a.run('connectCalendar()');await config.callback({access_token:'partial',expires_in:3600});assert.equal(a.run('calendarSession.token'),'');
+  assert.match(a.run('calendarSession.message'),/两项/);
+  a.run('connectCalendar()');config.error_callback({type:'popup_closed'});assert.equal(a.run('calendarSession.busy'),false);
+  a.run('connectCalendar()');grant=true;a.context.fetch=()=>new Promise(r=>resolve=r);
+  const pending=config.callback({access_token:'fake',expires_in:3600});a.run('disconnectCalendar()');resolve({ok:true,json:async()=>({items:[{id:'leak'}]})});await pending;
+  assert.equal(a.run('calendarSession.calendars.length'),0);assert.equal(a.run('calendarSession.token'),'');
+  a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
   const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v21\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
@@ -433,7 +465,7 @@ test('personal preset preserves user-modified types and existing task data; opti
  const b=app(a.json('state'));assert.equal(b.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'长期积累');
 });
 test('calendar forecast and import share matching and real event duration; custom calendar overrides remain available',()=>{
- const a=app();a.run("state.tasks=[];state.log=[];appleCalendarLoad(JSON.stringify([{title:'健身',start:new Date(date()+'T09:00:00').toISOString(),end:new Date(date()+'T10:00:00').toISOString()}]))");
+ const a=app();a.run("state.tasks=[];state.log=[];calendarSession.events=[{key:'s',title:'健身',start:Date.now(),end:Date.now()+3600000,day:date(),minutes:60,allDay:false}];calendarSession.syncedDay=date()");
  assert.equal(a.run("plannedActivities()[0].cat"),3);assert.equal(a.run("plannedActivities()[0].minutes"),60);
  assert.equal(a.run("plannedActivities()[0].energyLevel"),-2);
  a.run("importCalendarEvent(0)");assert.equal(a.run('state.tasks[0].cat'),3);assert.equal(a.run('state.tasks[0].rewardType'),'sport');assert.equal(a.run('state.tasks[0].minutes'),60);
@@ -2347,7 +2379,7 @@ test('home tools use a toolbox icon and retain only calendar and reminders impor
  assert.match(a.run('homeToolsButton()'),/aria-label="导入与工具"/);
  assert.match(a.run('homeToolsButton()'),/<rect x="4" y="7" width="16" height="13"/);
  a.run('homeSources()');const html=a.run("el('modal').innerHTML");
- assert.match(html,/苹果日历/);assert.match(html,/苹果提醒事项/);assert.match(html,/appleCalendarView\(\)/);assert.doesNotMatch(html,/Google 日历|switchPage\('calendar'\)/);
+ assert.match(html,/日历导入/);assert.match(html,/苹果提醒事项/);const calendar=a.run('calendarView()');assert.match(calendar,/Google 日历/);assert.match(calendar,/苹果日历/);
  assert.doesNotMatch(html,/journeyBoundaryForm|调整旅程时间|随记/);
 });
 
@@ -3366,9 +3398,9 @@ test('apple calendar JSON preview is read-only, date scoped and deduplicated',()
  a.run('appleCalendarSession.day=tomorrow;appleCalendarImport(0)');assert.equal(a.run('state.tasks.length'),2);assert.equal(a.run('state.tasks[1].scheduledDay'),a.run('tomorrow'));
  a.run('appleCalendarLoad(JSON.stringify([]))');assert.equal(a.run('todayCalendarEvents().length'),0);assert.equal(a.run('state.tasks.length'),2);
 });
-test('legacy Google imported task is preserved and prevents duplicate Apple import',()=>{
- const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=new Date(d+'T09:00:00').toISOString(),end=new Date(d+'T10:00:00').toISOString();appleCalendarLoad(JSON.stringify([{title:'会议',calendar:'工作',start,end}]));var legacy=LifeCalendar.normalizeAll([{calendarId:'g',items:[{id:'meeting',summary:'会议',start:{dateTime:start},end:{dateTime:end}}]}])[0];importCalendarRecord({...legacy,source:'google'})");
- assert.equal(a.run('state.tasks.length'),1);assert.equal(a.run('calendarSourceLabel(state.tasks[0])'),'Google 日历');assert.equal(a.run('calendarAlreadyImported(appleCalendarEvents()[0])'),true);assert.equal(a.run('importCalendarRecord(appleCalendarEvents()[0])'),false);const b=app(a.json('state'));assert.equal(b.run('state.tasks.length'),1);assert.equal(b.run('calendarSourceLabel(state.tasks[0])'),'Google 日历');
+test('apple and Google calendar identical events share a preview and do not duplicate imported tasks',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=new Date(d+'T09:00:00').toISOString(),end=new Date(d+'T10:00:00').toISOString();appleCalendarLoad(JSON.stringify([{title:'会议',calendar:'工作',start,end}]));calendarSession.events=LifeCalendar.normalizeAll([{calendarId:'g',items:[{id:'meeting',summary:'会议',start:{dateTime:start},end:{dateTime:end}}]}]);calendarSession.syncedDay=d");
+ assert.equal(a.run('todayCalendarEvents().length'),1);a.run('importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);assert.equal(a.run('calendarAlreadyImported(appleCalendarEvents()[0])'),true);assert.equal(a.run('importCalendarRecord(appleCalendarEvents()[0])'),false);assert.equal(a.run('state.tasks.length'),1);
 });
 test('apple all-day and overnight events are normalized to local-day overlap',()=>{
  const a=app();a.run("var d=date(),next=addPlanDays(d,1),prev=addPlanDays(d,-1);appleCalendarLoad(JSON.stringify([{title:'全天',start:d,end:next,allDay:true},{title:'跨日',start:new Date(prev+'T23:30:00').toISOString(),end:new Date(d+'T01:00:00').toISOString()}]))");assert.deepEqual(a.json('appleCalendarEvents().map(x=>[x.title,x.minutes])'),[['全天',0],['跨日',60]]);
@@ -3398,8 +3430,9 @@ test('calendar rules select explicit activity types and preserve legacy inferenc
  b.run("state.calendar.rules=[]");assert.equal(b.run('state.tasks[0].rewardType'),a.run('type'));
 });
 
-test('Google calendar network integration is removed while Apple import and Drive OAuth remain available',()=>{
- const a=app();assert.equal(a.run('typeof connectCalendar'), 'undefined');assert.equal(a.run('typeof syncCalendar'),'undefined');assert.equal(a.run('typeof loadGIS'),'function');assert.equal(a.run('typeof GOOGLE_CLIENT_ID'),'string');
- a.run('appleCalendarView()');const html=a.run("el('modal').innerHTML");assert.match(html,/苹果日历/);assert.match(html,/运行快捷指令/);assert.doesNotMatch(html,/Google 日历|连接 Google/);
- const js=fs.readFileSync(require.resolve('../calendar.js'),'utf8');assert.doesNotMatch(js,/calendar\.events\.readonly|calendar\.calendarlist\.readonly|googleapis\.com\/calendar\/v3/);
+test('Apple is the primary calendar entry and Google connection controls are collapsed by default',()=>{
+ const a=app();let html=a.run('calendarView()');assert.match(html,/<div class="card calendar-apple-entry">/);assert.match(html,/<details class="calendar-google-fold"\s+ontoggle=/);assert.ok(html.indexOf('苹果日历')<html.indexOf('Google 日历'));assert.match(html,/connectCalendar\(\)/);assert.match(html,/syncCalendar\(\)/);
+ a.run('googleCalendarToggle({open:true})');html=a.run('calendarView()');assert.match(html,/<details class="calendar-google-fold" open /);
+ a.run('googleCalendarToggle({open:false})');assert.doesNotMatch(a.run('calendarView()'),/<details class="calendar-google-fold" open /);
+ assert.equal(a.run('typeof connectCalendar'),'function');assert.equal(a.run('typeof loadGIS'),'function');
 });
