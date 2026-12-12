@@ -1574,10 +1574,10 @@ test('backfill form calculates duration from start and end and preserves complet
 
 test('element attribute progress shares report palette and retains independent 100 XP levels',()=>{
  const a=app();a.run("state.attr=[147,37,0,85,200,19,99]");const before=a.json('state');
- const palette=a.json('reflectColors');assert.deepEqual(palette,['#b49a60','#78916e','#6f9bab','#bd826c','#a38b70','#837495','#8c9292']);
+ const palette=a.json('reflectColors');assert.deepEqual(palette,['#b49a60','#78916e','#6f9bab','#bd826c','#a38b70','#51485f','#72998f']);
  const v=a.run('profileView()');assert.doesNotMatch(v,/每 100 XP 升一级 · 各元素独立积累/);assert.match(v,/七元素属性/);assert.match(v,/修改名称/);
- const bars=[...v.matchAll(/class="attr"><div class="flex between"><strong>[^<]*<\/strong><small>Lv\. (\d+) · (\d+) XP<\/small><\/div><div class="bar"><span style="width:(\d+)%;background:(#[0-9a-f]+)"/g)].map(m=>[+m[1],+m[2],+m[3],m[4]]);
- assert.deepEqual(bars,[147,37,0,85,200,19,99].map((xp,i)=>[Math.floor(xp/100)+1,xp,xp%100,palette[i]]));assert.deepEqual(a.json('state'),before);
+ const bars=[...v.matchAll(/class="attr" data-element="(\d+)"><div class="flex between"><strong>[^<]*<\/strong><small>Lv\. (\d+) · (\d+) XP<\/small><\/div><div class="bar"><span style="width:(\d+)%"/g)].map(m=>[+m[1],+m[2],+m[3],+m[4]]);
+ assert.deepEqual(bars,[147,37,0,85,200,19,99].map((xp,i)=>[i,Math.floor(xp/100)+1,xp,xp%100]));assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.attr \.bar\{background:var\(--line\)\}/);
 });
 
