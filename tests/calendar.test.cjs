@@ -2310,7 +2310,7 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  assert.match(html,/周期设置/);assert.match(html,/第 16–28 天/);
  assert.doesNotMatch(html,/不用于避孕、备孕或诊断/);
  assert.doesNotMatch(a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})"),/周期第 0 天|通常 28 天周期/);
- a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/通常周期长度/);assert.match(a.run("el('modal').innerHTML"),/通常经期长度/);
+ a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/>周期长度</);assert.match(a.run("el('modal').innerHTML"),/>经期长度</);
 });
 
 test('character hero and wallet keep default warm porcelain colors across themes',()=>{
@@ -3615,4 +3615,20 @@ test('period record edit uses consistent start and end labels without changing s
  const a=app();a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-6),length:28,bleed:5};state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(date(),-2)}");
  const before=a.json('state');assert.equal(a.run('rhythmPeriodEdit(state.rhythm.cycle.start)'),true);
  const html=a.run("el('modal').innerHTML");assert.match(html,/月经开始日/);assert.match(html,/月经结束日/);assert.match(html,/经期尚未结束时，结束日期可留空/);assert.doesNotMatch(html,/实际出血最后一天|实际月经开始日|实际月经结束日/);assert.deepEqual(a.json('state'),before);
+});
+
+test('compact cycle settings switch and inline controls preserve validation, saved dates and clear confirmation',()=>{
+ const a=app();a.context.FormData=class {constructor(target){this.data=target.data}get(k){return this.data[k]??null}};
+ a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-8),length:30,bleed:6};state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(date(),-3)};cycleForm()");
+ const before=a.json('state.rhythm'),html=a.run("el('modal').innerHTML");
+ assert.match(html,/class="cycle-settings-form"/);assert.match(html,/type="checkbox" role="switch" name="enabled" value="1"[^>]*checked/);
+ assert.match(html,/<details class="cycle-setting-about"><summary>关于内在四季/);assert.match(html,/不用于避孕、备孕或诊断/);
+ assert.match(html,/class="cycle-setting-clear"><button type="button" class="ghost" onclick="clearCycle\(\)"/);
+ assert.match(html,/name="length"[^>]*min="15" max="90"/);assert.match(html,/name="bleed"[^>]*min="1" max="14"/);
+ assert.deepEqual(a.json('state.rhythm'),before);
+ a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{start:state.rhythm.cycle.start,length:'12',bleed:'6'}}})");assert.deepEqual(a.json('state.rhythm'),before);
+ a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{start:state.rhythm.cycle.start,length:'30',bleed:'6'}}})");assert.equal(a.run('state.rhythm.cycle.enabled'),false);assert.deepEqual(a.json('state.rhythm.ends'),before.ends);
+ a.run('cycleForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/name="enabled"[^>]*checked/);
+ a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{enabled:'1',start:state.rhythm.cycle.start,length:'31',bleed:'6'}}})");assert.equal(a.run('state.rhythm.cycle.enabled'),true);assert.equal(a.run('state.rhythm.cycle.length'),31);assert.deepEqual(a.json('state.rhythm.ends'),before.ends);
+ a.context.confirm=()=>false;a.run('clearCycle()');assert.deepEqual(a.json('state.rhythm.ends'),before.ends);
 });
