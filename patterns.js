@@ -75,3 +75,26 @@ function patternFocus(days=30,filters={},today=date()){
  const objects=[...new Set(rows.map(r=>r.subject))].map(key=>({label:subjects.get(key),...patternFocusStats(rows.filter(r=>r.subject===key))})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
  return {p,days,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})),plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
 }
+
+
+/* Behavior association foundation: observed presence is not proof of complete recording. */
+const behaviorAssociationStatuses=[['occurred','有行为记录'],['absent','确认未进行'],['unknown','情况未知'],['outside','观察开始前']];
+function patternBehaviorCoverage(b,days=30,today=date()){
+ days=[30,60,90].includes(days)?days:30;
+ const p=patternPeriod(days,today),entries=blEntries(b,undefined,today),byDay=new Map(),byWeek=new Map(),complete=new Map();
+ for(const e of entries){if(!validPlanDay(e.day)||e.day>today||!Number.isFinite(e.count)||e.count<=0)continue;if(!byDay.has(e.day))byDay.set(e.day,[]);byDay.get(e.day).push(e);const w=bweek(e.day);if(!byWeek.has(w))byWeek.set(w,[]);byWeek.get(w).push(e)}
+ for(const r of b.reviews||[]){
+  const end=jfrom(jord(r.week)+6),metric=r.metric,rule=behaviorRule(b,r.week);
+  // The saved complete-week confirmation is historical evidence, even after later rule changes.
+  // Reconcile the saved review against the entire week, not just the requested period.
+  if(!validPlanDay(r.week)||r.week!==bweek(r.week)||r.week<b.created||end>=today||!rule||!['baseline','improved','maintained','worse','stable','observe'].includes(r.status)||!['count','minutes','quantity'].includes(metric)||!Number.isFinite(r.value)||!Array.isArray(r.linked))continue;
+  const actual=behaviorSum(b,r.week,end,metric,byWeek.get(r.week)||[]);
+  if(Math.abs(actual-r.value)<.011)complete.set(r.week,true);
+ }
+ const rows=Array.from({length:days},(_,i)=>{
+  const day=jfrom(jord(p.from)+i),records=byDay.get(day)||[],confirmed=complete.has(bweek(day)),status=day<b.created?'outside':records.length?'occurred':confirmed&&day<today?'absent':'unknown';
+  return {day,status,confirmed:day>=b.created&&confirmed,recordCount:records.length,count:records.reduce((n,e)=>n+e.count,0),manual:records.filter(e=>!e.linked).length,linked:records.filter(e=>e.linked).length};
+ });
+ const totals=Object.fromEntries(behaviorAssociationStatuses.map(([key])=>[key,rows.filter(r=>r.status===key).length]));
+ return {p,days,rows,totals,eligible:days-totals.outside,comparable:rows.filter(r=>r.day<today&&(r.status==='occurred'||r.status==='absent')).length};
+}
