@@ -402,9 +402,10 @@ function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,start
  const started=startTime===undefined?(energyEventStart(old)??null):startTime===null?null:energyEventTimeValue(day,startTime,Number.isFinite(old?.energyStartedAt)?{time:old.energyStartedAt}:null);
  if(startTime!==undefined&&startTime!==null&&started===null||started!==null&&(!Number.isFinite(started)||date(started)!==day||Math.floor(started/60000)>=Math.floor(time/60000)))return false;
  if(feeling!=='custom'){const sameFeeling=old&&energyEventFeelingChoice(old)===feeling;value=sameFeeling?old.energy:nonlinearEnergy(value,started===null?null:Math.floor(time/60000)-Math.floor(started/60000));}
+ const link=linkedJourneyId===undefined?null:journeyLinkSpec(linkedJourneyId,linkedJourneyQuantity,day,old?.linkedJourneyId||'',old?.linkedJourneyMode);if(linkedJourneyId!==undefined&&!link)return false;const linkId=link?.linkedJourneyId??old?.linkedJourneyId;if(linkId&&started!==null&&(linkId!==old?.linkedJourneyId||started!==energyEventStart(old)||time!==old?.time)&&!journeyLinkConfirmOverlap(linkId,day,started,time,id))return false;
  if(!state.rhythm.days[day])state.rhythm.days[day]={...dayRecord()};
  const v={id,text:name,type:'energy_event',date:day,time,recordedAt:old?.recordedAt??old?.time??Date.now(),energy:value,energyFeeling:feeling,energyStartedAt:started,energyNote:energyEventNote(note===undefined?old?.energyNote:note),coins:0,xp:0};
- if(behaviorIds!==undefined)v.behaviorIds=energyEventBehaviorIds(behaviorIds,old);if(linkedJourneyId!==undefined){const link=journeyLinkSpec(linkedJourneyId,linkedJourneyQuantity,day,old?.linkedJourneyId||'',old?.linkedJourneyMode);if(!link)return false;Object.assign(v,link)}
+ if(behaviorIds!==undefined)v.behaviorIds=energyEventBehaviorIds(behaviorIds,old);if(link)Object.assign(v,link)
  if(old)Object.assign(old,v);else state.log.unshift(v);
  return save();
 }

@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.21\.0-r2/);
+ assert.match(html,/journey\.js\?v=0\.21\.0-r3/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3255,5 +3255,25 @@ test('journey source links use historical quantity modes, allow unbinding and pr
  const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.journeys=[{...journeyDefault('教材'),id:'book',unit:'小节',total:10}];var p=state.journeys[0]");
  try{assert.equal(a.run("energyEventPut('read',day,'教材',2,'custom','10:00','09:00','',[],'book',0.5)"),true);assert.equal(a.run('jdone(p)'),.5);assert.equal(a.run('journeyDailyMinutes(p)'),60);
  assert.equal(a.run("energyEventPut('read',day,'教材',2,'custom','10:00','09:00','',[],'')"),true);assert.equal(a.run('jdone(p)'),0);assert.equal(a.run('reflectElements(day,day).totalMinutes'),60);
+ }finally{a.run('Date.now=oldNow')}
+});
+
+test('journey links validate before settlement, retain undo drafts and avoid hourly rounding drift',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.journeys=[{...journeyDefault('读书'),id:'read',unit:'小时',total:100}];state.tasks=[{...quickTaskDraft('阅读',30),id:'taskread',done:'',linkedJourneyId:'read'}];var p=state.journeys[0]");
+ try{
+ const before=a.json('state');assert.equal(a.run("complete('taskread',{minutes:30,energy:-2,linkedJourneyId:'missing'})"),false);assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("energyEventPut('bad',day,'阅读',2,'custom','11:00','10:00','',[],'missing')"),false);assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("energyEventPut('one',day,'阅读',2,'custom','10:00','09:00','',[],'read')"),true);
+ let prompts=[];a.context.confirm=q=>{prompts.push(q);return false};const old=a.json('state');
+ assert.equal(a.run("complete('taskread',{minutes:30,energy:-2,actualPlacement:{start:at('09:00'),end:at('09:30'),kind:'actual'}})"),false);
+ assert.match(prompts[0],/重叠/);assert.deepEqual(a.json('state'),old);
+ a.context.confirm=()=>true;assert.equal(a.run("complete('taskread',{minutes:30,energy:-2,actualPlacement:{start:at('10:00'),end:at('10:30'),kind:'actual'}})"),true);
+ a.run("var lid=state.log.find(l=>l.taskId==='taskread').id");const settled=a.json('state');
+ assert.equal(a.run("editCompletion(lid,{minutes:20,energy:-2,linkedJourneyId:'missing'})"),false);assert.deepEqual(a.json('state'),settled);
+ assert.equal(a.run("undoCompletion('taskread',lid)"),true);assert.equal(a.run('state.tasks[0].completionDraft.linkedJourneyId'),'read');
+ assert.equal(a.run("complete('taskread',{minutes:30,energy:-2})"),true);
+ assert.equal(a.run('jdone(p)'),1.5);
+ a.run("state.log=Array.from({length:60},(_,i)=>({id:'m'+i,type:'task',date:day,minutes:1,linkedJourneyId:'read',linkedJourneyMode:'hour'}))");
+ assert.equal(a.run('jdone(p)'),1);
  }finally{a.run('Date.now=oldNow')}
 });
