@@ -3037,3 +3037,21 @@ test('compact task form keeps deadlines independent and duration clear preserves
  a.run("var f={elements:{repeat:{value:'once'},planPlacement:{value:'dated',dataset:{}},planDay:{value:date()},deadline:{value:'2099-01-01'},planTime:{value:'10:50'},minutes:{value:'20',dataset:{}}}};chooseDuration(f,'unknown')");assert.equal(a.run('readTaskMinutes(f)'),null);assert.equal(a.run('readPlanning(f,"once").planTime'),'10:50');assert.equal(a.run('readPlanning(f,"once").deadline'),'2099-01-01');assert.equal(a.run('readPlanning(f,"once").planDay'),a.run('date()'));assert.equal(a.run("scheduleFinishPreview(date(),'10:50',null).text"),'不预设');
  a.run("taskForm(state.tasks[0].id)");html=a.run("el('modal').innerHTML");assert.match(html,/class="task-attribute-grid"/);assert.ok(html.indexOf('name="rewardType"')<html.indexOf('data-planning'));assert.equal((html.match(/name="rewardType"/g)||[]).length,1);assert.match(html,/task-tag-body" hidden/);assert.match(html,/task-editor-reward/);assert.doesNotMatch(html,/任务预览/);
 });
+
+test('deadline header uses one compact label, updates on set and clear, and hides for recurring tasks',()=>{
+ const a=app();
+ let html=a.run("planningFields({repeat:'once',planDay:date(),minutes:20},'edit')");
+ assert.match(html,/<span data-deadline-label>截止日期<\/span>/);
+ assert.match(html,/data-deadline-clear[^>]* hidden>/);
+ assert.doesNotMatch(html,/无日期进入待办池；截止日期独立/);
+ assert.equal((html.match(/name="deadline"/g)||[]).length,1);
+ let dated=a.run("planningFields({repeat:'once',deadline:date().slice(0,4)+'-12-15'},'edit')");
+ assert.match(dated,/<span data-deadline-label>截止日期 · 12月15日<\/span>/);
+ assert.match(a.run("planningFields({repeat:'daily'},'edit')"),/data-plan-deadline hidden/);
+ a.run("var dlLabel={textContent:''},dlClear={hidden:true},dlRow={querySelector:s=>s==='[data-deadline-label]'?dlLabel:dlClear};refreshDeadlineHeader(dlRow,date().slice(0,4)+'-12-15')");
+ assert.equal(a.run('dlLabel.textContent'),'截止日期 · 12月15日');
+ assert.equal(a.run('dlClear.hidden'),false);
+ a.run("refreshDeadlineHeader(dlRow,'')");
+ assert.equal(a.run('dlLabel.textContent'),'截止日期');
+ assert.equal(a.run('dlClear.hidden'),true);
+});
