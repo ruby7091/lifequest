@@ -3124,3 +3124,17 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  assert.match(css,/\.journey-fold-summary \.journey-seed-health\{margin-left:auto\}/);
  assert.match(v,/garden-minimal/);
 });
+
+test('inventory uses unified counts, compact available cards and collapsed reverse-date history without mutating rewards',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("state.inventory=[{id:'old',name:'较早记录',icon:'🎬',used:true,usedDate:'2026-12-01'},{id:'gift',name:'咖啡时光',icon:'☕',desc:'享受饮品',used:false},{id:'new',name:'最近记录',icon:'📚',used:true,usedDate:'2026-12-10'},{id:'same',name:'同日后用',icon:'🌿',used:true,usedDate:'2026-12-10'}]");
+ const before=a.json('state'),v=a.run('bagView()');
+ assert.match(v,/class="journey-review-summary reward-bag-counts"><div><small>待使用<\/small><strong>1 <span>件<\/span><\/strong><\/div><div><small>已享受<\/small><strong>3/);
+ assert.match(v,/class="reward-bag-heading"><h2>可用物品<\/h2><small>1 件/);
+ assert.match(v,/class="card flex reward-bag-item"/);assert.match(v,/onclick="useItem\('gift'\)">使用/);assert.match(v,/<details class="reward-bag-history"><summary>/);
+ assert.ok(v.indexOf('同日后用')<v.indexOf('最近记录')&&v.indexOf('最近记录')<v.indexOf('较早记录'));
+ assert.equal((v.match(/class="reward-history-row"/g)||[]).length,3);
+ assert.match(css,/\.reward-bag-item \.shopicon\{width:38px;height:38px/);
+ assert.deepEqual(a.json('state'),before);
+ a.run('state.inventory=[]');const empty=a.run('bagView()');assert.match(empty,/仓库暂时空空的/);assert.match(empty,/暂无记录/);
+});
