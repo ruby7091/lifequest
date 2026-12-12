@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.3/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.3');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.3');
+ assert.equal(a.run('APP_VERSION'),'0.18.4');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.4');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.3/);
+ assert.match(sw,/lifequest-v18\.4/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -1732,7 +1732,7 @@ test('deep review links previous week and overlapping saved weeks, with guarded 
 });
 test('deep review renders independent fields without changing state or granting rewards',()=>{
  const a=app();const before=a.json('state');a.run("periodReview('week')");const html=a.run("el('modal').innerHTML");
- for(const label of ['本周洞察','本周最值得记住的事情','本周感受与发现','下周想做出的改变','保存本期复盘','复盘档案'])assert.ok(html.includes(label),label);assert.match(html,/name="memory"/);assert.match(html,/name="feeling"/);assert.match(html,/name="change"/);assert.deepEqual(a.json('state'),before);
+ for(const label of ['本周发现','本周最值得记住的事情','本周感受与发现','下周想做出的改变','保存本期复盘','复盘档案'])assert.ok(html.includes(label),label);assert.match(html,/name="memory"/);assert.match(html,/name="feeling"/);assert.match(html,/name="change"/);assert.deepEqual(a.json('state'),before);
 });
 test('deep review reports failed storage without falsely marking persisted and escapes user text',()=>{
  const a=app();a.run("var w=bweek(date())");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
@@ -2877,7 +2877,7 @@ test('atlas source filters distinguish feedback, configured focus estimate and u
 test('journey review shows recorded-only daily trends, energy calibration separately and retained writing',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};var day=date();state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyCalibrationPut('cal',day,20);state.log.unshift({type:'task',date:day,text:'阅读',cat:1,minutes:30,energy:-2,xp:5,coins:0})");
  const before=a.json('state'),r=a.json("reviewData('month')");assert.equal(r.daily.find(d=>d.day===a.run('day')).minutes,30);assert.equal(r.energy.calibration,-10);assert.equal(r.energy.calibrationCount,1);assert.equal(r.energy.drain,2);assert.ok(r.daily.filter(d=>d.day!==a.run('day')).every(d=>d.minutes===null&&!d.known));
- a.run("periodReview('month','xp')");const html=a.run("el('modal').innerHTML");for(const label of ['七境投入','能量节律概览','每日趋势','状态校准','本月洞察','我的复盘','空白表示没有时长记录'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
+ a.run("periodReview('month','xp')");const html=a.run("el('modal').innerHTML");for(const label of ['七境投入','能量与节律','每日趋势','状态校准','本月发现','我的复盘','空白表示没有时长记录'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
 });
 
 test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
@@ -2887,4 +2887,18 @@ test('compact review and unified energy atlas preserve stored events and calibra
  assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
  a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
  a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);assert.match(html,/review-element-line/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
+});
+
+test('report headers and period segments match compact design without altering other dialogs',()=>{
+ const a=app(),before=a.json('state');
+ a.run("periodReview('week')");let html=a.run("el('modal').innerHTML");
+ for(const x of ['review-report-sheet','JOURNEY REFLECTION','report-periods','report-date-nav','本周','上周','本月','上月','report-top-summary'])assert.ok(html.includes(x),x);
+ assert.match(html,/aria-pressed="true" onclick="periodReview\('week','minutes'\)">本周/);
+ assert.match(html,/aria-label="上一周期" onclick="periodReview\('lastweek','minutes'\)"/);
+ a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/aria-label="下一周期" onclick="periodReview\('week','minutes'\)"/);
+ a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
+ for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
+ a.run("elementReport()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.report-segments\{display:grid;grid-template-columns:repeat\(var\(--report-columns\),minmax\(0,1fr\)\)/);
+ assert.deepEqual(a.json('state'),before);
 });
