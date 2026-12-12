@@ -3436,3 +3436,22 @@ test('Apple is the primary calendar entry and Google connection controls are col
  a.run('googleCalendarToggle({open:false})');assert.doesNotMatch(a.run('calendarView()'),/<details class="calendar-google-fold" open /);
  assert.equal(a.run('typeof connectCalendar'),'function');assert.equal(a.run('typeof loadGIS'),'function');
 });
+
+test('fixed calendar energy events fold by time without splitting the capsule or changing state',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,now=at(16),fixed={start:at(14,20),end:at(17,20),cat:0,fixed:true,foldKey:'course',html:'<div class=\"agenda-task\"><div class=\"agenda-title\"><span class=\"agenda-name-line\"><strong>小班理</strong></span><span class=\"agenda-meta\"><span>Google 日历</span></span></div></div>'};state.log=[{id:'a',type:'energy_event',date:b.day,time:at(15,20),energy:2,text:'课间休息'},{id:'b',type:'energy_event',date:b.day,time:at(15,35),energy:-3,text:'学生沟通'}]");
+ const before=a.json('state'),html=a.run('agendaTimelineRows([fixed],b,true,now)');
+ assert.match(html,/class="agenda-fixed-energy-fold"[^>]*ontoggle/);assert.doesNotMatch(html,/class="agenda-fixed-energy-fold"[^>]* open /);
+ assert.match(html,/期间能量事件 2 项/);assert.match(html,/Google 日历/);assert.match(html,/课间休息/);assert.match(html,/学生沟通/);assert.equal((html.match(/class="agenda-timed-row/g)||[]).length,1);assert.doesNotMatch(html,/agenda-energy-continuation|data-energy-id=/);assert.equal((html.match(/class="agenda-now-in-slot"/g)||[]).length,1);
+ assert.match(html,/energyEventForm\('a'\)/);assert.deepEqual(a.json('state'),before);
+ a.run("var key=JSON.stringify([b.day,'course']);var node={isConnected:true,dataset:{foldKey:key},open:false}");
+ for(let i=0;i<20;i++){a.run('node.open=true;rememberAgendaFixedEnergy(node)');assert.match(a.run('agendaTimelineRows([fixed],b,true,now)'),/class="agenda-fixed-energy-fold"[^>]* open /);a.run('node.open=false;rememberAgendaFixedEnergy(node)');assert.equal(a.run('agendaTimelineRows([fixed],b,true,now)'),html)}
+ assert.deepEqual(a.json('state'),before);
+});
+test('fixed energy groups reject overlapping schedules, crossing intervals and ending boundaries; normal tasks keep standalone events',()=>{
+ const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,now=at(18),fixed={start:at(14),end:at(17),cat:0,fixed:true,foldKey:'course',html:'COURSE'},event=(id,h,m=0,start=null)=>({id,type:'energy_event',date:b.day,time:at(h,m),energy:1,text:id,energyStartedAt:start});state.log=[event('inside',15),event('crossing',14,10,at(13,50)),event('boundary',17)]");
+ let html=a.run('agendaTimelineRows([fixed],b,false,now)');assert.match(html,/期间能量事件 1 项/);assert.match(html,/data-energy-id="crossing"/);assert.match(html,/data-energy-id="boundary"/);assert.doesNotMatch(html,/data-energy-id="inside"/);
+ html=a.run("agendaTimelineRows([fixed,{...fixed,foldKey:'other'}],b,false,now)");assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
+ html=a.run('agendaTimelineRows([{...fixed,fixed:false}],b,false,now)');assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
+ html=a.run('agendaTimelineRows([],b,false,now)');assert.match(html,/data-energy-id="inside"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);
+});
