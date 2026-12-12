@@ -1930,7 +1930,7 @@ test('energy event editor uses compact two-column editable event and time fields
  assert.match(html,/type="hidden" name="eventMode" value="point"/);assert.match(html,/id="energy-event-fields" class="energy-event-fields"/);assert.match(html,/name="eventTime" type="time"/);assert.match(html,/id="energy-event-start" hidden/);assert.match(html,/name="eventStart"[^>]*disabled/);
  assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
  assert.match(html,/energy-event-current flex between/);assert.match(html,/<span>当前剩余能量<\/span><strong>\d+(?:\.\d+)? \/ \d+(?:\.\d+)? EP<\/strong>/);
- const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> \/ \d+(?:\.\d+)? EP<\/small>/);assert.match(html,/仅记录实际感受，不创建任务、不结算奖励/);
+ const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> \/ \d+(?:\.\d+)? EP<\/small>/);assert.match(html,/仅记录实际感受，不额外结算奖励/);
  assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
