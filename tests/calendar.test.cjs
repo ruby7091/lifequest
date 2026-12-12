@@ -3367,3 +3367,19 @@ test('energy association summaries follow remembered behavior and explicit choic
  assert.deepEqual(a.json('boxes.map(x=>x.checked)'),[true,false]);assert.match(a.run('summary.textContent'),/运动/);
  a.run('boxes[0].checked=false;boxes[1].checked=true;energyEventBehaviorChanged(form);energyEventSyncBehaviors({form,value:"运动"})');assert.deepEqual(a.json('boxes.map(x=>x.checked)'),[false,true]);assert.match(a.run('summary.textContent'),/阅读/);
 });
+
+test('task association pickers are compact, direct and do not request actual quantity during planning',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10}];quickTaskForm()");
+ let html=a.run("el('modal').innerHTML");assert.match(html,/关联设置/);assert.match(html,/name="behaviorIds"/);assert.doesNotMatch(html,/确认选择|data-journey-quantity/);
+ a.run("taskForm(null,{...quickTaskDraft('阅读',30),behaviorIds:['read'],linkedJourneyId:'book'})");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" checked/);assert.match(html,/name="linkedJourneyId" value="book"/);assert.doesNotMatch(html,/data-journey-quantity/);
+ a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read'],linkedJourneyId:'book'}];taskCompletionForm('readtask')");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" checked/);assert.match(html,/data-journey-quantity ><span>实际完成量/);
+});
+test('task direct behavior and journey associations settle once, preserve history, and survive correction and undo',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10}];state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read'],linkedJourneyId:'book'}];var b=state.behaviors[0],p=state.journeys[0],day=date()");
+ assert.equal(a.run("complete('readtask',{minutes:30,energy:-2,linkedJourneyQuantity:2})"),true);assert.equal(a.run("behaviorSum(b,day,day,'count')"),1);assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),30);assert.equal(a.run('jdone(p)'),2);assert.deepEqual(a.json('state.log[0].behaviorIds'),['read']);
+ a.run("var id=state.log[0].id;state.tasks[0].behaviorIds=[]");assert.equal(a.run("behaviorSum(b,day,day,'count')"),1);assert.equal(a.run("editCompletion(id,{minutes:20,energy:-1,behaviorIds:[],linkedJourneyId:'book',linkedJourneyQuantity:1})"),true);assert.equal(a.run("behaviorSum(b,day,day,'count')"),0);assert.equal(a.run('jdone(p)'),1);
+ assert.equal(a.run("editCompletion(id,{minutes:20,energy:-1,behaviorIds:['read']})"),true);assert.equal(a.run("undoCompletion('readtask',id)"),true);assert.equal(a.run("behaviorSum(b,day,day,'count')"),0);assert.deepEqual(a.json('state.tasks[0].completionDraft.behaviorIds'),['read']);assert.equal(a.run("complete('readtask',{minutes:20,energy:-1})"),true);assert.equal(a.run("behaviorSum(b,day,day,'count')"),1);
+});
+test('direct task association deduplicates automatic task and focus behavior rules',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读',links:[{from:date(),config:blConfig({sources:['focus','task'],tasks:['readtask']})}]}];state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read']}];var b=state.behaviors[0],day=date();state.log=[{id:'focusone',type:'focus',date:day,taskId:'readtask',minutes:25,cat:1,text:'阅读',coins:0,xp:0}]");assert.equal(a.run("complete('readtask',{minutes:30,energy:-2})"),true);assert.equal(a.run("behaviorSum(b,day,day,'count')"),1);assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),30);
+});

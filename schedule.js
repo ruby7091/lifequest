@@ -423,11 +423,11 @@ function energyEventLinkPicker(kind,label,summary,body){
  return '<details class="energy-link-picker" data-energy-link="'+kind+'" ontoggle="energyEventLinkToggle(this)"><summary><span class="energy-link-label">'+esc(label)+'</span><span class="energy-link-value" data-energy-link-value>'+esc(summary||'未选择')+'</span><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="energy-link-options">'+body+'</div></details>';
 }
 function energyEventLinkToggle(node){if(!node.open)return;for(const other of node.closest?.('form')?.querySelectorAll?.('[data-energy-link]')||[])if(other!==node)other.open=false}
-function energyEventBehaviorMarkup(old=null){
+function energyEventBehaviorMarkup(old=null,explicit=false){
  const items=state.behaviors.filter(b=>!b.archived);if(!items.length)return '';
- const picked=energyEventBehaviorDefaults(old?.text||'',old?.date||date(),old);
+ const picked=explicit?energyEventBehaviorIds(old?.behaviorIds,old):energyEventBehaviorDefaults(old?.text||'',old?.date||date(),old);
  const summary=items.filter(b=>picked.includes(b.id)).map(b=>b.icon+' '+b.name).join('、');
- const body='<fieldset class="energy-event-behaviors"><legend class="energy-link-legend">可多选</legend>'+items.map(b=>'<label class="energy-link-option"><input type="checkbox" name="behaviorIds" value="'+esc(b.id)+'" '+(picked.includes(b.id)?'checked ':'')+'onchange="energyEventBehaviorChanged(this.form)"><span>'+esc(b.icon+' '+b.name)+'</span></label>').join('')+'</fieldset><button type="button" class="energy-link-confirm" onclick="this.closest(\'details\').open=false">确认选择</button>';
+ const body='<fieldset class="energy-event-behaviors" aria-label="关联行为（多选）">'+items.map(b=>'<label class="energy-link-option"><input type="checkbox" name="behaviorIds" value="'+esc(b.id)+'" '+(picked.includes(b.id)?'checked ':'')+'onchange="energyEventBehaviorChanged(this.form)"><span>'+esc(b.icon+' '+b.name)+'</span></label>').join('')+'</fieldset>';
  return energyEventLinkPicker('behavior','关联行为',summary,body);
 }
 function energyEventBehaviorSummary(form){
@@ -442,12 +442,12 @@ function energyEventSyncBehaviors(input){
  for(const box of form.querySelectorAll?.('input[name="behaviorIds"]')||[])box.checked=selected.includes(box.value);
  energyEventBehaviorSummary(form);
 }
-function energyEventJourneyMarkup(id='',day=date(),qty=''){
+function energyEventJourneyMarkup(id='',day=date(),qty='',planning=false){
  const eligible=state.journeys.filter(p=>journeyLinkProject(p.id,day,id)),p=eligible.find(p=>p.id===id),selected=p?.id||'',quantity=!!p&&journeyLinkUnit(p)==='quantity';
  if(!eligible.length)return energyEventLinkPicker('journey','关联旅程','','<p class="muted energy-link-empty">暂无可关联旅程</p>');
  const options=[['','不关联旅程'],...eligible.map(x=>[x.id,x.name])];
  const body='<input type="hidden" name="linkedJourneyId" value="'+esc(selected)+'">'+options.map(([v,name])=>'<button type="button" class="energy-link-option energy-link-journey-option" data-energy-journey-id="'+esc(v)+'" aria-pressed="'+(v===selected)+'" onclick="energyEventChooseJourney(this)"><span class="energy-link-radio" aria-hidden="true"></span><span>'+esc(name)+'</span></button>').join('');
- return energyEventLinkPicker('journey','关联旅程',p?.name,body)+'<label class="energy-link-quantity" data-journey-quantity '+(quantity?'':'hidden')+'><span>实际完成量</span><input name="linkedJourneyQuantity" aria-label="实际完成量" type="number" min="0" max="100000" step="0.01" value="'+esc(quantity?qty:'')+'" placeholder="选填" '+(quantity?'':'disabled')+'><small data-energy-journey-unit>'+esc(quantity?p.unit:'')+'</small></label><p class="muted energy-link-time-hint" data-energy-journey-time '+(p&&!quantity?'':'hidden')+'>自动累计实际活动时长，请记录时间段。</p>';
+ return energyEventLinkPicker('journey','关联旅程',p?.name,body)+(planning?'':'<label class="energy-link-quantity" data-journey-quantity '+(quantity?'':'hidden')+'><span>实际完成量</span><input name="linkedJourneyQuantity" aria-label="实际完成量" type="number" min="0" max="100000" step="0.01" value="'+esc(quantity?qty:'')+'" placeholder="选填" '+(quantity?'':'disabled')+'><small data-energy-journey-unit>'+esc(quantity?p.unit:'')+'</small></label><p class="muted energy-link-time-hint" data-energy-journey-time '+(p&&!quantity?'':'hidden')+'>自动累计实际活动时长。</p>');
 }
 function energyEventRefreshJourney(form){
  const field=form?.elements?.linkedJourneyId;if(!field)return;
@@ -464,6 +464,23 @@ function energyEventChooseJourney(button){
 }
 function energyEventLinkSettings(old,day){
  return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(old)||energyEventLinkPicker('behavior','关联行为','','<p class="muted energy-link-empty">暂无可关联行为</p>'))+energyEventJourneyMarkup(old?.linkedJourneyId||'',day,old?.linkedJourneyQuantity??'')+'</section>';
+}
+function taskLinkSettings(t={},day=date(),planning=false){
+ return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(t,true)||energyEventLinkPicker('behavior','关联行为','','<p class="muted energy-link-empty">暂无可关联行为</p>'))+energyEventJourneyMarkup(t.linkedJourneyId||'',day,t.linkedJourneyQuantity??'',planning)+'</section>';
+}
+function taskBehaviorSelection(form,old={}){
+ const boxes=[...form?.querySelectorAll?.('input[name="behaviorIds"]')||[]];
+ if(!boxes.length)return Array.isArray(old?.behaviorIds)?energyEventBehaviorIds(old.behaviorIds,old):undefined;
+ const archived=(old?.behaviorIds||[]).filter(id=>state.behaviors.some(b=>b.id===id&&b.archived));
+ return energyEventBehaviorIds([...archived,...boxes.filter(x=>x.checked).map(x=>x.value)],old);
+}
+function taskLinkDraft(form,old={}){
+ const ids=taskBehaviorSelection(form,old),field=form?.elements?.linkedJourneyId;
+ return {...(ids!==undefined?{behaviorIds:ids}:{}),linkedJourneyId:field?journeyLinkProject(field.value,date(),old.linkedJourneyId||'')?.id||'':old.linkedJourneyId||''};
+}
+function taskCompletionAssociations(t,day,d=correctionDraft(t)){
+ const ids=Array.isArray(d.behaviorIds)?energyEventBehaviorIds(d.behaviorIds,d):energyEventBehaviorIds(t.behaviorIds);
+ return {...t,...d,behaviorIds:ids,linkedJourneyId:journeyCompletionLinkDefault(t,day,d)};
 }
 function energyEventFormBehaviors(form,old){
  if(!form?.querySelectorAll)return undefined;
