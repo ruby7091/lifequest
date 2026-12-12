@@ -3645,3 +3645,12 @@ test('quick add labels use consistent action names and retain original destinati
  assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="journeyForm\(\)"/);assert.match(html,/switchPage\([^)]*behavior[^)]*\)/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('reward ledger periods, signed amounts, chart totals and filters are read-only',()=>{
+ const a=app();a.run("state.log=[{date:'2026-12-12',text:'工作',coins:87,xp:72,cat:0},{date:'2026-12-12',text:'午饭',coins:0,xp:0},{date:'2026-12-12',text:'兑换',coins:-50,xp:0},{date:'2026-12-12',text:'旧记录',coins:5,xp:3},{date:'2026-12-11',text:'阅读',coins:15,xp:14,cat:1},{date:'2026-12-06',text:'备课',coins:20,xp:10,cat:0},{date:'2026-11-30',text:'专注',coins:4,xp:2,cat:6},{date:'2026-12-13',text:'未来',coins:100,xp:100,cat:0}]");
+ const before=a.json('state'),today=a.json("rewardLedgerData('today','2026-12-12')");assert.deepEqual([today.income,today.expense,today.xp,today.rows.length],[92,50,75,3]);assert.equal(today.values[7].coins,5);assert.equal(today.values[7].xp,3);
+ assert.equal(a.run("rewardLedgerData('week','2026-12-12').income"),107);assert.equal(a.run("rewardLedgerData('lastweek','2026-12-12').income"),24);assert.equal(a.run("rewardLedgerData('month','2026-12-12').income"),127);
+ const donut=a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-12'),'coins')");assert.match(donut,/reward-ledger-7/);assert.match(donut,/获得金币 92/);assert.match(a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-10'),'xp')"),/暂无/);
+ a.run("var ledgerOriginalNow=Date.now;Date.now=()=>+new Date(2026,11,12,12);rewardLedger('today','coins','spend')");const m=a.run("el('modal').innerHTML");assert.match(m,/奖励流水/);assert.match(m,/兑换/);assert.doesNotMatch(m,/午饭|旧记录|>工作</);assert.match(m,/获得金币/);assert.match(m,/上周/);assert.match(m,/本月/);a.run("Date.now=ledgerOriginalNow");
+ const profile=a.run('profileView()');assert.match(profile,/onclick="rewardLedger\(\)">奖励流水/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
+});
