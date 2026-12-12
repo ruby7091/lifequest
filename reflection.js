@@ -73,7 +73,7 @@ function lifeSourceLabel(e){return e.review?'复盘':e.kind==='journey'?(e.journ
 function lifeCardEdit(label,fn,args,icon='pencil'){if(!args.every(x=>typeof x==='string'&&(/^[a-z0-9]+$/i.test(x)||/^\d{4}-\d{2}-\d{2}$/.test(x))))return '';return '<button type="button" class="life-card-edit" aria-label="'+esc(label)+'" title="'+esc(label)+'" onclick="'+fn+'('+args.map(x=>"'"+x+"'").join(',')+')">'+journalIcon(icon)+'</button>'}
 function lifeCard(e){
  const label=lifeSourceLabel(e)+(e.also?' · 专注':''),isFocus=e.edit==='focus'||e.kind==='focus',focus=isFocus?e.focusRecord:null;
- const source=e.kind==='journey'?'<span class="life-journey-source '+(e.journeyKind==='daily'?'daily':'long')+'">'+(e.journeyKind==='daily'?'每日':'长期')+'</span>': '<span>'+esc(label)+'</span>';
+ const source=e.kind==='journey'?'<span>'+(e.journeyKind==='daily'?'每日':'长期')+'</span>': '<span>'+esc(label)+'</span>';
  const meta=source+(e.kind==='journey'&&e.also?'<span>专注</span>':'')+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?'<span>'+esc(state.cats[e.cat])+'</span>':'')+(focus?journalInlineMood(focus.focusMood):'');
  const metrics=journalInlineDuration(e.minutes)+(Number.isFinite(e.initial)?'<span class="life-inline-initial">起始 '+esc(jf(e.initial))+' EP</span>':'')+(Number.isFinite(e.energy)||Number.isFinite(e.estimatedEnergy)?journalEnergy(e):'');
  const detail=focus?journalFocusDetail(focus,{showJourney:false}):'';
