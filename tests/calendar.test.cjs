@@ -2379,7 +2379,7 @@ test('home tools use a toolbox icon and retain only calendar and reminders impor
  assert.match(a.run('homeToolsButton()'),/aria-label="导入与工具"/);
  assert.match(a.run('homeToolsButton()'),/<rect x="4" y="7" width="16" height="13"/);
  a.run('homeSources()');const html=a.run("el('modal').innerHTML");
- assert.match(html,/Google 日历/);assert.match(html,/苹果提醒事项/);
+ assert.match(html,/日历导入/);assert.match(html,/苹果提醒事项/);const calendar=a.run('calendarView()');assert.match(calendar,/Google 日历/);assert.match(calendar,/苹果日历/);
  assert.doesNotMatch(html,/journeyBoundaryForm|调整旅程时间|随记/);
 });
 
