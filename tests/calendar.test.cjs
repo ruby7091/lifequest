@@ -1465,10 +1465,11 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
  for(const name of ['index.html','journey-garden.js','journal-layout.js','manual-focus.js'])assert.doesNotMatch(fs.readFileSync(require.resolve('../'+name),'utf8'),/🍅/);
 });
 
-test('home add menu creates journeys without duplicate manual focus or Apple reminders import',()=>{
+test('home add menu and journey heading create journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
  assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>能量调整<\/span>/);assert.match(v,/行为观察/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
- assert.doesNotMatch(a.run('journeyView()'),/onclick="journeyForm\(\)"|＋ 新旅程/);
+ assert.match(a.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);
+ const empty=app();empty.run('state.journeys=[]');assert.match(empty.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);assert.doesNotMatch(empty.run('journeyView()'),/data-journey-fold-all/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
  assert.deepEqual(a.json('state'),before);
  const p=a.json('state.journeys[0]');a.run('journeyForm('+JSON.stringify(p.id)+')');assert.match(a.run("el('modal').innerHTML"),/旅程设置/);
