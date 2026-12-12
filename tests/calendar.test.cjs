@@ -3543,7 +3543,7 @@ test('actual period records migrate without fabricated ends, round trip, prevent
  c.run('clearCycle()');assert.deepEqual(c.json('state.rhythm.ends'),{});assert.deepEqual(c.json('state.rhythm.starts'),[]);
 });
 test('start and end controls prevent duplicates and support missing prior end after full cycle',()=>{
- const a=app();a.run("state.rhythm.cycle={enabled:true,start:'',length:28,bleed:5};state.rhythm.starts=[];state.rhythm.ends={}");
+ const a=app();a.context.FormData=class {constructor(target){this.data=target.data}get(k){return this.data[k]??null}};a.run("state.rhythm.cycle={enabled:true,start:'',length:28,bleed:5};state.rhythm.starts=[];state.rhythm.ends={}");
  assert.equal(a.run('recordStart()'),true);assert.equal(a.run('recordStart()'),false);assert.equal(a.run('state.rhythm.starts.length'),1);
  assert.equal(a.run('rhythmPeriodEndForm()'),true);assert.match(a.run("el('modal').innerHTML"),/实际出血最后一天/);
  a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{end:date()}}})");
