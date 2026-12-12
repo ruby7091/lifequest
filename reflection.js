@@ -98,7 +98,7 @@ function atlasPeriod(mode,today=date()){const n=jord(today);if(mode==='7days'||m
 const atlasMetrics=[['average','单次平均'],['total','累计变化'],['per30','每30分钟']];
 function reviewSampleSource(l){
  if(l.type==='energy_event'||l.type==='behavior_activity'||l.type==='behavior')return 'subjective';
- if(l.type==='task'&&l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel))return 'subjective';
+ if((l.type==='task'||l.type==='focus'&&l.journeyId)&&l.energySource!=='estimate'&&l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel))return 'subjective';
  if(l.type==='focus'&&l.journeyId||l.type==='task'&&l.energySource==='estimate')return 'estimate';
  return 'other';
 }

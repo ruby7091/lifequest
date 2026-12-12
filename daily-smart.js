@@ -61,8 +61,8 @@ function nonlinearEnergy(base,minutes=null){
  return magnitude===0?0:Math.sign(base)*magnitude;
 }
 function completionFeelingEnergy(level,minutes){return nonlinearEnergy(energyFeelingBase(level),minutes)}
-// Journey focus uses its configured intensity, not an end-of-activity net feeling.
-function journeyFocusEnergy(level,minutes){return epRound(Math.max(-200,Math.min(200,(levels.some(x=>x[0]===Number(level))?Number(level):0)*Math.max(0,Math.min(1440,Number(minutes)||0))/30)))}
+// Journey focus shares the actual net-feeling model used by task completion.
+function journeyFocusEnergy(level,minutes){return journeyEnergyLevel(level)===null?undefined:completionFeelingEnergy(Number(level),minutes)}
 function completionEstimate(t,m){return t.energyMode==='manual'?epRound(Math.max(-200,Math.min(200,Number(t.energy)||0))):energyOf({...t,minutes:m})}
 function completionEnergyResult(t,m,mode='estimate',draft={}){let manual=t.energyMode==='manual',selected=completionFeelings.some(x=>String(x[0])===String(mode)),restored=mode==='restored'&&Number.isFinite(draft.energy),energy=manual?completionEstimate(t,m):selected?completionFeelingEnergy(Number(mode),m):restored?draft.energy:completionEstimate(t,m);return {energy:epRound(energy),calibrate:!manual&&autoCalibrationEnabled()&&m>0&&(selected||restored&&draft.calibrate===true),...(!manual&&!selected&&!restored?{energySource:'estimate'}:{}),...(!manual&&selected?{energyModel:1,energyFeedbackLevel:Number(mode)}:!manual&&restored&&draft.energyModel===1&&completionFeelings.some(([v])=>v===draft.energyFeedbackLevel)?{energyModel:1,energyFeedbackLevel:draft.energyFeedbackLevel}:{})}}
 function completionDurationDefaults(t,day,p=anyPendingActual(t),d=correctionDraft(t)){
