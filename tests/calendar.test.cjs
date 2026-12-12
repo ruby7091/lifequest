@@ -3405,3 +3405,15 @@ test('apple and Google calendar identical events share a preview and do not dupl
 test('apple all-day and overnight events are normalized to local-day overlap',()=>{
  const a=app();a.run("var d=date(),next=addPlanDays(d,1),prev=addPlanDays(d,-1);appleCalendarLoad(JSON.stringify([{title:'全天',start:d,end:next,allDay:true},{title:'跨日',start:new Date(prev+'T23:30:00').toISOString(),end:new Date(d+'T01:00:00').toISOString()}]))");assert.deepEqual(a.json('appleCalendarEvents().map(x=>[x.title,x.minutes])'),[['全天',0],['跨日',60]]);
 });
+
+test('apple calendar preview selects nearest event date when today is empty and keeps mobile filters compact',()=>{
+ const a=app();a.run("var d=date(),next=addPlanDays(d,1),later=addPlanDays(d,3),at=(d,h)=>new Date(d+'T'+h+':00').toISOString();appleCalendarLoad(JSON.stringify([{title:'课程',calendar:'线下课',start:at(next,'09:00'),end:at(next,'12:00')},{title:'阅读',calendar:'学习',start:at(later,'10:00'),end:at(later,'11:00')}]))");
+ assert.equal(a.run('appleCalendarSession.day'),a.run('next'));assert.equal(a.run('todayCalendarEvents().length'),0);
+ a.run('appleCalendarView()');const html=a.run("el('modal').innerHTML");assert.match(html,/class="apple-calendar-filters"/);assert.match(html,/class="apple-calendar-date"/);assert.match(html,/09:00–12:00/);assert.match(html,/180 分钟/);assert.match(html,/1 项 \/ 共 2 项/);assert.match(html,/<details id="apple-calendar-manual">/);
+ a.run("appleCalendarSelectScope('学习')");assert.equal(a.run('appleCalendarSession.day'),a.run('later'));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.apple-calendar-filters\{[^}]*repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/\.apple-calendar-date input\[type=date\]\{[^}]*min-width:0!important/);
+});
+test('Apple localized all-day text and inclusive last-second endings do not lose events',()=>{
+ const a=app();a.run("var d=date(),at=h=>new Date(d+'T'+h).toISOString();appleCalendarLoad(JSON.stringify([{title:'全天',allDay:'是',start:at('00:00:00'),end:at('23:59:59')},{title:'课程',allDay:'否',start:at('09:00:00'),end:at('12:00:00')}]))");
+ assert.deepEqual(a.json('appleCalendarEvents().map(e=>[e.title,e.allDay,e.minutes])'),[['全天',true,0],['课程',false,180]]);
+});
