@@ -535,7 +535,7 @@ test('journey page separates labels, full dates, progress and actions without ch
  const before=a.json('state'),forecast=a.json('jforecast(state.journeys[0])'),view=a.run('journeyView()');
  assert.match(view,/<small>预计完成<\/small><strong class="journey-date">\d{4}-\d{2}-\d{2}<\/strong>/);
  assert.match(view,/<strong class="journey-hours">1\.5 <span>h<\/span><\/strong>/);
- assert.match(view,/75%/);assert.match(view,/已记录 0 h/);
+ assert.match(view,/75%/);assert.match(view,/<small>已记录<\/small><strong class="journey-hours">0 <span>h<\/span><\/strong>/);
  assert.match(view,/计划节奏/);assert.match(view,/每周 3 单元/);assert.match(view,/journey-next-head/);
  assert.match(view,/journeyStart\('journey'\)/);assert.match(view,/journeyRecordForm\('journey'\)/);assert.match(view,/journeyHistory\('journey'\)/);assert.match(view,/class="journey-plan"/);
  assert.deepEqual(a.json('state'),before);assert.deepEqual(a.json('jforecast(state.journeys[0])'),forecast);
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.19\.7/);
+ assert.match(html,/journey\.js\?v=0\.20\.2-ui6/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -3090,4 +3090,23 @@ test('focus studio places collapsible draft above clock and keeps pending record
  assert.match(v,/oninput="focusDraft\(this.value\)"/);
  assert.match(html,/\.focus-reward-line\{font-size:12px;[^}]*margin-bottom:8px/);
  a.run("focusDraft('保留灵感')");assert.match(a.run('focusView()'),/focus-note-fold" open/);assert.match(a.run('focusView()'),/保留灵感/);
+});
+
+test('journey review precedes collapsible active projects; seed summary follows real garden state without revealing mature form',()=>{
+ const a=app();
+ a.run("state.journeys=[{...journeyDefault('First'),id:'first',total:12,baseline:3},{...journeyDefault('Recent'),id:'recent',plant:'phoenix',total:10,baseline:5,records:[{day:date(),minutes:30,quantity:1}]},{...journeyDefault('Rest'),id:'rest',paused:true,total:10},{...journeyDefault('Done'),id:'done',total:10,baseline:10}]");
+ const before=a.json('state'),view=a.run('journeyView()');
+ for(const [x,y] of [['class="garden-tools"','学习复盘'],['学习复盘','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
+ assert.match(view,/2 个进行中/);assert.match(view,/data-journey-fold="first" data-fold-open="false"/);assert.match(view,/data-journey-fold="recent" data-fold-open="true" open/);
+ const summaries=[...view.matchAll(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/g)].map(x=>x[0]);assert.equal(summaries.length,2);
+ assert.match(summaries[0],/向日葵 · 展叶 3\/6/);assert.match(summaries[1],/不死鸟 · 成形 4\/6/);assert.match(summaries[1],/生机盎然|状态稳定|需要滋养|成长暂缓|进入休眠/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
+ assert.match(view,/garden-minimal/);assert.match(view,/journeyStart\('recent'\)/);assert.match(view,/journeyForm\('recent'\)/);assert.match(view,/成长花园/);
+ a.run("journeyFoldPreferences().set('first',true);journeyFoldPreferences().set('recent',false);journeySaveFolds();journeyFoldPrefs=null");
+ assert.match(a.run('journeyView()'),/data-journey-fold="first" data-fold-open="true" open/);assert.match(a.run('journeyView()'),/data-journey-fold="recent" data-fold-open="false"/);assert.deepEqual(a.json('state'),before);
+});
+test('journey bulk folding changes only display preferences and survives subsequent rendering',()=>{
+ const a=app();a.run("state.journeys=[{...journeyDefault('One'),id:'one',total:10},{...journeyDefault('Two'),id:'two',total:10}];var cards=[{open:true,dataset:{journeyFold:'one',foldOpen:'true'}},{open:false,dataset:{journeyFold:'two',foldOpen:'false'}}],btn={textContent:'',closest:()=>root},root={querySelector:()=>btn,querySelectorAll:()=>cards}");
+ a.run('journeyFoldAll(btn)');assert.deepEqual(a.json('cards.map(c=>c.open)'),[false,false]);assert.equal(a.run('btn.textContent'),'全部展开');
+ a.run('journeyFoldAll(btn)');assert.deepEqual(a.json('cards.map(c=>c.open)'),[true,true]);assert.equal(a.run('btn.textContent'),'全部折叠');
+ a.run('journeyFoldPrefs=null');assert.match(a.run('journeyView()'),/data-journey-fold="two" data-fold-open="true" open/);
 });
