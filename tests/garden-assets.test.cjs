@@ -43,3 +43,30 @@ test('art stays hidden before maturity and is shared by mature surfaces without 
  b.run("gardenArtAssets.rose='assets/garden/snowdrop.svg';state.gardenUnlocked=['rose'];state.gardenCollection=[];gardenShop()");assert.doesNotMatch(b.run("el('modal').innerHTML"),art);
  b.run("state.gardenCollection=['rose'];gardenShop()");assert.match(b.run("el('modal').innerHTML"),art);
 });
+
+test('all registered illustrations reveal only at maturity, retain species IDs and show in the correct collection surfaces',()=>{
+ const a=app(),ids=a.json('Object.keys(gardenArtAssets)');
+ assert.equal(ids.length,11);
+ for(const id of ids){
+  const path='assets/garden/'+id+'.svg',markup=read(path);
+  assert.match(markup,/<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96">/);
+  assert.match(markup,/<title>[^<]+<\/title>/);
+  assert.doesNotMatch(markup,/<script|<foreignObject|\son\w+\s*=|\b(?:href|src)\s*=/i);
+  assert.ok(markup.endsWith('</svg>\n'));
+  const q=JSON.stringify(id);
+  a.run("var p={...journeyDefault(),plant:"+q+",total:10,baseline:9,start:'2020-01-01',gardenSince:'2020-01-01',records:[]};state.journeys=[p];state.gardenCollection=[];state.gardenPending=[]");
+  assert.ok(!a.run('gardenCard(p)').includes(path));
+  assert.ok(!a.run('gardenPlantField(p,true)').includes(path));
+  assert.ok(!a.run("journeyProjectSummary(p,{done:9},90)").includes(path));
+  a.run('gardenDex()');assert.ok(!a.run("el('modal').innerHTML").includes(path));
+  a.run('p.baseline=10;save()');
+  assert.ok(a.run('gardenCard(p)').includes(path));assert.ok(a.run('gardenPlantField(p,true)').includes(path));
+  assert.ok(a.run("journeyProjectSummary(p,{done:10},100)").includes(path));
+  a.run('gardenDex()');assert.ok(a.run("el('modal').innerHTML").includes(path));
+  if(a.run('gardenSpeciesRow('+q+')[3]')===-2){
+   a.run('gardenShop()');assert.ok(a.run("el('modal').innerHTML").includes(path));
+  }
+  const restored=app(a.json('state'));assert.equal(restored.run('state.journeys[0].plant'),id);
+  assert.ok(restored.json('state.gardenCollection').includes(id));assert.ok(restored.run('gardenCard(state.journeys[0])').includes(path));
+ }
+});
