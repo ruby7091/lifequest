@@ -498,8 +498,9 @@ button.ghost.task-schedule{width:44px;min-width:44px;height:44px;min-height:44px
  /* The moving NOW line only; do not thicken planned or completed task rails. */
 .agenda-timeline{--agenda-axis-past:#b7b7b4;--agenda-axis-future:var(--muted);--agenda-axis-past-tint:#dededb;--agenda-now-color:#a52837}
 .agenda-marker.now{min-height:36px;align-items:center}.agenda-marker.now .agenda-marker-time{font-size:13px;font-weight:700;color:var(--agenda-now-color)}
-.agenda-marker.now .agenda-marker-rail{position:relative;align-self:stretch}.agenda-marker.journey-wake .agenda-marker-rail i,.agenda-marker.now .agenda-marker-rail i{width:10px;height:10px;border-radius:50%;box-shadow:none;z-index:1}
-.agenda-marker.now .agenda-marker-rail i{background:var(--agenda-now-color)}
+.agenda-marker.now .agenda-marker-rail{position:relative;align-self:stretch}.agenda-marker.journey-wake .agenda-marker-rail i,.agenda-marker.journey-sleep .agenda-marker-rail i,.agenda-marker.now .agenda-marker-rail i{border-radius:50%;box-shadow:none;z-index:1}
+.agenda-marker.journey-wake .agenda-marker-rail i,.agenda-marker.journey-sleep .agenda-marker-rail i{width:8px;height:8px}
+.agenda-marker.now .agenda-marker-rail i{width:10px;height:10px;background:var(--agenda-now-color)}
  .agenda-marker.now .agenda-marker-label{display:flex;align-items:center;gap:0;padding:0;border:0;color:var(--agenda-now-color);font-size:13px;font-weight:700;white-space:nowrap;position:relative}
 .agenda-now-in-slot{position:absolute;top:var(--now-position);left:calc(var(--agenda-time-width) + var(--agenda-gap));width:0;height:0;border:0;pointer-events:none;z-index:3}
 .agenda-current-slot .agenda-content{position:relative;z-index:4}
