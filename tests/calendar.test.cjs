@@ -57,7 +57,7 @@ function app(initial) {
     navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
   context.window=context;context.globalThis=context;context.scrollTo=()=>{};
   vm.createContext(context);
-  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js','drive-auto.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','patterns.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js','drive-auto.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.8/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.1/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.8');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.8');
+ assert.equal(a.run('APP_VERSION'),'0.19.1');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.1');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.8/);
+ assert.match(sw,/lifequest-v19\.1/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2939,4 +2939,18 @@ test('element and historical energy reports share header and segmented period st
  for(const x of ['history-energy-report-sheet','HISTORICAL ENERGY ANALYSIS','report-periods','report-date-range','近7天','近30天','能量趋势'])assert.ok(html.includes(x),x);
  assert.match(html,/aria-pressed="true" onclick="energyReport\(30\)">近30天/);
  assert.deepEqual(a.json('state'),before);
+});
+
+test('activity observation uses actual clock and excludes unknown time',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.behaviors=[];delete state.rhythm.days[d];state.log=[{id:'a',type:'energy_event',date:d,text:'散步',energy:5,time:at('09:00'),energyStartedAt:at('08:30')},{id:'b',type:'energy_event',date:d,text:'散步',energy:-2,time:at('16:00')},{id:'c',type:'task',date:d,text:'阅读',cat:1,minutes:30,energy:-1,time:at('19:00')},{id:'d',type:'focus',date:d,text:'阅读',cat:1,minutes:30,energy:-1,source:'manual',time:at('19:00')},{id:'e',type:'task',date:d,text:'备课',cat:0,minutes:30,energy:-3,time:at('19:00'),actualPlacement:{start:at('10:00'),end:at('10:30'),kind:'actual'}}]");
+ const rows=a.json('reviewEnergySamples(d,d)');assert.equal(rows.find(x=>x.id==='a').timeKind,'range');assert.equal(rows.find(x=>x.id==='b').timeKind,'point');assert.equal(rows.find(x=>x.id==='c').at,null);assert.equal(rows.find(x=>x.id==='d').at,null);assert.equal(rows.find(x=>x.id==='e').at,a.run("at('10:00')"));
+ const z=a.json("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples)");assert.equal(z.stats.median,1.5);assert.equal(z.stats.min,-2);assert.equal(z.stats.max,5);assert.equal(z.timedCount,2);assert.equal(z.slots[0].average,5);assert.equal(z.slots[1].average,-2);assert.equal(z.contextCount,0);
+});
+test('activity pre-state reconstructs capped ledger with calibration; ambiguous clocks omitted',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.behaviors=[];state.rhythm.days[d]={initial:20,cap:30,adjust:0};state.log=[{id:'event',type:'energy_event',date:d,text:'散步',energy:6,time:at('10:00'),energyStartedAt:at('09:00')},{id:'cal',type:'energy_calibration',date:d,energy:-22,time:at('08:30')},{id:'rest',type:'energy_event',date:d,text:'休息',energy:20,time:at('08:00')}]");
+ const before=a.json('state'),z=a.json("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples)");assert.equal(z.contextCount,1);assert.equal(z.bands[0].average,6);assert.equal(z.bands[0].count,1);
+ a.run("energyAtlasDetail('30days','all','average','all',reviewEnergyAtlas(atlasPeriod('30days').from,atlasPeriod('30days').to).findIndex(g=>g.name==='散步'))");const html=a.run("el('modal').innerHTML");
+ for(const label of ['ACTIVITY ENERGY PROFILE','恢复占比','变化与稳定性','不同时段的能量变化','活动前能量状态','数据来源与口径'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
+ a.run("state.log.push({id:'unknown',type:'task',date:d,energy:-1})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
+ a.run("state.log.pop();state.log.push({id:'tie',type:'energy_event',date:d,energy:1,time:at('09:00')})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
 });
