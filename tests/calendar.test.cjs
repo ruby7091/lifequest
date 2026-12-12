@@ -748,7 +748,7 @@ test('seasonal seed choices follow inner seasons, not visual theme; existing spe
 });
 test('timer-first view keeps countdown, presets, subject settings, notes and history; active sessions lock changes',()=>{
  const a=app();a.run("state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.noteDraft='';state.tasks=[{id:'study',...quickTaskDraft('阅读',30),cat:4,done:'',planDay:date(),planInbox:false}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}]");
- let v=a.run('focusView()');assert.match(v,/id="clock">25:00/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('id="clock"')<v.indexOf('专注随手记'));assert.doesNotMatch(v,/id="duration"/);
+ let v=a.run('focusView()');assert.match(v,/id="clock">25:00/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('专注随手记')<v.indexOf('id="clock"'));assert.doesNotMatch(v,/id="duration"/);
  assert.equal(a.run("applyFocusSettings(45,'task:study',0)"),true);assert.deepEqual(a.json('[state.timer.duration,state.timer.remaining,state.timer.cat,state.timer.task,state.timer.journeyId]'),[45,2700,4,'study','']);
  assert.equal(a.run("applyFocusSettings(30,'journey:learn',0)"),true);assert.deepEqual(a.json('[state.timer.cat,state.timer.task,state.timer.journeyId]'),[1,'','learn']);
  a.run("state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留笔记'");assert.equal(a.run("applyFocusSettings(25,'',3)"),false);assert.equal(a.run('focusLocked()'),true);v=a.run('focusView()');assert.match(v,/已暂停/);assert.match(v,/id="clock">10:00/);assert.match(v,/继续/);assert.match(v,/保留笔记/);assert.match(v,/focus-note-fold" open/);
@@ -1392,7 +1392,7 @@ test('focus studio compact layout avoids duplicate subject and groups stats with
 
 test('focus primary action is centered and unifies pause and end',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
- assert.ok(html.includes(".focus-controls{display:flex;justify-content:center;align-items:center}.focus-controls .focus-start{width:60%;min-width:0;padding-inline:8px}"));
+ assert.ok(html.includes(".focus-controls{display:flex;justify-content:center;align-items:center;margin-top:9px;margin-bottom:5px}.focus-controls .focus-start{width:100%;min-width:0;padding-inline:8px}"));
  assert.match(a.run('focusView()'),/class="primary focus-start" onclick="focusControl\(\)"/);assert.doesNotMatch(a.run('focusView()'),/focus-reset|focus-finish|resetTimer/);
 });
 
@@ -3079,4 +3079,15 @@ test('completion plan uses exact saved range, custom derives duration, and only 
  }finally{a.run('Date.now=oldNow')}
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.completion-time \.actual-minutes-inline>input\{[^}]*width:60px;[^}]*height:34px;[^}]*border-radius:999px;text-align:center/);
+});
+
+test('focus studio places collapsible draft above clock and keeps pending records below stats',()=>{
+ const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("state.timer.noteDraft='';state.log=[{id:'pending',type:'focus',date:date(),minutes:20,notePending:true}]");
+ const v=a.run('focusView()');
+ for(const [first,second] of [['class="focus-subject"','专注随手记'],['专注随手记','id="clock"'],['id="clock"','class="focus-presets"'],['class="focus-presets"','class="focus-controls"'],['class="focus-controls"','id="focus-reward-line"'],['id="focus-reward-line"','class="focus-stats"'],['class="focus-stats"','补充最近的专注记录']]){assert.ok(v.indexOf(first)>=0&&v.indexOf(first)<v.indexOf(second))}
+ assert.match(v,/class="focus-note-fold" >/);
+ assert.match(v,/oninput="focusDraft\(this.value\)"/);
+ assert.match(html,/\.focus-reward-line\{font-size:12px;[^}]*margin-bottom:8px/);
+ a.run("focusDraft('保留灵感')");assert.match(a.run('focusView()'),/focus-note-fold" open/);assert.match(a.run('focusView()'),/保留灵感/);
 });
