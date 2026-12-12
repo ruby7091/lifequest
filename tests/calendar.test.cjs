@@ -740,7 +740,7 @@ test('focus archive emphasizes subject, duration, time and note; old records sta
 });
 
 test('seasonal seed choices follow inner seasons, not visual theme; existing species survive season changes',()=>{
- const a=app();assert.deepEqual(a.json("[-1,0,1,2,3].map(i=>gardenSeedChoices(i).map(r=>r[0]))"),[['bamboo','cactus','pine','fern','ivy'],['plum','camellia','snowdrop'],['tulip','cherry','daisy','lilyofthevalley','peony','wisteria'],['sunflower','lotus','lavender','hydrangea','gardenia','jasmine','lily'],['oak','maple','chrysanthemum','osmanthus']]);
+ const a=app();assert.deepEqual(a.json("[-1,0,1,2,3].map(i=>gardenSeedChoices(i).map(r=>r[0]))"),[['bamboo','cactus','pine','fern','ivy','snakeplant','monstera'],['plum','camellia','snowdrop','wintersweet','narcissus','cyclamen','christmasrose'],['tulip','cherry','daisy','lilyofthevalley','peony','wisteria','magnolia'],['sunflower','lotus','lavender','hydrangea','gardenia','jasmine','lily'],['oak','maple','chrysanthemum','osmanthus','spiderlily','cottonrose','cosmos']]);
  a.run("state.rhythm.cycle.enabled=false;state.themeMode='summer'");assert.equal(a.run('gardenSeedSeason()'),-1);assert.match(a.run("gardenPlantField(journeyDefault())"),/常青专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/向日葵/);
  a.run("state.rhythm.cycle.enabled=true;state.rhythm.days[date()]={...dayRecord(),season:'1'}");assert.equal(a.run('gardenSeedSeason()'),1);assert.match(a.run("gardenPlantField(journeyDefault())"),/春季专属种子/);assert.doesNotMatch(a.run("gardenPlantField(journeyDefault())"),/仙人掌/);
  a.run("state.journeys[0].plant='cactus';state.journeys[0].seedSeason=-1");assert.match(a.run("gardenPlantField(state.journeys[0],true)"),/仙人掌/);assert.doesNotMatch(a.run("gardenPlantField(state.journeys[0],true)"),/name="plant"/);
@@ -1403,7 +1403,7 @@ test('tomato half-units, atomic spending, and permanent seed unlocks survive mig
  const b=app(a.json('state'));assert.equal(b.run('tomatoCount()'),0.5);assert.ok(b.run('state.gardenUnlocked.includes("coral")'));
 });
 test('all species use unique mature emoji and appropriate six-stage category copy; no icons before completion',()=>{
- const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,63);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
+ const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,73);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
  assert.equal(Object.keys(templates).length,9);for(const r of rows){const t=templates[r[6]];assert.equal(t.length,6);assert.equal(new Set(t.map(s=>s[0])).size,6);assert.ok(t.every(s=>s.length===2&&s[1].length>5));}
  a.run("var p={...journeyDefault(),plant:'coral',total:10,baseline:8,start:'2020-01-01',gardenSince:'2020-01-01',records:[]};state.journeys=[p];state.gardenUnlocked=['coral'];state.gardenCollection=[];state.gardenPending=[]");
  assert.equal(a.run('gardenState(p).icon'),'');assert.match(a.run('gardenCard(p)'),/成形/);assert.doesNotMatch(a.run('gardenCard(p)'),/🪸|枯黄|干渴/);assert.doesNotMatch(a.run('gardenPlantField(p,true)'),/🪸/);
@@ -3116,7 +3116,7 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.journeys=[{...journeyDefault('Speakout'),id:'one',total:8,baseline:6}]");
  const v=a.run('journeyView()');
- assert.match(v,/<div class="reward-title-row journey-title-row"><h1>我的旅程<\/h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/63<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button><\/div><\/div><p class="page-intro">/);
+ assert.match(v,/<div class="reward-title-row journey-title-row"><h1>我的旅程<\/h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/73<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button><\/div><\/div><p class="page-intro">/);
  assert.doesNotMatch(v,/class="garden-tools"/);
  const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
  assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
