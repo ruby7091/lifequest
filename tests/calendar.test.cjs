@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.4/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v18\.5/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.18.4');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.4');
+ assert.equal(a.run('APP_VERSION'),'0.18.5');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.18.5');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v18\.4/);
+ assert.match(sw,/lifequest-v18\.5/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -2125,9 +2125,9 @@ test('decimal precision agrees across task feedback and manual energy events, pr
 
 test('energy event name suggestions are hidden until typing, recent unique history only, at most five',()=>{
  const a=app();a.run("state.log=[{type:'energy_event',text:'阅读杂志',recordedAt:2},{type:'energy_event',text:'阅读书籍',recordedAt:8},{type:'energy_event',text:'阅读杂志',recordedAt:9},{type:'energy_event',text:'英文阅读',recordedAt:7},{type:'energy_event',text:'阅读报纸',recordedAt:6},{type:'energy_event',text:'阅读文章',recordedAt:5},{type:'energy_event',text:'阅读新闻',recordedAt:4},{type:'task',text:'阅读任务',recordedAt:10}]");
- assert.deepEqual(a.json("energyEventSuggestions('  ')"),[]);assert.deepEqual(a.json("energyEventSuggestions('读')"),['阅读杂志','阅读书籍','英文阅读','阅读报纸','阅读文章']);assert.deepEqual(a.json("energyEventSuggestions('阅读书籍')"),[]);assert.deepEqual(a.json("energyEventSuggestions('新事件')"),[]);
+ assert.deepEqual(a.json("energyEventSuggestions('  ')"),[]);assert.deepEqual(a.json("energyEventSuggestions('读')"),['阅读杂志','阅读书籍','英文阅读','阅读报纸','阅读文章']);assert.deepEqual(a.json("energyEventSuggestions('阅读书籍')"),['阅读书籍']);assert.deepEqual(a.json("energyEventSuggestions('阅读')"),['阅读杂志','阅读书籍','阅读报纸','阅读文章','阅读新闻']);assert.deepEqual(a.json("energyEventSuggestions('新事件')"),[]);
  a.run("energyEventForm()");const html=a.run("el('modal').innerHTML");assert.match(html,/name="event" type="text" maxlength="100" required value=""/);assert.match(html,/role="combobox" aria-autocomplete="list" aria-expanded="false"/);assert.match(html,/role="listbox" aria-label="历史事件" hidden/);assert.doesNotMatch(html,/onfocus="energyEventSuggest|阅读杂志|name="custom"/);
- a.run("var input=el('energy-event-name-input'),menu=el('energy-event-suggestions');input.dataset={};input.value='读';energyEventSuggest(input,{isComposing:true})");assert.equal(a.run('menu.hidden'),true);
+ a.run("var input=el('energy-event-name-input'),menu=el('energy-event-suggestions');input.dataset={};input.value='读';energyEventSuggest(input,{isComposing:true})");assert.equal(a.run('menu.hidden'),false);
  a.run("energyEventSuggest(input,{isComposing:false})");assert.equal(a.run('menu.hidden'),false);assert.equal((a.run('menu.innerHTML').match(/role="option"/g)||[]).length,5);
  a.run("energyEventChooseSuggestion({textContent:'阅读杂志'})");assert.equal(a.run('input.value'),'阅读杂志');assert.equal(a.run('menu.hidden'),true);
  a.run("input.value='读';energyEventSuggest(input);energyEventHideSuggestions(input)");assert.equal(a.run('menu.hidden'),true);
@@ -2901,4 +2901,15 @@ test('report headers and period segments match compact design without altering o
  a.run("elementReport()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.report-segments\{display:grid;grid-template-columns:repeat\(var\(--report-columns\),minmax\(0,1fr\)\)/);
  assert.deepEqual(a.json('state'),before);
+});
+
+test('energy event suggestions keep multi-character and exact matches during Chinese composition',()=>{
+ const a=app();a.run("state.log=[{type:'energy_event',text:'力量训练',recordedAt:1},{type:'energy_event',text:'力量训练课',recordedAt:2},{type:'energy_event',text:'下午力量训练',recordedAt:3},{type:'energy_event',text:'尊巴',recordedAt:4},{type:'energy_event',text:'Zumba',recordedAt:5},{type:'energy_event',text:'ＺＵＭＢＡ',recordedAt:6}];energyEventForm();var input=el('energy-event-name-input'),menu=el('energy-event-suggestions');input.dataset={}");
+ assert.deepEqual(a.json("energyEventSuggestions('力量')"),['力量训练课','力量训练','下午力量训练']);
+ assert.deepEqual(a.json("energyEventSuggestions('力量训练')"),['力量训练','力量训练课','下午力量训练']);
+ assert.deepEqual(a.json("energyEventSuggestions('尊巴')"),['尊巴']);
+ assert.deepEqual(a.json("energyEventSuggestions('zumba')"),['ＺＵＭＢＡ']);
+ a.run("input.value='力量';energyEventSuggest(input,{isComposing:true})");assert.equal(a.run('menu.hidden'),false);assert.match(a.run('menu.innerHTML'),/力量训练/);
+ a.run("input.value='力量训练';energyEventSuggest(input,{isComposing:false})");assert.equal(a.run('menu.hidden'),false);assert.match(a.run('menu.innerHTML'),/力量训练/);
+ a.run("energyEventChooseSuggestion({textContent:'力量训练'})");assert.equal(a.run('input.value'),'力量训练');assert.equal(a.run('menu.hidden'),true);
 });

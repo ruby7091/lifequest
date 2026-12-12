@@ -332,14 +332,20 @@ function initModalTimeControls(root=el('modal')){if(typeof document.createElemen
 /* V0.17.7: optional untracked daily events, no task or reward settlement. */
 function energyEventRows(day=date()){return state.log.filter(l=>l.type==='energy_event'&&l.date===day)}
 function energyEventNames(){return [...new Set(state.log.filter(l=>l.type==='energy_event').sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0)).map(l=>String(l.text||'').trim()).filter(Boolean))]}
-function energyEventSuggestions(value){const q=String(value??'').trim().toLowerCase();return q?energyEventNames().filter(n=>n.toLowerCase()!==q&&n.toLowerCase().includes(q)).slice(0,5):[]}
+function energyEventSuggestions(value){
+ const q=blEnergyName(String(value??''));if(!q)return [];
+ const names=energyEventNames(),seen=new Set(),exact=[],prefix=[],contains=[];
+ for(const name of names){const key=blEnergyName(name);if(!key.includes(q)||seen.has(key))continue;seen.add(key);if(key===q)exact.push(name);else if(q.length>1&&key.startsWith(q))prefix.push(name);else contains.push(name)}
+ return [...exact,...prefix,...contains].slice(0,5);
+}
 function energyEventHideSuggestions(input){
  const menu=el('energy-event-suggestions');if(!menu)return;
  menu.hidden=true;menu.innerHTML='';input.setAttribute('aria-expanded','false');input.removeAttribute?.('aria-activedescendant');input.dataset.suggestionIndex='-1';
 }
 function energyEventSuggest(input,event){
- if(event?.isComposing){energyEventHideSuggestions(input);return}
- energyEventSyncBehaviors(input);
+ // IME input can contain already committed Chinese characters even during composition.
+ // Match the visible text on every input; only update linked behaviors after composition.
+ if(!event?.isComposing)energyEventSyncBehaviors(input);
  const menu=el('energy-event-suggestions'),names=energyEventSuggestions(input.value);
  if(!names.length){energyEventHideSuggestions(input);return}
  input.dataset.suggestionIndex='-1';input.removeAttribute?.('aria-activedescendant');
