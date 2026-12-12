@@ -4,6 +4,53 @@ const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.calendarlist.
 // Session memory only. Never attach this object to state, storage, logs or backups.
 const calendarSession = { token:'', expires:0, calendars:[], events:[], syncedAt:0, syncedDay:'', busy:false, message:'尚未连接。', generation:0 };
 let gisLoading;
+const appleCalendarShortcut='七境·读取日历';
+const appleCalendarSession={rows:[],day:'',calendar:'',message:'尚未读取苹果日历。',loadedAt:0};
+function appleCalendarClear(message='已清除苹果日历预览。'){Object.assign(appleCalendarSession,{rows:[],day:'',calendar:'',message,loadedAt:0})}
+function appleCalendarDate(v){if(typeof v!=='string')return null;let d=v.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(d))return Number.isFinite(jord(d))?d:null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(d)||!Number.isFinite(Date.parse(d)))return null;return d}
+function appleCalendarParse(raw){
+ if(typeof raw!=='string'||raw.length>2000000)throw Error('数据过大或格式不正确。');
+ let parsed;try{parsed=JSON.parse(raw.trim())}catch{throw Error('请粘贴快捷指令输出的 JSON 数组。')}
+ const items=Array.isArray(parsed)?parsed:parsed?.source==='apple-calendar'&&parsed.version===1&&Array.isArray(parsed.items)?parsed.items:null;
+ if(!items||items.length>1000)throw Error('需要日程数组，每次最多1000项。');
+ const rows=[],seen=new Set();let skipped=0;
+ for(const x of items){
+  if(!x||typeof x!=='object'||x.cancelled===true){skipped++;continue}
+  const title=typeof x.title==='string'?x.title.trim().slice(0,500):'',calendar=typeof x.calendar==='string'?x.calendar.trim().slice(0,200):'未命名日历',a=appleCalendarDate(x.start),b=appleCalendarDate(x.end),allDay=x.allDay===true||x.allDay===1||String(x.allDay).toLowerCase()==='true'||(a?.length===10&&b?.length===10);
+  if(!title||!a||!b||!allDay&&(a.length===10||b.length===10)){skipped++;continue}
+  const localDay=v=>v.length===10?v:date(Date.parse(v)),start=allDay?+new Date(localDay(a)+'T00:00:00'):Date.parse(a),end=allDay?+new Date(localDay(b)+'T00:00:00'):Date.parse(b);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start){skipped++;continue}
+  const stable=typeof x.id==='string'?x.id.trim().slice(0,300):'',occ=appleCalendarDate(x.originalStart)||a;
+  const key=JSON.stringify(['apple',calendar,stable||title,stable?occ:start,stable?'':end,allDay]);
+  if(seen.has(key)){skipped++;continue}seen.add(key);
+  rows.push({key,calendarId:'apple:'+calendar,calendar,title,start,end,allDay,source:'apple',notes:typeof x.notes==='string'?x.notes.slice(0,10000):''});
+ }
+ if(items.length&&!rows.length)throw Error('没有有效日程，请检查标题与开始、结束日期格式。');
+ return {rows,skipped};
+}
+function appleCalendarEvents(day=date(),scope=''){
+ const b=LifeCalendar.bounds(new Date(day+'T12:00:00'));return appleCalendarSession.rows.filter(e=>(!scope||e.calendar===scope)&&e.start<b.end&&e.end>b.start).map(e=>({...e,day,minutes:e.allDay?0:Math.round((Math.min(e.end,b.end)-Math.max(e.start,b.start))/60000)})).sort((a,b)=>Number(b.allDay)-Number(a.allDay)||a.start-b.start||a.key.localeCompare(b.key));
+}
+function appleCalendarLoad(raw){const p=appleCalendarParse(raw);Object.assign(appleCalendarSession,{rows:p.rows,day:date(),calendar:'',loadedAt:Date.now(),message:'读取 '+p.rows.length+' 项日程'+(p.skipped?' · 忽略 '+p.skipped+' 项无效或重复日程':'')+'。'});return p.rows.length}
+function calendarFingerprint(e){return JSON.stringify([String(e.title||'').normalize('NFKC').trim().toLowerCase(),e.start,e.end,!!e.allDay])}
+function calendarSourceLabel(e){if(e?.source==='apple'||e?.calendarSource==='apple')return '苹果日历';try{if(JSON.parse(e?.calendarKey||e?.key||'null')?.[0]==='apple')return '苹果日历'}catch{}return 'Google 日历'}
+function calendarAlreadyImported(e){
+ if(state.calendar.imported.includes(e.key)||state.tasks.some(t=>t.calendarKey===e.key)||state.log.some(l=>l.calendarKey===e.key))return true;
+ const fingerprint=calendarFingerprint(e);
+ return state.tasks.some(t=>t.calendarKey&&calendarSourceLabel(t)!==calendarSourceLabel(e)&&t.calendarFingerprint===fingerprint)||state.log.some(l=>l.calendarKey&&calendarSourceLabel(l)!==calendarSourceLabel(e)&&l.calendarFingerprint===fingerprint);
+}
+function appleCalendarRun(){window.location.href='shortcuts://run-shortcut?name='+encodeURIComponent(appleCalendarShortcut)}
+function appleCalendarPreview(raw){try{appleCalendarLoad(raw);appleCalendarView();calendarRefresh()}catch(e){appleCalendarSession.message=e.message;const status=el('apple-calendar-status');if(status)status.textContent=e.message;toast(e.message)}}
+async function appleCalendarClipboard(){try{if(!navigator.clipboard?.readText)throw Error();appleCalendarPreview(await navigator.clipboard.readText())}catch{toast('剪贴板读取受限，请手动粘贴。');el('apple-calendar-raw')?.focus?.()}}
+async function appleCalendarFile(file){if(!file)return;try{if(file.size>2000000)throw Error();appleCalendarPreview(await file.text())}catch{toast('无法读取日程文件，请检查格式和大小。')}}
+function appleCalendarSetup(){modal('苹果日历 · 快捷指令配置','<p>在 iPhone 快捷指令中创建「'+esc(appleCalendarShortcut)+'」，首次运行时允许读取日历。</p><ol><li>添加「查找日历事件」，设置需要的日历及日期范围。跨午夜的日程也应纳入查询。</li><li>添加「重复每一项」，在循环中从日历事件提取标题、日历、开始日期、结束日期、全天与备注。</li><li>将开始及结束日期格式化为 ISO 8601（包含时区，例如 2026-12-12T09:00:00+08:00）。全天事件可用 yyyy-MM-dd，结束为排他日期。</li><li>建立字典：title、calendar、start、end、allDay、notes。可取得稳定事件 ID 与原始开始日期时额外提供 id、originalStart。将字典转为 JSON 文本。</li><li>循环结束后，以英文逗号合并重复结果；在合并结果外加英文方括号，形成 JSON 数组。复制到剪贴板。</li><li>返回七境，读取剪贴板并查看预览。</li></ol><p class="muted">具体动作名称随系统语言变化。若不能取得稳定 ID，标题或时间变化可能被视为新日程。不要导出不需要的日历。</p><button class="full" onclick="appleCalendarView()">返回苹果日历</button>')}
+function appleCalendarView(){
+ const a=appleCalendarSession,day=a.day||date(),calendars=[...new Set(a.rows.map(e=>e.calendar))].sort(),rows=appleCalendarEvents(day,a.calendar);
+ modal('苹果日历','<p>只读读取 iPhone 日历。预览保留在本次页面会话，手动导入的任务会保存。</p><div class="calendarActions"><button class="primary" onclick="appleCalendarRun()">运行读取快捷指令</button><button onclick="appleCalendarClipboard()">读取剪贴板</button><button class="ghost" onclick="appleCalendarSetup()">快捷指令配置 ›</button></div><details '+(!a.loadedAt?'open':'')+'><summary>手动粘贴 / JSON 文件</summary><textarea id="apple-calendar-raw" rows="3" maxlength="2000000" style="width:100%" placeholder="粘贴日历事件 JSON"></textarea><div class="calendarActions"><button onclick="appleCalendarPreview(el(\'apple-calendar-raw\').value)">解析预览</button><button onclick="el(\'apple-calendar-file\').click()">选择文件</button></div><input id="apple-calendar-file" type="file" accept=".json,.txt,application/json,text/plain" hidden onchange="appleCalendarFile(this.files[0])"></details><p id="apple-calendar-status" role="status" class="muted">'+esc(a.message)+'</p>'+(a.loadedAt?'<div class="fieldgrid"><label class="field">预览日期<input type="date" value="'+esc(day)+'" onchange="if(validPlanDay(this.value)){appleCalendarSession.day=this.value;appleCalendarView()}"></label><label class="field">日历<select onchange="appleCalendarSession.calendar=this.value;appleCalendarView();calendarRefresh()"><option value="">全部日历</option>'+calendars.map(n=>'<option value="'+esc(n)+'" '+(a.calendar===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label></div>'+rows.map((e,i)=>'<div class="card calendarEvent"><div class="grow"><small>'+esc(eventTimeForDay(e,day))+' · '+esc(e.calendar)+'</small><div class="tasktitle">'+esc(e.title)+'</div><small>'+esc(state.cats[calendarMatch(e).cat])+' · '+e.minutes+' 分钟</small>'+(e.notes?'<details><summary>备注</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(e.notes)+'</p></details>':'')+'</div><button '+(calendarAlreadyImported(e)?'disabled':'')+' onclick="appleCalendarImport('+i+')">'+(calendarAlreadyImported(e)?'已导入':'导入待办')+'</button></div>').join('')+(!rows.length?'<p class="muted">该日无日程。</p>':'')+'<button class="ghost full" onclick="appleCalendarClear();appleCalendarView();calendarRefresh()">清除日程预览</button>':'')+'<p class="muted">今日预览自动进入今日时间轴；未来日期可导入待办。重新读取替换预览，不自动改动已导入任务。若同时使用两种日历，建议只读取互不重叠的日历。</p>','journal-sheet');
+}
+function appleCalendarImport(i){const a=appleCalendarSession,e=appleCalendarEvents(a.day||date(),a.calendar)[i];if(e&&importCalendarRecord(e))appleCalendarView()}
+function eventTimeForDay(e,day=e.day||date()){if(e.allDay)return '全天';const fmt=n=>new Date(n).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}),b=LifeCalendar.bounds(new Date(day+'T12:00:00'));return (e.start<b.start?'前日 ':'')+fmt(e.start)+'–'+(e.end>=b.end?'次日 ':'')+fmt(e.end)}
+
 function loadGIS() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   if (gisLoading) return gisLoading;
@@ -116,8 +163,8 @@ function disconnectCalendar() {
   state.calendar.selected=[];save();render();
   if(token && window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(token,()=>{});
 }
-function todayCalendarEvents(){return calendarSession.syncedDay===date()?calendarSession.events:[];}
-function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>plannedForDay(t)||pendingActual(t)).map(t=>{let p=pendingActual(t);return {...t,minutes:p?.minutes??t.minutes,scheduledDay:t.calendarKey?date():t.scheduledDay,scheduledStart:p?.start??localPlanStart(t)}}),todayCalendarEvents(),state.calendar.imported,state.calendar.rules,done,new Date(),calendarMatch);}
+function todayCalendarEvents(){const google=calendarSession.syncedDay===date()?calendarSession.events:[],fingerprints=new Set(google.map(calendarFingerprint));return [...google,...appleCalendarEvents(date(),appleCalendarSession.calendar).filter(e=>!fingerprints.has(calendarFingerprint(e)))].sort((a,b)=>Number(b.allDay)-Number(a.allDay)||a.start-b.start||a.key.localeCompare(b.key));}
+function plannedActivities(){return LifeCalendar.plan(state.tasks.filter(t=>plannedForDay(t)||pendingActual(t)).map(t=>{let p=pendingActual(t);return {...t,minutes:p?.minutes??t.minutes,scheduledDay:t.calendarKey?date():t.scheduledDay,scheduledStart:p?.start??localPlanStart(t)}}),todayCalendarEvents().filter(e=>!calendarAlreadyImported(e)),state.calendar.imported,state.calendar.rules,done,new Date(),calendarMatch);}
 function calendarForecastList() {
   let balance=energyToday().raw;
   return plannedActivities().map(t=>{
@@ -128,11 +175,15 @@ function calendarForecastList() {
 }
 function importCalendarEvent(index) {
   const e=todayCalendarEvents()[index];if(!e||calendarSession.busy)return;
-  if(state.calendar.imported.includes(e.key)||state.tasks.some(t=>t.calendarKey===e.key)||state.log.some(l=>l.calendarKey===e.key)){toast('此日程已导入，不会重复创建或奖励。');return;}
+  return importCalendarRecord(e);
+}
+function importCalendarRecord(e){
+  if(!e||!validPlanDay(e.day))return false;
+  if(calendarAlreadyImported(e)){toast('此日程已导入，不会重复创建或奖励。');return false;}
   const t={id:uid(),name:e.title.slice(0,100),...calendarMatch(e),coins:10,xp:10,rewardMode:'auto',
     energyMode:'auto',energy:0,smartEstimate:true,minutes:e.minutes,repeat:'once',done:'',calendarKey:e.key,
-    scheduledDay:e.day,scheduledStart:e.allDay?null:e.start,scheduledEnd:e.end,calendarAllDay:e.allDay};
-  state.tasks.push(t);state.calendar.imported.push(e.key);save();render();toast('已导入待办。手动完成后才结算奖励与 EP。');
+    scheduledDay:e.day,scheduledStart:e.allDay?null:e.start,scheduledEnd:e.end,calendarAllDay:e.allDay,calendarSource:e.source||'google',calendarFingerprint:calendarFingerprint(e),...(e.notes?{calendarNotes:e.notes}: {})};
+  state.tasks.push(t);state.calendar.imported.push(e.key);save();render();toast('已导入待办。手动完成后才结算奖励与 EP。');return true;
 }
 function eventTime(e) {
   if(e.allDay)return '全天 · 不推算时长';
@@ -142,7 +193,7 @@ function eventTime(e) {
 function calendarView() {
   const events=todayCalendarEvents(),busy=calendarSession.busy;
   const message=calendarSession.syncedDay&&calendarSession.syncedDay!==date()?'日期已变化，请重新同步今天。':calendarSession.message;
-  return `<div class="subtle">GOOGLE CALENDAR · READ ONLY</div><h1>今日时间线</h1><p>按设备本地时间查看日程，自己决定何时行动。</p>
+  return `<div class="subtle">CALENDAR · READ ONLY</div><h1>日历导入</h1><p>按设备本地时间查看日程，自己决定何时行动。</p><div class="card flex between"><div><strong>苹果日历</strong><p class="muted">通过快捷指令读取</p></div><button onclick="appleCalendarView()">读取日历 ›</button></div>
   <div class="card"><p id="calendarStatus" role="status" aria-live="polite">${esc(message)}</p>
   <div class="calendarActions"><button class="primary" ${busy?'disabled':''} onclick="connectCalendar()">${calendarConnected()?'切换账号 / 重新授权':'连接 Google 日历'}</button><button ${busy||!calendarConnected()?'disabled':''} onclick="syncCalendar()">同步今天</button><button class="ghost" onclick="disconnectCalendar()">断开并清除预览</button></div>
   <p class="muted">只读访问；只在点击同步时读取。授权令牌仅保留在当前页面内存中，刷新后需要重新连接。日程预览不写入本地备份；主动导入的任务会保存并随备份导出。</p>
@@ -150,7 +201,7 @@ function calendarView() {
   ${calendarSession.calendars.length?`<h2>选择日历</h2><div class="card">${calendarSession.calendars.map((c,i)=>`<label class="calendarChoice"><input type="checkbox" ${state.calendar.selected.includes(c.id)?'checked':''} ${busy?'disabled':''} onchange="selectCalendar(${i},this.checked)"><span>${esc(c.summary||'未命名日历')}</span></label>`).join('')}</div>`:''}
   <div class="flex between"><h2>今天的日程</h2><button class="ghost" onclick="calendarRulesForm()">关键词规则 ›</button></div>
   <p class="muted">${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)} · ${date()}${calendarSession.syncedAt&&calendarSession.syncedDay===date()?' · 上次同步 '+new Date(calendarSession.syncedAt).toLocaleTimeString('zh-CN'):''}</p>
-  ${events.length?events.map((e,i)=>{const mapping=calendarMatch(e),imported=state.calendar.imported.includes(e.key),task=state.tasks.find(t=>t.calendarKey===e.key);return `<div class="card calendarEvent"><div class="grow"><small>${esc(eventTime(e))}</small><div class="tasktitle">${esc(e.title)}</div><div class="meta"><span class="tag">${esc(state.cats[mapping.cat])}</span><span>${e.minutes} 分钟 · ${epText(energyOf({energyMode:'auto',minutes:e.minutes,energyLevel:mapping.energyLevel}))} EP 预计</span></div></div><button ${imported||busy?'disabled':''} onclick="importCalendarEvent(${i})">${imported?(task&&done(task)?'已完成':task?'已导入':'曾导入'):'导入待办'}</button></div>`;}).join(''):`<div class="card empty">${calendarSession.syncedDay===date()?'今天没有日程。':'连接后选择日历，点击「同步今天」查看。'}</div>`}
+  ${events.length?events.map((e,i)=>{const mapping=calendarMatch(e),imported=calendarAlreadyImported(e),task=state.tasks.find(t=>t.calendarKey===e.key);return `<div class="card calendarEvent"><div class="grow"><small>${esc(eventTime(e))} · ${calendarSourceLabel(e)}</small><div class="tasktitle">${esc(e.title)}</div><div class="meta"><span class="tag">${esc(state.cats[mapping.cat])}</span><span>${e.minutes} 分钟 · ${epText(energyOf({energyMode:'auto',minutes:e.minutes,energyLevel:mapping.energyLevel}))} EP 预计</span></div></div><button ${imported||busy?'disabled':''} onclick="importCalendarEvent(${i})">${imported?(task&&done(task)?'已完成':task?'已导入':'曾导入'):'导入待办'}</button></div>`;}).join(''):`<div class="card empty">${calendarSession.syncedDay===date()?'今天没有日程。':'连接后选择日历，点击「同步今天」查看。'}</div>`}
   <p class="muted">全天日程单列在前，定时日程按开始时间排序。跨日活动只估算今日重叠时长；每次日程只导入一次。改期、取消或删除不会自动改动已导入任务，请手动调整。</p>
   <h2>能量预估</h2>${rhythmCard()}<div class="card">${energyCurve(energyToday())}${calendarForecastList()}<p class="muted">未导入日程也参与预估；导入后使用任务设置，不重复计算。全天默认 0 分钟 / 0 EP，可导入后调整。未完成的今日定时任务按时间排序，过时仍保留；无时间任务随后按清单顺序估算。</p></div>`;
 }

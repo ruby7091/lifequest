@@ -3389,3 +3389,19 @@ test('native multiple select preserves all chosen behavior IDs in tasks and ener
  assert.deepEqual(a.json('taskBehaviorSelection(form,old)'),['old','sport','read']);assert.deepEqual(a.json('energyEventFormBehaviors(form,old)'),['old','sport','read']);
  a.run('options.forEach(o=>o.selected=false)');assert.deepEqual(a.json('taskBehaviorSelection(form,old)'),['old']);assert.deepEqual(a.json('energyEventFormBehaviors(form,old)'),['old']);
 });
+
+test('apple calendar JSON preview is read-only, date scoped and deduplicated',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];var d=date(),tomorrow=addPlanDays(d,1),at=(day,h)=>new Date(day+'T'+h+':00').toISOString(),row={title:'上课',calendar:'工作',start:at(d,'09:00'),end:at(d,'10:00'),notes:'PRIVATE_APPLE_NOTE'},future={title:'阅读',calendar:'学习',start:at(tomorrow,'09:00'),end:at(tomorrow,'10:00')};var raw=JSON.stringify([row,row,future]);appleCalendarLoad(raw)");
+ assert.equal(a.run('appleCalendarSession.rows.length'),2);assert.equal(a.run('todayCalendarEvents().length'),1);assert.equal(a.run("todayCalendarEvents()[0].source"),'apple');assert.equal(a.run('appleCalendarEvents(tomorrow).length'),1);assert.equal(a.run('state.tasks.length'),0);
+ a.run('save()');assert.doesNotMatch(a.storage.get('lifequest-v1'),/PRIVATE_APPLE_NOTE/);assert.throws(()=>a.run("appleCalendarLoad('not json')"));assert.equal(a.run('appleCalendarSession.rows.length'),2);
+ a.run('importCalendarEvent(0);importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);assert.equal(a.run('state.tasks[0].calendarNotes'),'PRIVATE_APPLE_NOTE');assert.equal(a.run('state.log.length'),0);
+ a.run('appleCalendarSession.day=tomorrow;appleCalendarImport(0)');assert.equal(a.run('state.tasks.length'),2);assert.equal(a.run('state.tasks[1].scheduledDay'),a.run('tomorrow'));
+ a.run('appleCalendarLoad(JSON.stringify([]))');assert.equal(a.run('todayCalendarEvents().length'),0);assert.equal(a.run('state.tasks.length'),2);
+});
+test('apple and Google calendar identical events share a preview and do not duplicate imported tasks',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=new Date(d+'T09:00:00').toISOString(),end=new Date(d+'T10:00:00').toISOString();appleCalendarLoad(JSON.stringify([{title:'会议',calendar:'工作',start,end}]));calendarSession.events=LifeCalendar.normalizeAll([{calendarId:'g',items:[{id:'meeting',summary:'会议',start:{dateTime:start},end:{dateTime:end}}]}]);calendarSession.syncedDay=d");
+ assert.equal(a.run('todayCalendarEvents().length'),1);a.run('importCalendarEvent(0)');assert.equal(a.run('state.tasks.length'),1);assert.equal(a.run('calendarAlreadyImported(appleCalendarEvents()[0])'),true);assert.equal(a.run('importCalendarRecord(appleCalendarEvents()[0])'),false);assert.equal(a.run('state.tasks.length'),1);
+});
+test('apple all-day and overnight events are normalized to local-day overlap',()=>{
+ const a=app();a.run("var d=date(),next=addPlanDays(d,1),prev=addPlanDays(d,-1);appleCalendarLoad(JSON.stringify([{title:'全天',start:d,end:next,allDay:true},{title:'跨日',start:new Date(prev+'T23:30:00').toISOString(),end:new Date(d+'T01:00:00').toISOString()}]))");assert.deepEqual(a.json('appleCalendarEvents().map(x=>[x.title,x.minutes])'),[['全天',0],['跨日',60]]);
+});
