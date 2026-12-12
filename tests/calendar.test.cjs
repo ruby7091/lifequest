@@ -3545,7 +3545,7 @@ test('actual period records migrate without fabricated ends, round trip, prevent
 test('start and end controls prevent duplicates and support missing prior end after full cycle',()=>{
  const a=app();a.context.FormData=class {constructor(target){this.data=target.data}get(k){return this.data[k]??null}};a.run("state.rhythm.cycle={enabled:true,start:'',length:28,bleed:5};state.rhythm.starts=[];state.rhythm.ends={}");
  assert.equal(a.run('recordStart()'),true);assert.equal(a.run('recordStart()'),false);assert.equal(a.run('state.rhythm.starts.length'),1);
- assert.equal(a.run('rhythmPeriodEndForm()'),true);assert.match(a.run("el('modal').innerHTML"),/实际月经结束日/);
+ assert.equal(a.run('rhythmPeriodEndForm()'),true);assert.match(a.run("el('modal').innerHTML"),/月经结束日/);
  a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{end:date()}}})");
  assert.equal(a.run('rhythmPeriodEnd(date())'),a.run('date()'));assert.equal(a.run('recordStart()'),false);
  a.run("state.rhythm.cycle.start=addPlanDays(date(),-30);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
@@ -3614,5 +3614,5 @@ test('energy ranking defaults to five activities, complete view includes all and
 test('period record edit uses consistent start and end labels without changing stored dates',()=>{
  const a=app();a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-6),length:28,bleed:5};state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(date(),-2)}");
  const before=a.json('state');assert.equal(a.run('rhythmPeriodEdit(state.rhythm.cycle.start)'),true);
- const html=a.run("el('modal').innerHTML");assert.match(html,/实际月经开始日/);assert.match(html,/实际月经结束日/);assert.match(html,/结束日计入本次经期，未结束或尚未记录时可留空/);assert.doesNotMatch(html,/实际出血最后一天/);assert.deepEqual(a.json('state'),before);
+ const html=a.run("el('modal').innerHTML");assert.match(html,/月经开始日/);assert.match(html,/月经结束日/);assert.match(html,/经期尚未结束时，结束日期可留空/);assert.doesNotMatch(html,/实际出血最后一天|实际月经开始日|实际月经结束日/);assert.deepEqual(a.json('state'),before);
 });
