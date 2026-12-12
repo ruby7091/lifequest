@@ -55,5 +55,8 @@ function rhythmJournal(){
 }
 function rhythmCycleJournal(){
  const days=state.rhythm.starts.filter(validPlanDay).slice().sort().reverse();
- return days.length?'<div class="journal-list rhythm-cycle-journal">'+days.map(k=>'<article class="journal-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><button type="button" class="ghost" onclick="removeStart(\''+k+'\')">删除</button></div></article>').join('')+'</div>':'<p class="journal-empty">暂无历史记录。</p>';
+ return days.length?'<div class="journal-list rhythm-cycle-journal">'+days.map(k=>{
+  const end=rhythmPeriodEnd(k),current=k===state.rhythm.cycle.start,info=end?'实际结束 '+journalDateLabel(end)+' · '+(dayDiff(end,k)+1)+' 天':current?'结束待确认':'结束未记录';
+  return '<article class="journal-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><div class="rhythm-cycle-actions"><button type="button" class="ghost" onclick="rhythmPeriodEdit(\''+k+'\',true)">修改</button><button type="button" class="ghost" onclick="removeStart(\''+k+'\')">删除</button></div></div><div class="rhythm-record-meta">'+esc(info)+'</div></article>';
+ }).join('')+'</div>':'<p class="journal-empty">暂无历史记录。</p>';
 }

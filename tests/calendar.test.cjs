@@ -561,6 +561,7 @@ test('season theme follows cycle day and manual override, with safe default for 
  a.run("state.rhythm.cycle.enabled=true;state.rhythm.cycle.length=28;state.rhythm.cycle.bleed=5;state.themeMode='auto'");
  for(const [day,expected] of [[1,'winter'],[8,'spring'],[14,'summer'],[23,'autumn'],[35,'white']]){
   a.run("state.rhythm.cycle.start=LifeCalendar.localDate?LifeCalendar.localDate():'';var tmp=new Date();tmp.setDate(tmp.getDate()-"+(day-1)+");state.rhythm.cycle.start=tmp.getFullYear()+'-'+String(tmp.getMonth()+1).padStart(2,'0')+'-'+String(tmp.getDate()).padStart(2,'0')");
+  a.run("state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");if(day>5)a.run("state.rhythm.ends[state.rhythm.cycle.start]=addPlanDays(state.rhythm.cycle.start,4)");
   assert.equal(a.run('activeTheme()'),expected);
  }
  a.run("state.rhythm.days[date()]={...dayRecord(),season:'2'}");
@@ -3508,4 +3509,45 @@ test('long-term project preview emphasizes percentage and stage using one neutra
  const a=app();a.run("var p={...journeyDefault('Speakout'),total:8,baseline:6,plant:'sunflower'}");const summary=a.run('journeyProjectSummary(p,jforecast(p),75)'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长 4\/6<\/strong>/);assert.equal((summary.match(/assets\/garden\/stages\/flower-3\.svg/g)||[]).length,1);assert.doesNotMatch(summary,/🌻|🌱|🌰/);
  assert.match(css,/\.journey-fold-percent\{font-size:22px/);assert.match(css,/\.journey-fold-summary \.journey-seed-summary\{[^}]*background:color-mix/);assert.match(css,/\.journey-seed-health:before\{[^}]*background:currentColor/);
+});
+
+test('actual menstrual end confirmation and grace boundary drive season, theme and seeds together',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'',length:28,bleed:5};state.themeMode='auto';state.rhythm.days={};state.rhythm.starts=[];state.rhythm.ends={}");
+ assert.equal(a.run('cycleInfo().i'),-1);assert.match(a.run('rhythmPeriodControls()'),/记录今天为月经第一天/);
+ for(const [day,phase,theme] of [[1,0,'winter'],[5,0,'winter'],[6,0,'winter'],[8,0,'winter'],[9,-1,'white'],[15,-1,'white'],[29,-1,'white']]){
+  a.run("state.rhythm.cycle.start=addPlanDays(date(),"+(1-day)+");state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
+  assert.equal(a.run('cycleInfo().i'),phase);assert.equal(a.run('activeTheme()'),theme);assert.equal(a.run('gardenSeedSeason()'),phase);
+  assert.match(a.run('rhythmPeriodControls()'),/确认月经结束/);
+  if(day<=28)assert.doesNotMatch(a.run('rhythmPeriodControls()'),/记录今天为月经第一天/);
+ }
+ a.run("state.rhythm.cycle.start=addPlanDays(date(),-8);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
+ assert.equal(a.run('recordStart()'),false);
+ assert.equal(a.run("rhythmPeriodPut(state.rhythm.cycle.start,state.rhythm.cycle.start,addPlanDays(date(),1))"),false);
+ assert.equal(a.run("rhythmPeriodPut(state.rhythm.cycle.start,state.rhythm.cycle.start,addPlanDays(state.rhythm.cycle.start,-1))"),false);
+ assert.equal(a.run("rhythmPeriodPut(state.rhythm.cycle.start,state.rhythm.cycle.start,date())"),true);
+ assert.equal(a.run('cycleInfo().i'),0);assert.equal(a.run('rhythmPeriodStatus().duration'),9);
+ assert.equal(a.run("rhythmPeriodPut(state.rhythm.cycle.start,state.rhythm.cycle.start,addPlanDays(date(),-1))"),true);
+ assert.equal(a.run('cycleInfo().i'),1);assert.equal(a.run('activeTheme()'),'spring');assert.equal(a.run('gardenSeedSeason()'),1);
+ assert.match(a.run('rhythmPeriodControls()'),/本次经期已结束/);assert.match(a.run('rhythmPeriodControls()'),/8 天/);
+ a.run("state.rhythm.days[date()]={...dayRecord(),season:'3'}");assert.equal(a.run('cycleInfo().i'),3);assert.equal(a.run('rhythmPeriodStatus().duration'),8);
+});
+test('actual period records migrate without fabricated ends, round trip, prevent overlap, support correction and clear',()=>{
+ const a=app();a.run("var old=addPlanDays(date(),-40),start=addPlanDays(date(),-9);state.rhythm.cycle={enabled:true,start,length:28,bleed:5};state.rhythm.starts=[old,start];delete state.rhythm.ends");
+ const b=app(a.json('state'));assert.deepEqual(b.json('state.rhythm.ends'),{});assert.equal(b.run('cycleInfo().i'),-1);assert.match(b.run('rhythmCycleJournal()'),/结束未记录/);
+ b.run("var old=state.rhythm.starts[0],start=state.rhythm.cycle.start");
+ assert.equal(b.run("rhythmPeriodPut(old,old,start)"),false);assert.equal(b.run("rhythmPeriodPut(old,old,addPlanDays(old,4))"),true);
+ assert.equal(b.run("rhythmPeriodPut(start,start,addPlanDays(start,5))"),true);
+ assert.equal(b.run("rhythmPeriodPut(start,old,'')"),false);assert.equal(b.run("rhythmPeriodPut(start,addPlanDays(start,1),addPlanDays(start,5))"),true);
+ b.run('save()');const c=app(b.json('state'));assert.deepEqual(c.json('state.rhythm'),b.json('state.rhythm'));assert.match(c.run('rhythmCycleJournal()'),/实际结束/);
+ c.run('removeStart(state.rhythm.cycle.start)');assert.equal(c.run('state.rhythm.starts.length'),1);assert.equal(c.run('Object.keys(state.rhythm.ends).length'),1);
+ c.run('clearCycle()');assert.deepEqual(c.json('state.rhythm.ends'),{});assert.deepEqual(c.json('state.rhythm.starts'),[]);
+});
+test('start and end controls prevent duplicates and support missing prior end after full cycle',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'',length:28,bleed:5};state.rhythm.starts=[];state.rhythm.ends={}");
+ assert.equal(a.run('recordStart()'),true);assert.equal(a.run('recordStart()'),false);assert.equal(a.run('state.rhythm.starts.length'),1);
+ assert.equal(a.run('rhythmPeriodEndForm()'),true);assert.match(a.run("el('modal').innerHTML"),/实际出血最后一天/);
+ a.run("el('cycleform').onsubmit({preventDefault(){},target:{data:{end:date()}}})");
+ assert.equal(a.run('rhythmPeriodEnd(date())'),a.run('date()'));assert.equal(a.run('recordStart()'),false);
+ a.run("state.rhythm.cycle.start=addPlanDays(date(),-30);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
+ assert.equal(a.run('recordStart()'),true);assert.equal(a.run('state.rhythm.starts.length'),2);assert.deepEqual(a.json('state.rhythm.ends'),{});
 });
