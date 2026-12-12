@@ -3551,3 +3551,10 @@ test('start and end controls prevent duplicates and support missing prior end af
  a.run("state.rhythm.cycle.start=addPlanDays(date(),-30);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");
  assert.equal(a.run('recordStart()'),true);assert.equal(a.run('state.rhythm.starts.length'),2);assert.deepEqual(a.json('state.rhythm.ends'),{});
 });
+
+test('period end action retains a visible border and fill instead of a text-only action',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:5};state.rhythm.starts=[date()];state.rhythm.ends={}");
+ assert.match(a.run('rhythmPeriodControls()'),/<button type="button" class="full rhythm-period-end" onclick="rhythmPeriodEndForm\(\)">确认月经结束<\/button>/);
+ assert.match(css,/\.rhythm-period-end\{[^}]*min-height:44px[^}]*border:1px solid var\(--season\)[^}]*background:var\(--light\)[^}]*color:var\(--ink\)/);
+});
