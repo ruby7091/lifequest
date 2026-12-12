@@ -102,11 +102,19 @@ function focusNoteForm(id){
  el('fnform').onsubmit=e=>{e.preventDefault();let tags=tagEditorValue(e.target,'focus');if(!tags){let details=e.target.querySelector?.('.focus-result-tags');if(details)details.open=true;return;}let f=new FormData(e.target);if(p&&r){let q=+f.get('quantity');if(!Number.isFinite(q)||q<0||q>max+1e-8)return;r.quantity=q}l.note=jtxt(f.get('note'),10000);rememberTags(tags,l.tags);l.tags=tags.join('，');l.focusMood=jtxt(f.get('mood'),20);l.notePending=false;save();closeModal();render();toast('专注记录已保存。')};
 }
 function skipFocusNote(id){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(l){l.notePending=false;save();closeModal();render()}}function saveFocusDraft(id,v){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(l){l.note=jtxt(v,10000);save()}}
-let focusQuery='';
+let focusQuery='',focusArchiveTag='',focusArchiveLimit=200;
+function focusArchiveSelectTag(tag){
+ const n=libraryTagNames([tag])[0]||'';
+ focusArchiveTag=taskTagKey(focusArchiveTag)===taskTagKey(n)?'':n;
+ focusQuery='';focusArchiveLimit=200;focusArchive();
+}
+function focusArchiveClearTag(){focusArchiveTag='';focusQuery='';focusArchiveLimit=200;focusArchive()}
+function focusArchiveMore(){focusArchiveLimit+=200;focusArchive()}
 function focusArchive(){
- let q=focusQuery.toLowerCase(),ls=state.log.filter(l=>l.type==='focus'&&[l.text,focusRecordTitle(l),l.note,l.tags,l.date,state.cats[l.cat],jproject(l.journeyId)?.name].some(x=>String(x||'').toLowerCase().includes(q)));
- modal('专注档案',patternFocusTabs('history')+journalSearch('fnsearch',focusQuery,'搜索日期、想法、标签、项目')+'<div class="journal-toolbar focus-archive-toolbar"><small>'+ls.length+' 次 · '+jf(ls.reduce((sum,l)=>sum+(Number.isFinite(l.minutes)?l.minutes:0),0)/60)+' h</small><button class="journal-action" onclick="exportFocusNotes()">'+journalIcon('export')+'<span>导出全部 Markdown 笔记</span></button></div><div class="journal-list">'+journalGroups(ls.slice(0,200),l=>l.date,focusJournalCard)+'</div>'+(!ls.length?'<p class="journal-empty">没有匹配的记录。</p>':'')+(ls.length>200?'<p class="journal-empty">仅展示前200条，可搜索或导出全部。</p>':''),'focus-history-sheet');
- el('fnsearch').onsubmit=e=>{e.preventDefault();focusQuery=jtxt(new FormData(e.target).get('q'),200);focusArchive()};
+ const q=focusQuery.toLowerCase(),key=taskTagKey(focusArchiveTag),ls=state.log.filter(l=>l.type==='focus'&&(!key||libraryTagNames(l.tags).some(n=>taskTagKey(n)===key))&&[l.text,focusRecordTitle(l),l.note,l.tags,l.date,state.cats[l.cat],jproject(l.journeyId)?.name].some(x=>String(x||'').toLowerCase().includes(q))),minutes=ls.reduce((sum,l)=>sum+(Number.isFinite(l.minutes)?l.minutes:0),0);
+ const active=key?'<div class="focus-active-filter"><button type="button" class="focus-active-tag" onclick="focusArchiveClearTag()" aria-label="取消标签筛选">#'+esc(focusArchiveTag)+' <span aria-hidden="true">×</span></button><button type="button" class="ghost" onclick="focusArchiveClearTag()">清除筛选</button></div>':'';
+ modal('专注档案',patternFocusTabs('history')+journalSearch('fnsearch',focusQuery,'搜索日期、想法、标签、项目')+active+'<div class="journal-toolbar focus-archive-toolbar"><small>'+ls.length+' 次 · '+(minutes<60?jf(minutes)+' min':jf(minutes/60)+' h')+'</small><button class="journal-action" onclick="exportFocusNotes()">'+journalIcon('export')+'<span>导出全部 Markdown 笔记</span></button></div><div class="journal-list">'+journalGroups(ls.slice(0,focusArchiveLimit),l=>l.date,focusJournalCard)+'</div>'+(!ls.length?'<p class="journal-empty">没有匹配的记录。</p>':'')+(ls.length>focusArchiveLimit?'<button type="button" class="ghost full focus-archive-more" onclick="focusArchiveMore()">加载更多 · 已显示 '+focusArchiveLimit+'/'+ls.length+' 条</button>':''),'focus-history-sheet');
+ el('fnsearch').onsubmit=e=>{e.preventDefault();focusQuery=jtxt(new FormData(e.target).get('q'),200);focusArchiveLimit=200;focusArchive()};
 }
 function focusNoteTask(id){let l=state.log.find(x=>x.type==='focus'&&x.id===id);if(!l||!l.note)return;let name=l.note.trim().split('\n')[0].slice(0,100);if(!name)return;if(!confirm('将笔记第一行转为待办？'))return;state.tasks.push({id:uid(),name,cat:Number.isInteger(l.cat)?l.cat:1,repeat:'once',coins:10,xp:10,rewardMode:'auto',energyMode:'auto',energy:0,minutes:null,energyLevel:-1,smartEstimate:true,done:''});save();closeModal();switchPage('tasks');toast('已添加待办，可编辑。')}
 function exportJourneyBackup(){let v=localStorage.getItem(KEY+'-pre-v05');if(!v)return;let u=URL.createObjectURL(new Blob([v],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='lifequest-before-v05.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}

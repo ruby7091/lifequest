@@ -138,7 +138,7 @@ test('OAuth rejection/partial scope, expiry, popup closure and disconnect races 
   a.run("calendarSession.token='expired';calendarSession.expires=1");await a.run('syncCalendar()');assert.match(a.run('calendarSession.message'),/重新连接/);
 });
 test('service worker only caches app shell, cache bumped for V0.10',()=>{
-  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.6/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
+  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');assert.match(sw,/lifequest-v19\.7/);assert.match(sw,/rewards.js/);assert.match(sw,/calendar-core.js/);assert.match(sw,/calendar.js/);assert.match(sw,/journey.js/);assert.match(sw,/daily-smart.js/);
   assert.match(sw,/origin!==self.location.origin/);
 });
 
@@ -222,15 +222,15 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.19.6');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.6');
+ assert.equal(a.run('APP_VERSION'),'0.19.7');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.19.7');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
  a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
- assert.match(sw,/lifequest-v19\.6/);
+ assert.match(sw,/lifequest-v19\.7/);
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
  assert.match(sw,/cache:'reload'/);assert.match(sw,/cache:'no-store'/);
 });
@@ -548,7 +548,7 @@ test('journey card handles completed, unset and infeasible projects; responsive 
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.journey-date\{[^}]*white-space:nowrap/);
  assert.match(html,/@media\(max-width:350px\)\{[^}]*\}[^}]*\.journey-metrics\{grid-template-columns:1fr/);
- assert.match(html,/journey\.js\?v=0\.19\.3/);
+ assert.match(html,/journey\.js\?v=0\.19\.7/);
 });
 
  test('inner seasons card uses a flat outline instead of shadow and heavy top stripe',()=>{const a=app();a.run("state.rhythm.cycle.enabled=true");const view=a.run('rhythmView()');assert.match(view,/class="card season-card"/);assert.doesNotMatch(view,/border-top:4px solid/);assert.match(view,/记录今天为月经第一天/);assert.match(view,/seasonwheel/);a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="card season-card"/);const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.season-card\{box-shadow:none;border:1px solid var\(--line\)\}/);});
@@ -704,7 +704,7 @@ test('journal cards group dates, distinguish actual EP, omit empty notes and kee
 test('focus, journey and daily notes use shared typography without changing saved data or actions',()=>{
  const a=app();a.run("state.log=[{id:'focus',type:'focus',text:'专注 30 分钟',date:date(),minutes:30,note:'<idea>',tags:'学习，阅读',focusMood:'心流',cat:1,coins:1,xp:1}];state.journeys=[{...journeyDefault('学习'),id:'project',total:8,records:[{id:'manual',day:date(),minutes:30,quantity:1,note:'学习心得',focusId:''},{id:'linked',day:date(),minutes:30,quantity:1,note:'',focusId:'focus'}]}];state.rhythm.days[date()]={...dayRecord(),notes:'状态良好'}");
  const before=a.json('state');a.run('focusArchive()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/&lt;idea&gt;/);assert.match(v,/#学习/);assert.match(v,/心流/);assert.match(v,/focusNoteForm\('focus'\)/);assert.match(v,/focusNoteTask\('focus'\)/);assert.match(v,/exportFocusNotes\(\)/);
+ assert.match(v,/&lt;idea&gt;/);assert.match(v,/#学习/);assert.match(v,/心流/);assert.match(v,/focusNoteForm\('focus'\)/);assert.doesNotMatch(v,/focusNoteTask\('focus'\)/);assert.match(v,/exportFocusNotes\(\)/);
  a.run("journeyHistory('project')");v=a.run("el('modal').innerHTML");assert.match(v,/学习心得/);assert.match(v,/&lt;idea&gt;/);assert.match(v,/journeyEditRecord\('project','manual'\)/);assert.match(v,/focusNoteForm\('focus'\)/);
  a.run('rhythmStateArchive()');assert.match(a.run("el('modal').innerHTML"),/class="journal-note">状态良好/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.journal-card\{[^}]*background:var\(--paper\)[^}]*box-shadow:none/);assert.match(html,/\.journal-note\{font-size:14px;[^}]*color:var\(--ink\)/);assert.match(html,/\.journal-actions\{display:flex;justify-content:space-between/);assert.match(html,/\.journal-action\{[^}]*min-height:44px;[^}]*font-size:12px/);
@@ -733,7 +733,7 @@ test('garden migration grants a fresh start; pause/resume and archive retain all
 });
 test('focus archive emphasizes subject, duration, time and note; old records stay readable',()=>{
  const a=app();a.run("var l={id:'focus',type:'focus',text:'专注 30 分钟 · 阅读',date:date(),minutes:30,cat:4,note:'心得',tags:'阅读',focusMood:'心流',energy:-2,sessionStartedAt:Date.now()-1800000,sessionEndedAt:Date.now(),notePending:true};state.log=[l]");
- const v=a.run('focusJournalCard(l)');assert.match(v,/<h3>阅读<\/h3>/);assert.match(v,/30 分钟/);assert.match(v,/class="focus-record-detail"/);assert.match(v,/编辑想法/);assert.match(v,/转为待办/);assert.match(v,/心得/);
+ const v=a.run('focusJournalCard(l)');assert.match(v,/<h3>阅读<\/h3>/);assert.match(v,/30 分钟/);assert.match(v,/class="focus-record-detail"/);assert.match(v,/编辑想法/);assert.doesNotMatch(v,/转为待办/);assert.match(v,/心得/);
  a.run("focusNoteForm('focus')");assert.match(a.run("el('modal').innerHTML"),/focus-record-heading/);assert.match(a.run("el('modal').innerHTML"),/稍后填写/);
  a.run("l.notePending=false;focusNoteForm('focus')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/跳过本次笔记/);
  assert.equal(a.run("focusRecordTitle({text:'专注 25 分钟'})"),'自由专注');
@@ -2978,4 +2978,12 @@ test('compact focus report shows column chart with missing averages, count mode 
  a.run("focusPatternReport(30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/专注时段次数柱状图/);assert.match(html,/>0<\/text>/);assert.match(html,/>1<\/text>/);
  a.run("focusPatternToggleFilters(30,'time','count')");html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/id="focus-pattern-filters" hidden/);assert.match(html,/aria-expanded="true"/);
  a.run("focusPatternFilterChange('cat','1',30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/已筛选 1\/2 次/);assert.match(html,/<strong>43<\/strong><span>分钟/);assert.deepEqual(a.json('state'),before);
+});
+
+test('compact focus cards filter exact tags across all history and preserve state',()=>{
+ const a=app();a.run("state.log=[{id:'one',type:'focus',date:date(),focusTitle:'甲',minutes:43,tags:'Job，English',note:'想法',focusMood:'分心',cat:0},{id:'two',type:'focus',date:date(),focusTitle:'乙',minutes:11,tags:['job'],cat:1},{id:'three',type:'focus',date:date(),focusTitle:'丙',minutes:25,tags:'Jobless',cat:1},{id:'four',type:'focus',date:date(),focusTitle:'丁',minutes:10,tags:'<tag>',cat:1}]");
+ const before=a.json('state');a.run('focusArchive()');let v=a.run("el('modal').innerHTML");assert.match(v,/focus-compact-card/);assert.match(v,/data-tag="Job"/);assert.match(v,/data-tag="&lt;tag&gt;"/);assert.match(v,/focusArchiveSelectTag\(this.dataset.tag\)/);assert.match(v,/focus-compact-edit/);assert.doesNotMatch(v,/转为待办/);assert.match(v,/4 次/);
+ a.run("focusQuery='甲';focusArchiveSelectTag('Job')");v=a.run("el('modal').innerHTML");assert.match(v,/2 次 · 54 min/);assert.match(v,/<h3>甲<\/h3>/);assert.match(v,/<h3>乙<\/h3>/);assert.doesNotMatch(v,/<h3>丙<\/h3>/);assert.match(v,/focus-active-tag/);assert.match(v,/exportFocusNotes\(\)/);
+ a.run("focusArchiveSelectTag('job')");assert.match(a.run("el('modal').innerHTML"),/4 次/);a.run("focusArchiveSelectTag('English')");assert.match(a.run("el('modal').innerHTML"),/1 次 · 43 min/);a.run('focusArchiveClearTag()');assert.deepEqual(a.json('state'),before);
+ a.run("state.log=Array.from({length:205},(_,i)=>({id:'id'+i,type:'focus',date:date(),focusTitle:'专注'+i,minutes:1,tags:'Job'}));focusArchiveSelectTag('Job')");v=a.run("el('modal').innerHTML");assert.match(v,/205 次/);assert.match(v,/已显示 200\/205 条/);a.run('focusArchiveMore()');v=a.run("el('modal').innerHTML");assert.match(v,/<h3>专注204<\/h3>/);assert.doesNotMatch(v,/加载更多/);
 });
