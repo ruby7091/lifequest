@@ -3100,7 +3100,7 @@ test('journey review precedes collapsible active projects; seed summary follows 
  for(const [x,y] of [['class="reward-header-tabs journey-header-tabs"','学习复盘'],['学习复盘','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
  assert.match(view,/2 个进行中/);assert.match(view,/data-journey-fold="first" data-fold-open="false"/);assert.match(view,/data-journey-fold="recent" data-fold-open="true" open/);
  const summaries=[...view.matchAll(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/g)].map(x=>x[0]);assert.equal(summaries.length,2);
- assert.match(summaries[0],/向日葵 · 展叶 3\/6/);assert.match(summaries[1],/不死鸟 · 成形 4\/6/);assert.match(summaries[1],/生机盎然|状态稳定|需要滋养|成长暂缓|进入休眠/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
+ assert.match(summaries[0],/向日葵 · <strong>展叶 3\/6<\/strong>/);assert.match(summaries[1],/不死鸟 · <strong>成形 4\/6<\/strong>/);assert.match(summaries[1],/生机盎然|状态稳定|需要滋养|成长暂缓|进入休眠/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
  assert.match(view,/garden-minimal/);assert.match(view,/journeyStart\('recent'\)/);assert.match(view,/journeyForm\('recent'\)/);assert.match(view,/成长花园/);
  a.run("journeyFoldPreferences().set('first',true);journeyFoldPreferences().set('recent',false);journeySaveFolds();journeyFoldPrefs=null");
  assert.match(a.run('journeyView()'),/data-journey-fold="first" data-fold-open="true" open/);assert.match(a.run('journeyView()'),/data-journey-fold="recent" data-fold-open="false"/);assert.deepEqual(a.json('state'),before);
