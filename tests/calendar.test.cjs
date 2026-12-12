@@ -222,8 +222,8 @@ test('frosted navigation protects labels and renders six inline line icons',()=>
 
 test('version checker reads explicit release metadata and compares numeric versions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.equal(a.run('APP_VERSION'),'0.21.1');
- assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.21.1');
+ assert.equal(a.run('APP_VERSION'),'0.22.0');
+ assert.equal(a.run('extractAppVersion('+JSON.stringify(html)+')'),'0.22.0');
  assert.equal(a.run("extractAppVersion('<html>offline</html>')"),'');
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
@@ -3482,4 +3482,17 @@ test('energy form submission uses captured day and id even when submitted contro
  const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];var fixed={start:at('14:20'),end:at('17:20'),cat:0,fixed:true,foldKey:'course',html:'COURSE'},oldAgenda=agendaDayData;agendaDayData=()=>({timed:[fixed],flex:[],allDay:[]});energyEventForm();var form=el('energy-event-form'),submit=(mode,start,end)=>form.onsubmit({preventDefault(){},target:{elements:{event:{value:'课间休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:end},eventMode:{value:mode},eventStart:{value:start}}}})");
  try{const before=a.json('state');a.run("submit('period','15:00','15:20')");assert.deepEqual(a.json('state'),before);a.run("submit('point','','15:20')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('energyEventDuration(state.log[0])'),null);assert.equal(a.run('state.log[0].energy'),2);}
  finally{a.run('Date.now=oldNow;agendaDayData=oldAgenda')}
+});
+
+test('release version stays synchronized across runtime, HTML metadata, package, service worker and cached scripts',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),sw=fs.readFileSync(require.resolve('../sw.js'),'utf8'),pkg=JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')),readme=fs.readFileSync(require.resolve('../README.md'),'utf8');
+ const version=pkg.version;
+ assert.match(version,/^\d+\.\d+\.\d+$/);
+ assert.ok(html.includes('name="lifequest-version" content="'+version+'"'));
+ assert.ok(html.includes("const APP_VERSION='"+version+"'"));
+ assert.ok(sw.includes("const CACHE='lifequest-v"+version+"'"));
+ const scripts=[...html.matchAll(/<script src="([^"]+\.js\?v=[^"]+)"/g)].map(m=>m[1]);
+ assert.ok(scripts.length>0);
+ for(const script of scripts){assert.ok(script.endsWith('?v='+version),script);assert.ok(sw.includes("'./"+script+"'"),script);}
+ assert.ok(readme.includes('## V'+version+' ·'));
 });
