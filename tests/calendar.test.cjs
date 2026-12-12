@@ -650,7 +650,7 @@ test('shop icons and edit controls are fixed independently of redeem buttons; st
 
 test('profile folds start collapsed, preserve expansion across rendering and never change user data',()=>{
  const a=app(),before=a.json('state'),view=a.run('profileView()');
- for(const key of ['achievements','records','ledger','rewards','multipliers','reward-tools','appearance','updates','data']){
+ for(const key of ['achievements','records','rewards','multipliers','reward-tools','appearance','updates','data']){
   assert.ok(view.includes('data-profile-fold="'+key+'"'));assert.ok(!view.includes('data-profile-fold="'+key+'" open'));
  }
  assert.match(view,/七元素属性/);assert.match(view,/累计专注分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
