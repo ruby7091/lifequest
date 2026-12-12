@@ -3214,3 +3214,21 @@ test('delete confirmations identify the record and cancel without changing tasks
   a.context.confirm=()=>true;assert.equal(a.run("deleteTask('repeat')"),true);assert.equal(a.run("energyEventDelete('rest')"),true);assert.equal(a.run('state.tasks.length'),0);assert.equal(a.run('energyEventRows(day).length'),0);assert.equal(a.run('energyToday().raw'),30);
  }finally{a.run('Date.now=oldNow')}
 });
+
+test('Drive cleanup retains the latest twenty, seven-day grace, head and original parent integrity',()=>{
+ const a=app();a.run("var rev=n=>n.toString(16).padStart(32,'0'),df=(n,p,day)=>({id:'f'+n,createdTime:day,appProperties:{rev:rev(n),p:p?rev(p):''}}),cloud=Array.from({length:25},(_,i)=>df(i+1,i,'2026-11-01T00:00:00Z')),now=Date.parse('2026-12-12T00:00:00Z'),base=rev(25)");
+ assert.equal(a.run('driveCleanupPlan(driveGraph(cloud),base,now).rows.length'),5);
+ assert.equal(a.run('driveCleanupPlan(driveGraph(cloud),rev(24),now).rows.length'),0);
+ a.run("cloud[1].appProperties.cut=rev(1)");assert.equal(a.run("driveGraph(cloud).heads[0].rev"),a.run('base'));
+ a.run('cloud.shift()');assert.equal(a.run("driveGraph(cloud).heads[0].rev"),a.run('base'));assert.equal(a.run("driveGraph(cloud).all.find(x=>x.rev===rev(2)).parents[0]"),a.run('rev(1)'));
+ assert.equal(a.run("driveAutoDecision(driveGraph(cloud),rev(1),true)"),'unbound');
+ a.run("cloud[0].appProperties.cut=''");assert.throws(()=>a.run('driveGraph(cloud)'));
+ a.run("cloud[0].appProperties.cut=rev(1);cloud[0].createdTime='2026-12-10T00:00:00Z'");assert.equal(a.run('driveCleanupPlan(driveGraph(cloud),base,now).rows.length'),0);
+ a.run("cloud.push(df(26,24,'2026-12-11T00:00:00Z'))");assert.equal(a.run('driveCleanupPlan(driveGraph(cloud),base,now).rows.length'),0);
+});
+test('Drive cleanup performs verified root deletion only, cancellation and failed checkpoint leave files intact',async()=>{
+ const a=app();a.run("var rev=n=>n.toString(16).padStart(32,'0'),cloud=Array.from({length:21},(_,i)=>({id:'f'+(i+1),createdTime:'2020-01-01T00:00:00Z',appProperties:{rev:rev(i+1),p:i?rev(i):''}})),base=rev(21),ops=[],failPatch=false;driveSetBase(base);driveSession.token='test';driveSession.expires=Date.now()+600000;save();driveList=async()=>{driveSession.files=cloud;driveSession.checked=true;return driveGraph(cloud)};driveRead=async()=>JSON.parse(JSON.stringify(state));driveFetch=async(path,opt)=>{ops.push(opt.method);let id=path.split('/').pop().split('?')[0],f=cloud.find(x=>x.id===id);if(opt.method==='PATCH'){if(failPatch)throw Error('network');Object.assign(f.appProperties,JSON.parse(opt.body).appProperties);return {json:async()=>f}}if(opt.method==='DELETE'){cloud=cloud.filter(x=>x.id!==id);return {}}throw Error('unexpected')};driveView()");
+ a.context.confirm=()=>false;await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),21);assert.equal(a.run('ops.length'),0);
+ a.context.confirm=()=>true;a.run('failPatch=true');await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),21);assert.deepEqual(a.json('ops'),['PATCH']);
+ a.run('failPatch=false;ops=[]');await a.run('driveCleanup()');assert.equal(a.run('cloud.length'),20);assert.deepEqual(a.json('ops'),['PATCH','DELETE']);assert.equal(a.run('driveGraph(cloud).heads[0].rev'),a.run('base'));assert.equal(a.run('driveBase()'),a.run('base'));
+});
