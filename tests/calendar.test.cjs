@@ -1120,7 +1120,7 @@ test('completed timeline rail is muted without changing element glyph or other t
 
 test('timeline-first home shows compact summaries and opens flexible tasks in an independent sheet',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
- const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活任务/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/今日时间线/);
+ const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活 1/);assert.doesNotMatch(html,/pending-deadline-count|截止 0/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/今日时间线/);
  const before=a.json('state');a.run("todayPending('flexible')");const sheet=a.run("el('modal').innerHTML");assert.match(sheet,/今日待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活任务 1/);
  a.run("closeModal()");assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
@@ -2679,8 +2679,8 @@ test('compact home calendar places week arrows around month picker and retains s
 });
 test('today shortcut row stays a constant-size summary and keeps task management separate',()=>{
  const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)}];homeMode='timeline'");
- const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/todayPending\('deadline'\)/);assert.match(html,/todayPending\('flexible'\)/);assert.doesNotMatch(html,/flexible-agenda home-deadlines/);
- assert.match(css,/\.home-timeline-shortcuts\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/home-timeline-shortcuts/);assert.equal((html.match(/onclick="todayPending\(\)"/g)||[]).length,1);assert.match(html,/pending-deadline-count">截止 1/);assert.match(html,/灵活 1/);assert.doesNotMatch(html,/flexible-agenda home-deadlines/);
+ assert.match(css,/\.pending-deadline-count\{color:#9b4545/);assert.match(css,/\.pending-shortcut\{display:flex;[^}]*width:100%/);
  assert.doesNotMatch(css,/\.home-timeline-shortcuts:has/);
  a.run("setHomeMode('list')");let view=a.run('tasksView()');assert.match(view,/任务管理/);assert.match(view,/收件箱/);assert.match(view,/返回时间轴/);assert.doesNotMatch(view,/home-timeline-shortcuts|today-journey-timeline/);
  a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/待办池/);a.run("setHomeMode('timeline')");assert.match(a.run('tasksView()'),/home-timeline-shortcuts/);
@@ -3849,4 +3849,13 @@ test('actual JSON import round trip preserves timed energy, linked behavior, rev
  assert.equal(await a.run('importData(file)'),true);
  assert.equal(a.run("reflectElements(day,day).totalMinutes"),60);assert.equal(a.run("energyToday().raw"),raw);
  assert.deepEqual(a.json("reviewData('week')").current,summary.current);assert.deepEqual(a.json("reviewData('week')").energy,summary.energy);assert.deepEqual(a.json("reviewEnergyAtlas(day,day)"),atlas);assert.deepEqual(a.json("blProjected(state.behaviors[0])"),linked);
+});
+
+test('single pending entry hides zero deadlines and defaults to the relevant tab',()=>{
+ const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];homeMode='timeline'");
+ const before=a.json('state');let h=a.run('todayPendingSummary()');assert.equal((h.match(/<button /g)||[]).length,1);assert.match(h,/今日待办/);assert.match(h,/灵活 1/);assert.doesNotMatch(h,/截止|pending-separator/);
+ a.run('todayPending()');h=a.run("el('modal').innerHTML");assert.match(h,/aria-pressed="true" onclick="todayPending\('flexible'\)">灵活任务 1/);
+ a.run("todayPending('deadline')");assert.match(a.run("el('modal').innerHTML"),/暂无截止提醒/);assert.deepEqual(a.json('state'),before);
+ a.run("state.tasks.push({id:'due',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:date()})");h=a.run('todayPendingSummary()');assert.match(h,/pending-deadline-count">截止 1/);assert.match(h,/pending-separator/);a.run('todayPending()');assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="todayPending\('deadline'\)">截止提醒 1/);
+ a.run("state.tasks.find(t=>t.id==='due').done=date()");assert.doesNotMatch(a.run('todayPendingSummary()'),/截止|pending-separator/);
 });

@@ -65,12 +65,11 @@ function setHomeMode(v){planningPreviewDay='';planningStripStart='';homeMode=['l
 function homeModeControls(){return '<div class="home-timeline-toolbar"><h2>时间轴</h2><button type="button" class="ghost home-task-management" onclick="setHomeMode(\'list\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4m-6 8 2 2 4-4m-6 8 2 2 4-4M12 6h9m-9 6h9m-9 6h9"/></svg>任务管理 <span aria-hidden="true">›</span></button></div>'}
 function taskManagementTabs(){return '<div class="task-management-heading"><h1>任务管理</h1><button class="ghost" type="button" onclick="setHomeMode(\'timeline\')">返回时间轴 ›</button></div>'+reportSegments([['list','任务'],['inbox','收件箱']],homeMode,v=>"setHomeMode('"+v+"')",'task-management-tabs')}
 function todayPendingSummary(flex=agendaDayData(date()).flex){
- const due=deadlineTasks(),arrow='<span class="pending-chevron" aria-hidden="true">›</span>';
- const icon=(kind)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(kind==='deadline'?'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-9 3v3l2 1"/>':'<path d="m3 6 2 2 4-4m-6 8 2 2 4-4m-6 8 2 2 4-4M12 6h9m-9 6h9m-9 6h9"/>')+'</svg>';
- return '<div class="home-timeline-shortcuts" aria-label="今日待办"><button type="button" class="pending-shortcut deadline-shortcut" onclick="todayPending(\'deadline\')">'+icon('deadline')+'<span>截止提醒</span><strong>'+due.length+'</strong>'+arrow+'</button><button type="button" class="pending-shortcut" onclick="todayPending(\'flexible\')">'+icon('flexible')+'<span>灵活任务</span><strong>'+flex.length+'</strong>'+arrow+'</button></div>';
+ const due=deadlineTasks(),icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4m-6 8 2 2 4-4m-6 8 2 2 4-4M12 6h9m-9 6h9m-9 6h9"/></svg>';
+ return '<div class="home-timeline-shortcuts"><button type="button" class="pending-shortcut" onclick="todayPending()">'+icon+'<span class="pending-title">今日待办</span><span class="pending-summary-counts">'+(due.length?'<span class="pending-deadline-count">截止 '+due.length+'</span><span class="pending-separator" aria-hidden="true">·</span>':'')+'<span>灵活 '+flex.length+'</span></span><span class="pending-chevron" aria-hidden="true">›</span></button></div>';
 }
-function todayPending(tab='deadline'){
- if(tab!=='flexible')tab='deadline';const due=deadlineTasks(),flex=agendaDayData(date()).flex,rows=tab==='deadline'?due.map(deadlineRow):flex.map(t=>compactFlexibleRow(t));
+function todayPending(tab){
+ const due=deadlineTasks(),flex=agendaDayData(date()).flex;if(!['deadline','flexible'].includes(tab))tab=due.length?'deadline':'flexible';const rows=tab==='deadline'?due.map(deadlineRow):flex.map(t=>compactFlexibleRow(t));
  const tabs=reportSegments([['deadline','截止提醒 '+due.length],['flexible','灵活任务 '+flex.length]],tab,v=>"todayPending('"+v+"')",'today-pending-tabs');
  modal('今日待办',tabs+'<div class="today-pending-list">'+(rows.length?'<div class="agenda-list">'+rows.join('')+'</div>':'<p class="agenda-empty">'+(tab==='deadline'?'暂无截止提醒。':'今天暂无灵活任务。')+'</p>')+'</div>','journal-sheet');
 }
