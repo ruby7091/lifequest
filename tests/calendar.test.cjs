@@ -653,7 +653,7 @@ test('profile folds start collapsed, preserve expansion across rendering and nev
  for(const key of ['achievements','rewards','multipliers','reward-tools','appearance','updates','data']){
   assert.ok(view.includes('data-profile-fold="'+key+'"'));assert.ok(!view.includes('data-profile-fold="'+key+'" open'));
  }
- assert.match(view,/七元素属性/);assert.match(view,/累计专注分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
+ assert.match(view,/七元素属性/);assert.match(view,/累计专注 · 分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
  assert.match(view,/onclick="exportData\(\)"/);assert.match(view,/onclick="activityTypesForm\(\)"/);assert.match(view,/onclick="smartRulesForm\(\)"/);assert.match(view,/onclick="randomSettingsForm\(\)"/);
  assert.match(view,/onclick="taskArchive\(\)"/);assert.match(view,/onclick="focusArchive\(\)"/);
  a.run("var foldNode={open:false};var foldEvent={preventDefault(){},currentTarget:{parentElement:foldNode}};profileToggle(foldEvent,'updates')");
@@ -3970,4 +3970,14 @@ test('inline sprout combines action with focus history without nested buttons or
  assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);assert.equal((h.match(/专注 25 分钟/g)||[]).length,1);assert.match(h,/M7 20h10/);
  a.run("state.timer.task='read';state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+60000");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(h,/专注中 · 已 25 分/);assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);
  a.run("state.tasks[0].done=day");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.doesNotMatch(h,/agenda-focus-shortcut/);assert.match(h,/class="agenda-focus-label">.*专注 25 分钟/);assert.match(h,/M7 20h10/);
+});
+
+test('character growth panel combines statistics and seven attributes, preserving shared hero and user data',()=>{
+ const a=app();a.run("state.completions=18;state.focusMinutes=54;state.attr=[375,110,0,88,0,0,0]");const before=a.json('state'),g=a.run("profileView('growth')"),r=a.run("profileView('review')"),s=a.run("profileView('settings')");
+ assert.match(g,/class="card character-growth-panel"><div class="character-growth-stats">.*<strong>18<\/strong>.*完成任务.*<strong>54<\/strong>.*累计专注 · 分钟.*character-attribute-heading.*七元素属性.*character-attributes/);
+ assert.equal((g.match(/class="attr" data-element=/g)||[]).length,7);assert.match(g,/Lv\. 4 · 375 XP/);assert.match(g,/onclick="editCats\(\)"/);assert.doesNotMatch(g,/<div class="two"><div class="card"><small>完成任务/);
+ for(const html of [g,r,s])assert.match(html,/class="hero character-hero"/);
+ for(const html of [r,s])assert.doesNotMatch(html,/character-growth-panel/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.hero\.character-hero\{min-height:165px/);assert.match(css,/\.character-growth-stats\{[^}]*border-bottom:1px solid var\(--line\)/);
+ assert.deepEqual(a.json('state'),before);
 });
