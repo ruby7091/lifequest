@@ -3989,10 +3989,10 @@ test('experience starlight is distinct from energy crystal, coin and timeline fo
  assert.match(a.run("taskEditorRewardPreview()"),/resource-xp[^>]*>.*M32 5 40 22 59 32/);
 });
 
-test('filled focus sprout is shared by timeline, timer and growth panel without changing data',()=>{
+test('timeline and growth panel retain their sprout while the timer uses its own growth icon',()=>{
  const a=app(),icon=a.run('timelineSproutIcon()'),before=a.json('state');
  assert.match(icon,/class="focus-sprout-icon"/);assert.match(icon,/M32 35Q9 36 6 15Q29 10 32 35Z/);assert.match(icon,/--sprout-right,#88af94/);assert.match(icon,/aria-hidden="true"/);
- assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="idle"><svg class="focus-sprout-icon"/);
+ assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="idle" id="focus-growth"[^>]*><svg class="focus-growth-icon"/);
  assert.match(a.run("profileView('growth')"),/class="character-stat-value"><svg class="focus-sprout-icon"/);
  assert.deepEqual(a.json('state'),before);
  a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');
@@ -4000,7 +4000,7 @@ test('filled focus sprout is shared by timeline, timer and growth panel without 
  a.run('state.timer.end=Date.now()+600000');
  assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="running"/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(css,/\.focus-timer-stage \.ringcontent \.focus-clock-sprout svg\{position:static;inset:auto;width:100%;height:100%;transform:none\}/);
+ assert.match(css,/\.focus-timer-stage \.ringcontent \.focus-clock-sprout svg\{position:static;inset:auto;width:100%;height:100%;transform:translateY\(5px\)/);
 });
 
 
@@ -4021,3 +4021,31 @@ test('focus investment compares equal elapsed days and counts only actual focus 
 
 
 test('focus clock sprout is below the timer digits',()=>{const a=app();const html=a.run('focusView()');assert.ok(html.indexOf('id="focus-clock-status"')<html.indexOf('id="clock"'));assert.ok(html.indexOf('id="clock"')<html.indexOf('class="focus-clock-sprout"'));assert.match(html,/class="focus-clock-sprout" data-focus-state="idle"/);});
+
+
+test('focus growth stages are visual only and follow the actual clock, including pause and overtime',()=>{
+ const a=app();
+ assert.equal(a.run('focusGrowthProgress({duration:25,remaining:1500,end:null})'),0);
+ const g=p=>a.json('focusGrowthState('+p+')');
+ assert.equal(g(0).stage,'leaf');assert.equal(g(0).leafSize,.6);assert.equal(g(0).detail,0);
+ assert.equal(g(.23).leafSize,1);assert.equal(g(.23).detail,1);
+ assert.equal(g(.25).stage,'flower');assert.equal(g(.25).flowerSize,.6);assert.equal(g(.25).detail,0);
+ assert.equal(g(.60).flowerSize,1);assert.ok(g(.60).detail>.99);
+ assert.equal(g(.65).stage,'fruit');assert.equal(g(.65).fruitSize,.78);
+ assert.ok(g(.80).fruitSize<g(1).fruitSize);assert.equal(g(.80).fruitLight,'rgb(184,206,159)');assert.equal(g(1).fruitLight,'rgb(235,163,148)');assert.equal(g(1).fruitSize,1);
+ assert.deepEqual(g(2),g(1));
+ const now=1000000;
+ const running={duration:25,end:now+750000,remaining:1500,sessionStartedAt:now-750000};
+ const paused={...running,end:null,remaining:750,sessionPausedAt:now};
+ a.run('var growthRunning='+JSON.stringify(running)+',growthPaused='+JSON.stringify(paused));
+ assert.equal(a.run('focusGrowthProgress(growthRunning,1000000)'),.5);
+ assert.equal(a.run('focusGrowthProgress(growthPaused,1000000)'),.5);
+ assert.equal(a.run('focusGrowthStyle(growthPaused,1000000)'),a.run('focusGrowthStyle(growthPaused,1600000)'));
+ assert.equal(a.run('focusGrowthProgress({...growthPaused,end:1600000+750000},1600000)'),.5);
+ assert.equal(a.run('focusGrowthProgress(growthRunning,2000000)'),1);
+ assert.equal(a.run('focusGrowthStyle(growthRunning,2000000)'),a.run('focusGrowthStyle(growthRunning,3000000)'));
+ const svg=a.run('focusGrowthIcon()');assert.match(svg,/focus-growth-leaf/);assert.match(svg,/focus-growth-flower/);assert.match(svg,/focus-growth-fruit/);
+ a.run("var growthNode=el('focus-growth');growthNode.setAttribute=function(k,v){this[k]=v};state.timer.duration=25;state.timer.remaining=750;state.timer.sessionStartedAt=Date.now()-750000;state.timer.end=null;drawTimer()");
+ assert.match(a.run('growthNode.style'),/--growth-flower:1/);
+ assert.match(a.run('growthNode.style'),/--growth-leaf:0/);
+});
