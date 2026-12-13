@@ -991,7 +991,10 @@ button.energy-ledger-name{display:flex;align-items:center;gap:6px;text-align:lef
 .home-modes{margin:6px 0 8px}
 .home-modes button{min-height:36px}
 .home-timeline-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0 0}
-.home-timeline-toolbar h2{font-size:17px;font-weight:600;margin:0}
+.home-timeline-toolbar h2{font-size:17px;font-weight:600;margin:0;white-space:nowrap}
+.home-timeline-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.home-timeline-toolbar.agenda-today-heading .agenda-now-jump{font-size:12px}
+@media(max-width:350px){.home-timeline-actions{gap:3px}.home-timeline-toolbar h2{font-size:15px}}
 .home-task-management.ghost{display:inline-flex;align-items:center;gap:4px;padding:4px 0 4px 8px;min-height:44px;font-size:12px;font-weight:500;white-space:nowrap}
 .home-task-management svg,.pending-shortcut svg{width:16px;height:16px;flex:none}
 .home-timeline-shortcuts{margin:0 0 6px;border-bottom:1px solid var(--line);min-width:0}

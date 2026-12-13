@@ -1122,7 +1122,7 @@ test('timeline-first home shows compact summaries and expands flexible tasks dir
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
  const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活 1/);assert.doesNotMatch(html,/pending-deadline-count|截止 0/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/今日时间线/);
  const before=a.json('state');a.run("todayPending('flexible')");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/今日待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活任务 1/);
- assert.match(sheet,/aria-expanded="true"/);assert.equal(a.run("el('modal').innerHTML"),'');assert.ok(a.run('timelineHome()').indexOf('today-pending-panel')<a.run('timelineHome()').indexOf('今日时间线'));a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);assert.doesNotMatch(a.run('todayPendingSummary()'),/taskCompletionForm/);assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
+ assert.match(sheet,/aria-expanded="true"/);assert.equal(a.run("el('modal').innerHTML"),'');assert.ok(a.run('timelineHome()').indexOf('today-pending-panel')<a.run('timelineHome()').indexOf('id="today-journey-timeline"'));a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);assert.doesNotMatch(a.run('todayPendingSummary()'),/taskCompletionForm/);assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
 test('themed date selector keeps native date input and return-to-today behavior',()=>{
  const a=app();const today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/type="date"/);assert.match(html,new RegExp('type="date" value="'+today+'"'));assert.doesNotMatch(html,/type="date" min=/);assert.doesNotMatch(html,/回到今天/);
@@ -1776,9 +1776,9 @@ test('fold cards use the EP metric surface even when expanded',()=>{
 });
 
 
-test('today timeline heading only shows title and right aligned jump with matching typography',()=>{
+test('today timeline uses one heading with jump and task management',()=>{
  const a=app(),html=a.run('timelineHome()');
- assert.match(html,/<div class="agenda-heading agenda-today-heading"><h2>今日时间线<\/h2><button type="button" class="ghost agenda-now-jump" onclick="jumpToNow\(\)" aria-label="回到现在"><svg[^>]*aria-hidden="true">.*?<\/svg><span>现在<\/span><\/button><\/div>/);
+ assert.match(html,/<div class="agenda-heading agenda-today-heading home-timeline-toolbar"><h2>今日时间线<\/h2><div class="home-timeline-actions"><button type="button" class="ghost agenda-now-jump" onclick="jumpToNow\(\)"/);assert.match(html,/home-task-management/);assert.equal((html.match(/<h2>今日时间线<\/h2>/g)||[]).length,1);assert.doesNotMatch(html,/<h2>时间轴<\/h2>/);
  assert.doesNotMatch(html,/项定时|留白无需填满|含已同步日程|agenda-day-note/);
  assert.match(html,/id="today-journey-timeline"/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
