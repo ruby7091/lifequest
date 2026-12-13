@@ -808,7 +808,8 @@ test('behavior links combine task, tag, element and type filters without duplica
  a.run("state.log[0].minutes=60");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'minutes')"),90);
  a.run("state.log=state.log.filter(x=>x.id!=='tasklog')");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'minutes')"),75);
  a.run("state.behaviors[0].links[0].config=blConfig({sources:['focus'],tasks:['read']})");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
- a.run("state.behaviors[0].links[0].config=blConfig({sources:['focus'],cats:[4],types:['study'],logic:'all'});state.log[0].activityType='study'");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
+ a.run("state.behaviors[0].links[0].config=blConfig({sources:['focus'],cats:[4],types:['study'],logic:'all'});state.log[0].activityType='study'");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),2);
+ a.run("state.log[1].activityType='explore'");assert.equal(a.run("behaviorSum(state.behaviors[0],date(),date(),'count')"),1);
 });
 test('behavior linked weekly snapshots survive source changes and local backups without new reward or EP entries',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'reading',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'increase',metric:'minutes',reward:10,xp:5})],links:[{from:'2026-11-02',config:blConfig({sources:['task'],tags:['阅读']})}]}];state.log=[{id:'one',text:'阅读',date:'2026-11-03',type:'task',tags:['阅读'],minutes:30,cat:4,coins:0,xp:0},{id:'two',text:'阅读',date:'2026-11-10',type:'task',tags:['阅读'],minutes:45,cat:4,coins:0,xp:0}];var e=energyToday().raw,c=state.coins");
