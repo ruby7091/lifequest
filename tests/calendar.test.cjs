@@ -238,10 +238,10 @@ test('version checker reads explicit release metadata and compares numeric versi
 test('reward multipliers are independent, actual minutes determine auto rewards, EP unchanged',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);state.tasks.push({id:'testtask',...quickTaskDraft('百词斩',30),done:''})");
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:27,xp:27});
- a.run("setRewardMultiplier(1,'coins',2);setRewardMultiplier(-1,'xp',1)");
+ a.run("setRewardMultiplier(4,'coins',2);setRewardMultiplier(-1,'xp',1)");
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:36,xp:54});
  a.run("complete('testtask',{minutes:15,energy:-1,note:'test',calibrate:true});complete('testtask')");
- assert.equal(a.run('state.coins'),18);assert.equal(a.run('state.xp'),27);assert.equal(a.run('state.attr[1]'),27);
+ assert.equal(a.run('state.coins'),18);assert.equal(a.run('state.xp'),27);assert.equal(a.run('state.attr[4]'),27);
  assert.equal(a.run('energyToday().raw'),39);assert.deepEqual(a.json('displayTaskReward(state.tasks[0]).coins'),18);
  a.run("resetRewardSettings()");assert.equal(a.run('displayTaskReward(state.tasks[0]).coins'),18);
  assert.equal(a.run('valid(state)'),true);
@@ -263,7 +263,7 @@ test('linked focus logs minutes without duplicate payout, legacy credits offset 
 test('profile reward settings use independent accessible native range inputs',()=>{
  const a=app();const view=a.run('rewardSettingsView()');
  assert.equal((view.match(/type="range"/g)||[]).length,16);assert.match(view,/step="0.1"/);
- assert.match(view,/全局倍率/);assert.match(view,/木 · 学习/);assert.match(view,/土 · 生活/);
+ assert.match(view,/全局倍率/);assert.match(view,/木 · 创造/);assert.match(view,/土 · 积淀/);
  a.run("setRewardMultiplier(4,'xp',0);setRewardMultiplier(4,'coins',3)");
  assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('做饭',60),cat:4})"),{coins:72,xp:0});
 });
@@ -271,11 +271,11 @@ test('profile reward settings use independent accessible native range inputs',()
 
 test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
  const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
- const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),14);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[1]'),14);assert.equal(a.run('energyToday().raw'),37);
+ const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),14);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[4]'),14);assert.equal(a.run('energyToday().raw'),37);
  assert.match(a.run('tasksView()'),/completedTaskOptions\('learn'\)/);
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),false);
- assert.deepEqual(a.json('[state.coins,state.xp,state.attr[1],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
  assert.equal(a.run('done(state.tasks[0])'),false);assert.equal(a.run('taskSamples(state.tasks[0]).length'),0);
  const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].completionDraft.note'),'keep this');assert.equal(restored.run('state.tasks[0].completionDraft.minutes'),15);
  restored.run("taskCompletionForm('learn')");assert.match(restored.run("el('modal').innerHTML"),/keep this/);
@@ -283,12 +283,12 @@ test('undo removes actual settlement once, restores task and draft, excludes fee
  assert.deepEqual(restored.json('[state.coins,state.xp,state.completions,state.log.length,energyToday().raw]'),[14,14,1,1,39]);assert.equal(restored.run('state.tasks[0].completionDraft'),undefined);
 });
 test('edit uses historical reward receipt after multiplier and category changes, adjusts original element and EP',()=>{
- const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:30,energy:-2,note:'before',calibrate:true});setRewardMultiplier(1,'coins',3);setRewardMultiplier(1,'xp',3);state.tasks[0].cat=4");
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:30,energy:-2,note:'before',calibrate:true});setRewardMultiplier(4,'coins',3);setRewardMultiplier(4,'xp',3);state.tasks[0].cat=1");
  let id=a.run('state.log[0].id');const edit="editCompletion("+JSON.stringify(id)+",{minutes:60,energy:-5,note:'after',calibrate:false})";
  assert.equal(a.run(edit),true);assert.equal(a.run(edit),true);
- assert.deepEqual(a.json('[state.coins,state.xp,state.attr[1],state.attr[4],state.completions,state.log.length,energyToday().raw]'),[54,54,54,0,1,1,35]);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.attr[1],state.completions,state.log.length,energyToday().raw]'),[54,54,54,0,1,1,35]);
  assert.equal(a.run('state.log[0].note'),'after');assert.equal(a.run('state.log[0].calibrate'),false);assert.equal(a.run('state.log[0].minutes'),60);
- assert.equal(a.run('state.log[0].cat'),1);assert.equal(a.run('valid(state)'),true);
+ assert.equal(a.run('state.log[0].cat'),4);assert.equal(a.run('valid(state)'),true);
 });
 test('insufficient coins block undo or downward reward edit without changing record, manual and legacy rewards remain fixed',()=>{
  const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[];complete('work',{minutes:60,energy:-4,note:'before'});state.coins=0");
@@ -431,7 +431,7 @@ test('activity type settings reject duplicate names and invalid factors, expose 
 
 test('new default rules put reading in earth, exercise in fire and distinguish deep learning from routine study',()=>{
  const a=app();
- assert.deepEqual(a.json("[smartMatch('阅读经济学人').cat,smartMatch('尊巴课程').cat,smartMatch('Speakout 学习').cat,smartMatch('上课').cat]"),[4,3,1,0]);
+ assert.deepEqual(a.json("[smartMatch('阅读经济学人').cat,smartMatch('尊巴课程').cat,smartMatch('Speakout 学习').cat,smartMatch('上课').cat]"),[4,3,4,0]);
  assert.equal(a.run("quickTaskDraft('尊巴课程',45).rewardType"),'sport');
  assert.equal(a.run("quickTaskDraft('阅读经济学人',30).cat"),4);
  assert.equal(a.run("smartMatch('Speakout').minutes"),45);
@@ -3702,4 +3702,10 @@ test('detailed preset refuses type limit atomically',()=>{
 
 test('detailed activity preset does not conflate renamed built-in type with a new specialized type',()=>{
  const a=app();a.run("saveActivityType('work','长期积累',2,2)");assert.equal(a.run('applyBalancedRewardPreset()'),true);const p=a.json('balancedRewardPresetData()');assert.notEqual(p.ids.work,p.ids.accumulate);assert.equal(p.types.find(x=>x[0]===p.ids.work)[2],1.2);assert.equal(p.types.find(x=>x[0]===p.ids.accumulate)[3],1.5);assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state.activityTypes'),p.types);
+});
+
+test('learning migration preserves customized matches and historical categories; creation preset uses wood',()=>{
+ const a=app();a.run("state.matchRules.find(r=>r.id==='study').cat=1;state.matchRules.find(r=>r.id==='deep').cat=1;state.matchRules.find(r=>r.id==='deep').minutes=50;delete state.learningMatchModel;state.tasks[0].cat=1;state.cats[1]='木 · 学习';state.cats[4]='土 · 生活';state.cats[3]='自定义火'");
+ const old=a.json('state'),b=app(old);assert.equal(b.run("state.matchRules.find(r=>r.id==='study').cat"),4);assert.equal(b.run("state.matchRules.find(r=>r.id==='deep').cat"),1);assert.deepEqual(b.json('state.tasks'),old.tasks);assert.deepEqual(b.json('state.cats').slice(1,5),['木 · 创造','水 · 身心','自定义火','土 · 积淀']);
+ assert.equal(b.run('applyBalancedRewardPreset()'),true);assert.equal(b.run("quickTaskDraft('英文创作',30).cat"),1);assert.equal(b.run("rewardType(quickTaskDraft('英文创作',30))[1]"),'创造表达');assert.equal(b.run("quickTaskDraft('背单词',30).cat"),4);assert.equal(b.run("quickTaskDraft('七境设计',30).cat"),3);
 });
