@@ -1879,15 +1879,21 @@ test('energy marker uses auto-height flow, preserves expansion and handles long 
 });
 
 
-test('energy event choices show only emoji and subjective descriptions without EP preview or tier labels',()=>{
- const a=app();const html=a.run("energyEventFeelingMarkup('',null)");
+test('energy event choices show six compact icons and reveal only the selected description',()=>{
+ const a=app(),html=a.run("energyEventFeelingMarkup('',null)");
  assert.equal((html.match(/class="energy-event-emoji"/g)||[]).length,6);
- assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
- assert.match(html,/明显恢复精力，重新有活力/);assert.match(html,/有一点累，不影响接下来的事情/);
- assert.doesNotMatch(html,/深度恢复|轻度恢复|能量持平|轻度消耗|中度消耗|重度消耗|系统自动换算|energy-event-value/);
- assert.match(html,/<legend>.*自定义数值 .*<\/legend>/);assert.doesNotMatch(html,/自定义数值（高级）/);assert.match(html,/id="energy-event-amount" hidden/);
+ assert.equal((html.match(/class="energy-event-short"/g)||[]).length,6);
+ assert.match(html,/id="energy-event-description" aria-live="polite" hidden><\/p>/);
+ assert.match(a.run("energyEventFeelingMarkup('medium-drain',null)"),/id="energy-event-description" aria-live="polite" >明显疲惫，想休息一下<\/p>/);
+ assert.deepEqual(a.json('energyEventFeelings.map(x=>x[1])'),['🌿','🪷','🫧','🕯️','🥀','🪫']);
+ assert.deepEqual(a.json("completionFeelings.map(x=>x[1].split(' ')[0])"),a.json('energyEventFeelings.map(x=>x[1])'));
+ assert.deepEqual(a.json('levels'),a.json('completionFeelings'));
  assert.deepEqual(a.json('energyEventFeelings.map(x=>x[4])'),[5,2,0,-1,-3,-5]);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-option>span\{display:flex;align-items:center/);assert.match(css,/\.energy-event-description\{[^}]*overflow-wrap:anywhere/);
+ assert.match(html,/<legend>.*自定义数值 .*<\/legend>/);assert.match(html,/id="energy-event-amount" hidden/);
+ a.run("var form={elements:{feeling:{value:'medium-drain'},amount:{}}};energyEventFeelingChanged(form)");
+ assert.equal(a.run("el('energy-event-description').hidden"),false);assert.equal(a.run("el('energy-event-description').textContent"),'明显疲惫，想休息一下');
+ a.run("form.elements.feeling.value='custom';energyEventFeelingChanged(form)");assert.equal(a.run("el('energy-event-description').hidden"),true);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.energy-event-feeling-grid\{display:grid;grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
 });
 
 
@@ -1931,7 +1937,7 @@ test('energy event editor uses compact two-column editable event and time fields
  assert.doesNotMatch(html,/class="energy-event-mode"/);assert.match(html,/id="energy-event-mode-toggle" aria-expanded="false"[^>]*>＋ 时间段/);assert.match(html,/id="energy-event-duration" hidden/);
  assert.match(html,/energy-event-current flex between/);assert.match(html,/<span>当前剩余能量<\/span><strong>\d+(?:\.\d+)? \/ \d+(?:\.\d+)? EP<\/strong>/);
  const home=a.run('compactHomeEnergy([],0,0)');assert.match(home,/<strong>\d+(?:\.\d+)?<\/strong><small> \/ \d+(?:\.\d+)? EP<\/small>/);assert.doesNotMatch(html,/仅记录实际感受，不额外结算奖励/);assert.match(html,/data-energy-link-summary[^>]*>添加关联/);
- assert.equal((html.match(/class="energy-event-description"/g)||[]).length,6);
+ assert.equal((html.match(/class="energy-event-short"/g)||[]).length,6);
  assert.match(html,/查看能量事件记录/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.energy-event-fields\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\)/);
