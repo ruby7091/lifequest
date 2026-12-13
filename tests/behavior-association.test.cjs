@@ -35,3 +35,10 @@ test('next-day energy can use today but never substitutes missing confirmation',
 test('existing behavior report uses the new comparison and feedback panels',()=>{
  assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/\+behaviorAssociationFeedback\(r\)\+behaviorAssociationComparison\(r\)/);assert.match(ref,/样本不足/);
 });
+
+test('compact association UI has a single shared comparison table and folded coverage',()=>{
+ assert.match(ref,/class="association-compare-table"/);
+ assert.match(ref,/scope="col">确认未进行/);
+ assert.match(ref,/class="association-calendar-details"/);
+ assert.doesNotMatch(ref,/class="association-compare-values"/);
+});
