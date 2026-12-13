@@ -3981,3 +3981,10 @@ test('character growth panel combines statistics and seven attributes, preservin
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.hero\.character-hero\{min-height:165px/);assert.match(css,/\.character-growth-stats\{[^}]*border-bottom:1px solid var\(--line\)/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('experience starlight is distinct from energy crystal, coin and timeline focus sprout',()=>{
+ const a=app(),xp=a.run("resourceIcon('xp')"),ep=a.run("resourceIcon('ep')"),coin=a.run("resourceIcon('coin')"),focus=a.run("timelineSproutIcon()");
+ assert.match(xp,/resource-icon resource-xp/);assert.match(xp,/M32 5 40 22 59 32/);assert.match(xp,/#8FBBB9/);assert.match(xp,/cx="32" cy="32" r="4.5"/);assert.doesNotMatch(xp,/M32 54V29/);
+ assert.match(ep,/M32 4 49 21/);assert.match(coin,/fill="#E9C575"/);assert.match(focus,/M7 20h10M12 20v-9/);
+ assert.match(a.run("taskEditorRewardPreview()"),/resource-xp[^>]*>.*M32 5 40 22 59 32/);
+});
