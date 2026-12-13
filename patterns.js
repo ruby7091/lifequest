@@ -54,7 +54,7 @@ function patternRhythm(days=30,today=date()){
  const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
  const pairs=[[],[]];for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
  const cross=pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)}));
- return {p,days,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
+ return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
 }
 const focusPatternMoods=['心流','专注','分心','疲惫'];
 function patternFocusStats(rows){
@@ -103,4 +103,44 @@ function patternBehaviorCoverage(b,days=30,today=date()){
  });
  const totals=Object.fromEntries(behaviorAssociationStatuses.map(([key])=>[key,rows.filter(r=>r.status===key).length]));
  return {p,days,rows,totals,eligible:days-totals.outside,comparable:rows.filter(r=>r.day<today&&(r.status==='occurred'||r.status==='absent')).length};
+}
+
+
+/* V0.30.0: observational comparisons; no imputed zero or causal claims. */
+const associationMetrics=[
+ ['initial','当日起始能量',' EP'],['end','当日记录剩余',' EP'],
+ ['focus','当日专注时长',' 分钟'],['nextInitial','次日起始能量',' EP']
+];
+function patternAssociationGroup(values){
+ const xs=values.filter(Number.isFinite),n=xs.length;
+ return {count:n,average:n?patternMean(xs):null};
+}
+function patternBehaviorAssociation(b,days=30,today=date(),coverage=null){
+ const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=patternRhythm(r.days,today),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
+ for(const l of state.log)if(l.type==='focus'&&reflectIn(l.date,r.p.from,r.p.to)&&Number.isFinite(l.minutes)&&l.minutes>0)focus.set(l.date,(focus.get(l.date)||0)+l.minutes);
+ const rows=r.rows.filter(x=>x.day<today&&(x.status==='occurred'||x.status==='absent')).map(x=>{
+  const e=energy.get(x.day),next=energy.get(jfrom(jord(x.day)+1));
+  return {...x,initial:e?.initialValue??null,end:e?.endValue??null,focus:focus.get(x.day)??null,nextInitial:next?.initialValue??null};
+ });
+ const metrics=associationMetrics.map(([key,label,unit])=>{
+  const occurred=patternAssociationGroup(rows.filter(x=>x.status==='occurred').map(x=>x[key]));
+  const absent=patternAssociationGroup(rows.filter(x=>x.status==='absent').map(x=>x[key]));
+  const ready=occurred.count>=patternMinimum&&absent.count>=patternMinimum;
+  return {key,label,unit,occurred,absent,ready,difference:ready?epRound(occurred.average-absent.average):null};
+ });
+ // Manual feedback is already the explicit subjective value, including zero.
+ // For linked records only use a matching source ID, date, and subjective sample.
+ const samples=[],seen=new Set(),entries=blEntries(b,r.p.from,r.p.to),logs=new Map(state.log.filter(l=>l.id).map(l=>[l.id,l]));
+ for(const e of entries){
+  if(!reflectIn(e.day,r.p.from,r.p.to)||e.day<b.created||!Number.isFinite(e.count)||e.count<=0)continue;
+  if(!e.linked){
+   if(Number.isFinite(e.energy)){const key='manual:'+e.id;if(!seen.has(key)){seen.add(key);samples.push({energy:e.energy,kind:'manual'})}}
+  }else{
+   const m=/^(task|focus|energy_event):([^:]+)$/.exec(e.id||'');if(!m)continue;
+   const l=logs.get(m[2]);if(!l||l.type!==m[1]||l.date!==e.day||!Number.isFinite(l.energy)||reviewSampleSource(l)!=='subjective')continue;
+   const key='source:'+l.id;if(!seen.has(key)){seen.add(key);samples.push({energy:l.energy,kind:'linked'})}
+  }
+ }
+ const feedback={...patternStats(samples),manual:samples.filter(x=>x.kind==='manual').length,linked:samples.filter(x=>x.kind==='linked').length};
+ return {...r,metrics,feedback};
 }
