@@ -2312,15 +2312,15 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/>周期长度</);assert.match(a.run("el('modal').innerHTML"),/>经期长度</);
 });
 
-test('character hero and wallet keep default warm porcelain colors across themes',()=>{
+test('character hero follows theme colors while gold XP and wallet retain identity',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/\.hero\.character-hero\{background:#514d45;color:#fff/);
- assert.match(html,/\.hero\.character-hero small,\.hero\.character-hero p\{color:#eae6dd\}/);
- assert.match(html,/\.character-hero \.bar>span\{background:#d5b16d\}/);
+ assert.match(html,/\.hero\.character-hero\{background:var\(--light\);color:var\(--ink\);box-shadow:none;border:1px solid var\(--line\)\}/);
+ assert.match(html,/\.hero\.character-hero small,\.hero\.character-hero p\{color:var\(--muted\)\}/);
+ assert.match(html,/\.character-hero \.bar>span\{background:var\(--gold-gradient\)\}/);assert.match(html,/\.character-hero \.bar\{background:var\(--paper\);border:1px solid var\(--accent-border\)\}/);
  assert.match(html,/#wallet\{color:#a7772c;background:#f0e6cf\}/);
  const coin=a.run("resourceIcon('coin')");
  for(const theme of ['white','classic','winter','spring','summer','autumn','auto']){
-  a.run("state.themeMode="+JSON.stringify(theme));assert.match(a.run('profileView()'),/class="hero character-hero"/);
+  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<small>冒险者 · Ruby<\/small>/);assert.doesNotMatch(view,/冒险者 · Ruby · V/);
   assert.equal(a.run("resourceIcon('coin')"),coin);
  }
 });
