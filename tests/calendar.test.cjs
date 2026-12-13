@@ -1473,7 +1473,7 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
 
 test('home add menu and journey heading create journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);assert.match(v,/记录行为/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>开启旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);assert.match(v,/记录行为/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
  assert.match(a.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);
  const empty=app();empty.run('state.journeys=[]');assert.match(empty.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);assert.doesNotMatch(empty.run('journeyView()'),/data-journey-fold-all/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
@@ -3639,8 +3639,8 @@ test('compact cycle settings switch and inline controls preserve validation, sav
 
 test('quick add labels use consistent action names and retain original destinations',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");
- assert.deepEqual([...html.matchAll(/<span>(新建任务|记录能量|记录行为|开启旅程)<\/span>/g)].map(m=>m[1]),['新建任务','记录能量','记录行为','开启旅程']);
- assert.doesNotMatch(html,/<span>(能量调整|行为观察|新建旅程)<\/span>/);
+ assert.deepEqual([...html.matchAll(/<span>(新建任务|记录能量|记录行为|新建旅程)<\/span>/g)].map(m=>m[1]),['新建任务','记录能量','记录行为','新建旅程']);
+ assert.doesNotMatch(html,/<span>(能量调整|行为观察|开启旅程)<\/span>/);
  assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="journeyForm\(\)"/);assert.match(html,/switchPage\([^)]*behavior[^)]*\)/);
  assert.deepEqual(a.json('state'),before);
 });
