@@ -4018,3 +4018,6 @@ test('focus investment compares equal elapsed days and counts only actual focus 
  const m=a.json("focusInvestmentStats('month','2026-03-31')");assert.equal(m.matched,28);assert.equal(m.current.to,'2026-03-28');assert.equal(m.currentMinutes,30);assert.equal(m.minutes,45);assert.equal(m.previousMinutes,20);assert.equal(m.buckets[4].current,null);
  a.run("focusInvestmentReport('week')");const html=a.run("el('modal').innerHTML");assert.match(html,/投入统计/);assert.match(html,/专注趋势/);assert.match(html,/专注元素分布/);assert.match(a.run('focusView()'),/本周专注/);
 });
+
+
+test('focus clock sprout is below the timer digits',()=>{const a=app();const html=a.run('focusView()');assert.ok(html.indexOf('id="focus-clock-status"')<html.indexOf('id="clock"'));assert.ok(html.indexOf('id="clock"')<html.indexOf('class="focus-clock-sprout"'));assert.match(html,/class="focus-clock-sprout" data-focus-state="idle"/);});
