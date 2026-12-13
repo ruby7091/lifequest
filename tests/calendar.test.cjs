@@ -228,7 +228,7 @@ test('version checker reads explicit release metadata and compares numeric versi
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
- a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
+ a.run("switchPage('profile');profileSetTab('settings')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
  assert.ok(sw.includes("const CACHE='lifequest-v"+JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version+"'"));
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
@@ -589,7 +589,7 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  assert.match(html,/stop-color="var\(--gradient-end\)"/);
  assert.match(a.run("navIcon('timer')"),/url\(#nav-grad-timer\)/);
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]{--gradient-start:'));
- assert.match(a.run('profileView()'),/主题设置/);
+ assert.match(a.run("profileView('settings')"),/主题设置/);
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
  assert.match(a.run("themePreviewHtml('winter')"),/雾霜蓝/);
@@ -649,18 +649,18 @@ test('shop icons and edit controls are fixed independently of redeem buttons; st
 });
 
 test('profile folds start collapsed, preserve expansion across rendering and never change user data',()=>{
- const a=app(),before=a.json('state'),view=a.run('profileView()');
- for(const key of ['achievements','records','rewards','multipliers','reward-tools','appearance','updates','data']){
+ const a=app(),before=a.json('state'),view=a.run("profileView('growth')")+a.run("profileView('review')")+a.run("profileView('settings')");
+ for(const key of ['achievements','rewards','multipliers','reward-tools','appearance','updates','data']){
   assert.ok(view.includes('data-profile-fold="'+key+'"'));assert.ok(!view.includes('data-profile-fold="'+key+'" open'));
  }
  assert.match(view,/七元素属性/);assert.match(view,/累计专注分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
  assert.match(view,/onclick="exportData\(\)"/);assert.match(view,/onclick="activityTypesForm\(\)"/);assert.match(view,/onclick="smartRulesForm\(\)"/);assert.match(view,/onclick="randomSettingsForm\(\)"/);
  assert.match(view,/onclick="taskArchive\(\)"/);assert.match(view,/onclick="focusArchive\(\)"/);
  a.run("var foldNode={open:false};var foldEvent={preventDefault(){},currentTarget:{parentElement:foldNode}};profileToggle(foldEvent,'updates')");
- assert.equal(a.run('foldNode.open'),true);assert.match(a.run('profileView()'),/data-profile-fold="updates" open/);
- a.run("profileToggle(foldEvent,'updates')");assert.equal(a.run('foldNode.open'),false);assert.doesNotMatch(a.run('profileView()'),/data-profile-fold="updates" open/);
+ assert.equal(a.run('foldNode.open'),true);assert.match(a.run("profileView('settings')"),/data-profile-fold="updates" open/);
+ a.run("profileToggle(foldEvent,'updates')");assert.equal(a.run('foldNode.open'),false);assert.doesNotMatch(a.run("profileView('settings')"),/data-profile-fold="updates" open/);
  assert.deepEqual(a.json('state'),before);
- assert.doesNotMatch(app(before).run('profileView()'),/data-profile-fold="updates" open/);
+ assert.doesNotMatch(app(before).run("profileView('settings')"),/data-profile-fold="updates" open/);
 });
 
 test('shared tag library migrates tasks, task history and focus notes, deduplicates and remembers deleted assignments',()=>{
@@ -696,7 +696,7 @@ test('renaming, merging and deleting update all shared references without changi
  assert.equal(a.run("changeTag(taskTagKey('教研'),null)"),true);assert.deepEqual(a.json('state.tasks[0].tags'),[]);assert.equal(a.run('state.log[1].tags'),'灵感');assert.equal(a.run('taskTagFilter'),'');
  assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].note,state.log[1].note]'),[9,6,'备课笔记','备课想法']);
  const b=app(a.json('state'));assert.equal(b.run("tagIndex(state).has('教研')"),false);
- assert.match(b.run('profileView()'),/标签管理/);b.run('tagManager()');assert.match(b.run("el('modal').innerHTML"),/灵感/);
+ assert.match(b.run("profileView('settings')"),/标签管理/);b.run('tagManager()');assert.match(b.run("el('modal').innerHTML"),/灵感/);
 });
 
 test('journal cards group dates, distinguish actual EP, omit empty notes and keep both actions',()=>{
@@ -931,7 +931,7 @@ test('Drive refuses active/paused timer and recovery storage failure leaves loca
  assert.throws(()=>a.run('driveApplyRestore(next,rev)'));a.run('state.timer.remaining=state.timer.duration*60');
  a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery'))throw Error('quota');a.storage.set(k,v)};
  assert.throws(()=>a.run('driveApplyRestore(next,rev)'));assert.equal(a.run('JSON.stringify(state)===before'),true);
- assert.equal(a.run('driveBase()'),'');assert.match(a.run('profileView()'),/Google Drive 云存档/);
+ assert.equal(a.run('driveBase()'),'');assert.match(a.run("profileView('settings')"),/Google Drive 云存档/);
 });
 
 test('Drive smart sync only uploads known-base changes and only downloads clean local data',()=>{
@@ -3653,7 +3653,7 @@ test('reward ledger periods, signed amounts, chart totals and filters are read-o
  assert.equal(a.run("rewardLedgerData('week','2026-12-12').income"),107);assert.equal(a.run("rewardLedgerData('lastweek','2026-12-12').income"),24);assert.equal(a.run("rewardLedgerData('month','2026-12-12').income"),127);
  const donut=a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-12'),'coins')");assert.match(donut,/reward-ledger-7/);assert.match(donut,/获得金币 92/);assert.match(a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-10'),'xp')"),/暂无/);
  a.run("var LedgerOriginalDate=Date;Date=class extends LedgerOriginalDate{constructor(...args){super(...(args.length?args:[2026,11,12,12]))}static now(){return +new Date()}};rewardLedger('today','coins','spend')");const m=a.run("el('modal').innerHTML");assert.match(m,/奖励流水/);assert.match(m,/兑换/);assert.doesNotMatch(m,/午饭|旧记录|>工作</);assert.match(m,/获得金币/);assert.match(m,/上周/);assert.match(m,/本月/);a.run("Date=LedgerOriginalDate");
- const profile=a.run('profileView()');assert.match(profile,/onclick="rewardLedger\(\)">奖励流水/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
+ const profile=a.run("profileView('review')");assert.match(profile,/onclick="rewardLedger\(\)">奖励流水/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
 });
 
 test('daily journey notes join existing journey filter, retain original day and edit original data',()=>{
@@ -3781,5 +3781,18 @@ test('energy findings emphasize names and signed energy separately from sample c
  const before=a.json('state');a.run("energyAtlas('30days')");const h=a.run("el('modal').innerHTML");
  assert.match(h,/class="atlas-finding-label">恢复<\/span><strong class="atlas-finding-name">阅读&lt;笔记&gt;<\/strong><strong class="atlas-finding-value ep-positive">[^<]+EP<\/strong><small class="atlas-finding-samples">3 次有效样本<\/small>/);
  assert.match(h,/class="atlas-finding-label">消耗<\/span><strong class="atlas-finding-name">上课<\/strong><strong class="atlas-finding-value ep-negative">[^<]+EP<\/strong>/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('profile tabs retain shared hero and isolate growth, review and settings without altering personal state',()=>{
+ const a=app(),before=a.json('state');
+ const g=a.run("profileView('growth')"),r=a.run("profileView('review')"),s=a.run("profileView('settings')");
+ for(const html of [g,r,s]){assert.match(html,/class="hero character-hero"/);assert.match(html,/profile-main-tabs/);for(const label of ['成长','回顾','设置'])assert.ok(html.includes(label))}
+ assert.match(g,/七元素属性/);assert.match(g,/称号图鉴/);assert.doesNotMatch(g,/onclick="periodReview\(\)"|data-profile-fold="data"/);
+ for(const fn of ['periodReview()','energyAtlas()','taskArchive()','focusArchive()','rewardLedger()'])assert.ok(r.includes('onclick="'+fn+'"'));
+ assert.doesNotMatch(r,/七元素属性|data-profile-fold="rewards"/);
+ for(const key of ['rewards','tags','appearance','updates','cloud','data'])assert.ok(s.includes('data-profile-fold="'+key+'"'));
+ assert.match(s,/id="importFile"/);assert.doesNotMatch(s,/七元素属性|onclick="periodReview\(\)"/);
+ a.run("profileTab='review'");assert.match(a.run('profileView()'),/data-profile-tab="review"/);
  assert.deepEqual(a.json('state'),before);
 });
