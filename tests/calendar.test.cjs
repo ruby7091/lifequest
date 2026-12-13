@@ -3901,3 +3901,19 @@ test('profile review cards share settings geometry and observation page has one 
  a.run("openBehaviorFrom('rhythm')");assert.match(a.run('behaviorView()'),/返回节律/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('optional energy associations collapse by default and retain a live summary and form selections',()=>{
+ const a=app();
+ a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10,unit:'小节'}]");
+ let html=a.run("energyEventLinkSettings(null,date())");
+ assert.match(html,/<details class="energy-link-settings energy-link-fold" data-energy-link-fold><summary/);
+ assert.match(html,/<span class="energy-link-summary"[^>]*>未关联<\/span>/);
+ assert.match(html,/name="behaviorIds"/);assert.match(html,/name="linkedJourneyId"/);
+ html=a.run("energyEventLinkSettings({behaviorIds:['read'],linkedJourneyId:'book',linkedJourneyQuantity:2,date:date()},date())");
+ assert.match(html,/阅读 · 教材/);assert.match(html,/value="read" selected/);assert.match(html,/value="book" selected/);
+ a.run("var foldSummary={},behaviorSummary={},journeySummary={},fold={tagName:'DETAILS',querySelector(){return foldSummary}},form={dataset:{day:date()},elements:{event:{value:'阅读'},behaviorIds:{options:[{value:'read',selected:true}]},linkedJourneyId:{value:'book',dataset:{}},linkedJourneyQuantity:{value:'2'}},querySelector(s){return s==='details[data-energy-link-fold]'?fold:s.includes('behavior')?behaviorSummary:s.includes('journey')?journeySummary:null}};energyEventBehaviorChanged(form)");
+ assert.equal(a.run('foldSummary.textContent'),'阅读 · 教材');assert.deepEqual(a.json('energyEventFormBehaviors(form,null)'),['read']);
+ a.run("form.elements.behaviorIds.options[0].selected=false;energyEventBehaviorChanged(form);form.elements.linkedJourneyId.value='';energyEventChooseJourney({form})");
+ assert.equal(a.run('foldSummary.textContent'),'未关联');
+ assert.doesNotMatch(a.run('taskLinkSettings({},date(),true)'),/data-energy-link-fold/);
+});

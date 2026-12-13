@@ -482,7 +482,7 @@ function energyEventBehaviorPicked(option){return option.selected??option.checke
 function energyEventBehaviorSummary(form){
  const summary=form?.querySelector?.('[data-energy-link="behavior"] [data-energy-link-value]');if(!summary)return;
  const selected=new Set(energyEventBehaviorOptions(form).filter(energyEventBehaviorPicked).map(b=>b.value));
- const value=state.behaviors.filter(b=>!b.archived&&selected.has(b.id)).map(b=>b.icon+' '+b.name).join('、');summary.textContent=value||'未选择';summary.title=value;
+ const value=state.behaviors.filter(b=>!b.archived&&selected.has(b.id)).map(b=>b.icon+' '+b.name).join('、');summary.textContent=value||'未选择';summary.title=value;energyEventLinkSummaryRefresh(form);
 }
 function energyEventBehaviorChanged(form){if(form?.dataset)form.dataset.behaviorTouched='1';energyEventBehaviorSummary(form)}
 function energyEventSyncBehaviors(input){
@@ -502,7 +502,7 @@ function energyEventRefreshJourney(form){
  const field=form?.elements?.linkedJourneyId;if(!field)return;
  const p=jproject(field.value),quantity=!!p&&journeyLinkUnit(p)==='quantity',row=form.querySelector?.('[data-journey-quantity]'),input=form.elements.linkedJourneyQuantity,summary=form.querySelector?.('[data-energy-link="journey"] [data-energy-link-value]'),unit=form.querySelector?.('[data-energy-journey-unit]'),hint=form.querySelector?.('[data-energy-journey-time]');
  if(row)row.hidden=!quantity;if(input){input.disabled=!quantity;if(!quantity)input.value=''}if(unit)unit.textContent=quantity?p.unit:'';if(hint)hint.hidden=!p||quantity;
- if(summary){summary.textContent=p?.name||'未选择';summary.title=p?.name||''}if(field.dataset)field.dataset.previousJourney=field.value;
+ if(summary){summary.textContent=p?.name||'未选择';summary.title=p?.name||''}if(field.dataset)field.dataset.previousJourney=field.value;energyEventLinkSummaryRefresh(form);
 }
 function energyEventChooseJourney(select){
  const form=select.form,field=form?.elements?.linkedJourneyId;if(!field)return;
@@ -510,8 +510,20 @@ function energyEventChooseJourney(select){
  if(field.dataset?.previousJourney!==field.value&&form.elements.linkedJourneyQuantity)form.elements.linkedJourneyQuantity.value='';
  energyEventRefreshJourney(form);
 }
+function energyEventLinkSummaryText(ids,journeyId){
+ const selected=new Set(ids||[]),names=state.behaviors.filter(b=>selected.has(b.id)).map(b=>b.name),journey=jproject(journeyId);
+ if(journey)names.push(journey.name);
+ return names.join(' · ')||'未关联';
+}
+function energyEventLinkSummaryRefresh(form){
+ const fold=form?.querySelector?.('details[data-energy-link-fold]');if(fold?.tagName!=='DETAILS')return;
+ const old=state.log.find(l=>l.type==='energy_event'&&l.id===form.dataset?.id),options=energyEventBehaviorOptions(form),archived=(old?.behaviorIds||[]).filter(id=>state.behaviors.some(b=>b.id===id&&b.archived)),ids=options.length?[...archived,...options.filter(energyEventBehaviorPicked).map(x=>x.value)]:old?.behaviorIds||[],journeyId=form.elements?.linkedJourneyId?.value??old?.linkedJourneyId??'';
+ const summary=fold.querySelector('[data-energy-link-summary]');if(!summary)return;
+ const value=energyEventLinkSummaryText(ids,journeyId);summary.textContent=value;summary.title=value;
+}
 function energyEventLinkSettings(old,day){
- return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(old)||energyEventLinkPicker('behavior','关联行为','','<select aria-label="关联行为" disabled><option>暂无可关联行为</option></select>'))+energyEventJourneyMarkup(old?.linkedJourneyId||'',day,old?.linkedJourneyQuantity??'')+'</section>';
+ const value=energyEventLinkSummaryText(energyEventBehaviorDefaults(old?.text||'',day,old),old?.linkedJourneyId||'');
+ return '<details class="energy-link-settings energy-link-fold" data-energy-link-fold><summary class="energy-link-heading"><strong>关联设置 <small>选填</small></strong><span class="energy-link-summary" data-energy-link-summary title="'+esc(value)+'" aria-live="polite">'+esc(value)+'</span><svg class="energy-link-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></summary><div class="energy-link-fold-body">'+(energyEventBehaviorMarkup(old)||energyEventLinkPicker('behavior','关联行为','','<select aria-label="关联行为" disabled><option>暂无可关联行为</option></select>'))+energyEventJourneyMarkup(old?.linkedJourneyId||'',day,old?.linkedJourneyQuantity??'')+'</div></details>';
 }
 function taskLinkSettings(t={},day=date(),planning=false){
  return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(t,true)||energyEventLinkPicker('behavior','关联行为','','<select aria-label="关联行为" disabled><option>暂无可关联行为</option></select>'))+energyEventJourneyMarkup(t.linkedJourneyId||'',day,t.linkedJourneyQuantity??'',planning)+'</section>';
