@@ -7,7 +7,7 @@ const matchDefaults=(ids={})=>[
  ['teach','上课,授课,补课,讲课,试讲,teaching,teach class',0,'hard',-3,90],
  ['work','备课,出题,批改,教研,会议,课件,工作,meeting,lesson plan',0,'work',-2,60],
  ['deep','精听,跟读,speakout,精读,口语,系统学习',4,ids.deep||'study',-2,45],
- ['study','背单词,百词斩,英语学习,复习,study,vocabulary',4,'study',-2,30],
+ ['study','背单词,百词斩,英语学习,复习,study,vocabulary,学习,learning',4,'study',-2,30],
  ['read','看书,读书,阅读,reading,泛读,经济学人,通识,read',4,ids.accumulate||'study',-1,30],
  ['sport','健身,力量训练,运动,跑步,尊巴,锻炼,跳舞,gym,workout',3,'sport',-2,45],
  ['life','做饭,家务,收纳,整理房间,打扫,洗衣,cook,clean',2,ids.living||'life',-1,30],
@@ -22,8 +22,8 @@ function matchKeywords(s){return [...new Set(String(s??'').split(/[,，、;\n；
 function matchConfigValid(r,types=activityTypes()){return r&&Number.isInteger(r.cat)&&r.cat>=0&&r.cat<7&&types.some(x=>x[0]===r.rewardType)&&matchLevels.includes(r.level)&&Number.isInteger(r.minutes)&&r.minutes>=0&&r.minutes<=1440}
 function validMatchRule(r,types=activityTypes()){return matchConfigValid(r,types)&&typeof r.keywords==='string'&&r.keywords.length<=300&&matchKeywords(r.keywords).length>0&&typeof r.id==='string'&&/^[a-z0-9]+$/.test(r.id)}
 function correctLearningRule(r,types){
- const d=matchDefaults().find(x=>x.id===r.id&&(x.id==='deep'||x.id==='study'));if(!d||r.cat!==1||!['keywords','level','minutes','enabled'].every(k=>r[k]===d[k]))return r;
- const specialized=r.id==='deep'&&types.some(x=>x[0]===r.rewardType&&/^深度学习(?:（推荐\d*）)?$/.test(x[1]));return r.rewardType===d.rewardType||specialized?{...r,cat:4}:r
+ const d=matchDefaults().find(x=>x.id===r.id&&(x.id==='deep'||x.id==='study'));if(!d||![1,4].includes(r.cat)||!['level','minutes','enabled'].every(k=>r[k]===d[k])||!(r.keywords===d.keywords||r.id==='study'&&r.keywords==='背单词,百词斩,英语学习,复习,study,vocabulary'))return r;
+ const specialized=r.id==='deep'&&types.some(x=>x[0]===r.rewardType&&/^深度学习(?:（推荐\d*）)?$/.test(x[1]));return r.rewardType===d.rewardType||specialized?{...r,cat:4,keywords:d.keywords}:r
 }
 function matchMigrate(s){
  let types=s.activityTypes,raw=Array.isArray(s.matchRules)?s.matchRules:matchDefaults(),seen=new Set();

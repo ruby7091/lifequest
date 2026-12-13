@@ -172,7 +172,7 @@ test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
 });
 test('quick matching differentiates work, learning and recovery; feedback calibrates future estimates once',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1)");
- assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-9.5);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),1);
+ assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-9.5);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),4);
  a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
  const before=a.json('[state.coins,state.xp,state.completions]');
  a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
@@ -3707,5 +3707,5 @@ test('detailed activity preset does not conflate renamed built-in type with a ne
 test('learning migration preserves customized matches and historical categories; creation preset uses wood',()=>{
  const a=app();a.run("state.matchRules.find(r=>r.id==='study').cat=1;state.matchRules.find(r=>r.id==='deep').cat=1;state.matchRules.find(r=>r.id==='deep').minutes=50;delete state.learningMatchModel;state.tasks[0].cat=1;state.cats[1]='木 · 学习';state.cats[4]='土 · 生活';state.cats[3]='自定义火'");
  const old=a.json('state'),b=app(old);assert.equal(b.run("state.matchRules.find(r=>r.id==='study').cat"),4);assert.equal(b.run("state.matchRules.find(r=>r.id==='deep').cat"),1);assert.deepEqual(b.json('state.tasks'),old.tasks);assert.deepEqual(b.json('state.cats').slice(1,5),['木 · 创造','水 · 身心','自定义火','土 · 积淀']);
- assert.equal(b.run('applyBalancedRewardPreset()'),true);assert.equal(b.run("quickTaskDraft('英文创作',30).cat"),1);assert.equal(b.run("rewardType(quickTaskDraft('英文创作',30))[1]"),'创造表达');assert.equal(b.run("quickTaskDraft('背单词',30).cat"),4);assert.equal(b.run("quickTaskDraft('七境设计',30).cat"),3);
+ assert.equal(b.run('applyBalancedRewardPreset()'),true);assert.equal(b.run("quickTaskDraft('英文创作',30).cat"),1);assert.equal(b.run("rewardType(quickTaskDraft('英文创作',30))[1]"),'创造表达');assert.equal(b.run("quickTaskDraft('背单词',30).cat"),4);assert.equal(b.run("quickTaskDraft('学习数学',30).cat"),4);assert.equal(b.run("quickTaskDraft('七境设计',30).cat"),3);
 });
