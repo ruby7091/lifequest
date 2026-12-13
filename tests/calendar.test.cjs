@@ -3684,11 +3684,18 @@ test('minimal tag manager live search keeps edit links and does not change saved
  a.run("tagManagerRefresh('#Eng')");assert.equal(a.run("el('tag-manager-count').textContent"),'1 个标签');assert.match(a.run("el('tag-manager-list').innerHTML"),/#English/);assert.doesNotMatch(a.run("el('tag-manager-list').innerHTML"),/#Job/);
  a.run("tagManagerRefresh('none')");assert.match(a.run("el('tag-manager-list').innerHTML"),/没有匹配/);a.run("tagManagerClear()");assert.equal(a.run("el('tag-manager-count').textContent"),'3 个标签');assert.deepEqual(a.json('state'),before);
 });
-test('explicit balanced reward preset changes future automatic policy only, preserving custom types and saved records',()=>{
- const a=app();a.run("state.coins=123;state.xp=456;state.log=[{id:'x',type:'task',date:date(),text:'历史',coins:20,xp:10,cat:1}];saveActivityType('study','我的学习',2,2);saveActivityType('','自定义学习',1.4,1.6);state.tasks=[{id:'manual',...quickTaskDraft('固定任务',30),rewardMode:'manual',coins:9,xp:7}]");
- const before=a.json('state');a.run('balancedRewardPresetForm()');assert.match(a.run("el('modal').innerHTML"),/应用推荐倍率/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('applyBalancedRewardPreset()'),true);
- const after=a.json('state');assert.deepEqual(after.rewardSettings,{globalCoins:.5,globalXp:.5,coins:[1.5,1,1,.5,1.5,.5,.8],xp:[.8,1.5,1.3,1,1,1.2,1.5]});
- assert.deepEqual(after.activityTypes.find(x=>x[0]==='study'),['study','我的学习',1,1.2]);assert.deepEqual(after.activityTypes.at(-1),before.activityTypes.at(-1));
- for(const k of ['coins','xp','attr','tasks','log','matchRules','matchFallback'])assert.deepEqual(after[k],before[k]);
- assert.deepEqual(a.json("rewardAmount({cat:0,rewardType:'hard',rewardMode:'auto'},60)"),{coins:68,xp:24});assert.deepEqual(a.json("rewardAmount({cat:1,rewardType:'study',rewardMode:'auto'},60)"),{coins:30,xp:54});assert.deepEqual(a.json('rewardAmount(state.tasks[0])'),{coins:9,xp:7});assert.deepEqual(app(after).json('state.rewardSettings'),after.rewardSettings);
+
+test('detailed reward preset preserves saved records, reuses existing activity IDs and refines default matches',()=>{
+ const a=app();a.run("state.coins=123;state.xp=456;state.log=[{id:'x',type:'task',date:date(),text:'历史',coins:20,xp:10,cat:1}];saveActivityType('study','我的学习',2,2);saveActivityType('','自定义学习',1.4,1.6);saveActivityType('','长期积累',2,2);state.tasks=[{id:'manual',...quickTaskDraft('固定任务',30),rewardMode:'manual',coins:9,xp:7}];state.matchRules.find(r=>r.id==='deep').minutes=50");
+ const before=a.json('state');a.run('balancedRewardPresetForm()');assert.match(a.run("el('modal').innerHTML"),/应用推荐倍率/);assert.match(a.run("el('modal').innerHTML"),/创意设计/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('applyBalancedRewardPreset()'),true);
+ const after=a.json('state');assert.deepEqual(after.rewardSettings,{globalCoins:.5,globalXp:.5,coins:[1.5,1.3,.8,1.3,1.3,.8,1],xp:[.8,1.6,1.2,1.6,1.6,1.2,1.4]});
+ assert.deepEqual(after.activityTypes.find(x=>x[0]==='study'),['study','我的学习',1,1.2]);assert.deepEqual(after.activityTypes.find(x=>x[1]==='自定义学习'),before.activityTypes.find(x=>x[1]==='自定义学习'));assert.deepEqual(after.activityTypes.find(x=>x[1]==='长期积累'),[before.activityTypes.find(x=>x[1]==='长期积累')[0],'长期积累',1,1.5]);
+ for(const k of ['coins','xp','attr','tasks','log','matchFallback'])assert.deepEqual(after[k],before[k]);
+ assert.deepEqual(after.matchRules.find(x=>x.id==='deep'),before.matchRules.find(x=>x.id==='deep'));
+ assert.equal(a.run("rewardType(quickTaskDraft('英文阅读',60))[1]"),'长期积累');assert.equal(a.run("rewardType(quickTaskDraft('朋友聚会',60))[1]"),'社交互动');assert.equal(a.run("rewardType(quickTaskDraft('七境设计',60))[1]"),'创意设计');assert.equal(a.run("quickTaskDraft('七境设计',60).cat"),3);
+ assert.deepEqual(a.json("rewardAmount({cat:0,rewardType:'hard',rewardMode:'auto'},60)"),{coins:68,xp:19});assert.deepEqual(a.json("rewardAmount({cat:1,rewardType:'study',rewardMode:'auto'},60)"),{coins:39,xp:58});assert.deepEqual(a.json("rewardAmount({cat:3,rewardType:'fun',rewardMode:'auto'},60)"),{coins:12,xp:5});assert.deepEqual(a.json('rewardAmount(state.tasks[0])'),{coins:9,xp:7});
+ assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state.activityTypes'),after.activityTypes);assert.deepEqual(a.json('state.matchRules'),after.matchRules);const b=app(after);assert.deepEqual(b.json('state.rewardSettings'),after.rewardSettings);assert.deepEqual(b.json('state.activityTypes'),after.activityTypes);assert.equal(b.run('valid(state)'),true);
+});
+test('detailed preset refuses type limit atomically',()=>{
+ const a=app();a.run("for(let i=0;i<32;i++)saveActivityType('','自定义'+i,1,1)");const before=a.json('state');assert.equal(a.run('balancedRewardPresetData()'),null);assert.equal(a.run('applyBalancedRewardPreset()'),false);assert.deepEqual(a.json('state'),before);
 });
