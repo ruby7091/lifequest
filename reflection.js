@@ -498,9 +498,9 @@ function focusPatternObjectRow(x){return '<div class="pattern-table-row"><strong
 function behaviorAssociationComparison(r){
  const fmt=(g,unit)=>g.average===null?'—':jf(g.average)+unit;
  const names={initial:'起始能量',end:'记录剩余',focus:'专注时长',nextInitial:'次日起始'};
- const cell=(g,unit)=>'<td><strong>'+fmt(g,unit)+'</strong><small>'+g.count+' 天</small></td>';
+ const cell=(g,unit)=>'<td><span class="association-sample"><strong>'+fmt(g,unit)+'</strong><small>· '+g.count+'天</small></span></td>';
  const rows=r.metrics.map(m=>'<tr><th scope="row">'+esc(names[m.key]||m.label)+'</th>'+cell(m.occurred,m.unit===' 分钟'?'m':'')+cell(m.absent,m.unit===' 分钟'?'m':'')+'<td class="association-difference">'+(m.ready?'<strong>'+(m.difference>0?'+':'')+jf(m.difference)+(m.unit===' 分钟'?'m':'')+'</strong>':'<small>样本不足</small>')+'</td></tr>').join('');
- return patternSection('行为日与对照日','<table class="association-compare-table"><thead><tr><th scope="col">指标</th><th scope="col">有记录</th><th scope="col">确认未进行</th><th scope="col">差值</th></tr></thead><tbody>'+rows+'</tbody></table><small class="association-note">能量单位 EP · 每组至少3天才计算差值</small>');
+ return patternSection('行为日与对照日','<div class="association-table-wrap"><table class="association-compare-table"><thead><tr><th scope="col">指标</th><th scope="col">有记录</th><th scope="col">确认未进行</th><th scope="col">差值</th></tr></thead><tbody>'+rows+'</tbody></table></div><small class="association-note">能量单位 EP · 每组至少3天才计算差值</small>');
 }
 function behaviorAssociationFeedback(r){
  const f=r.feedback;

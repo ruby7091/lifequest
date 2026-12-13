@@ -42,3 +42,10 @@ test('compact association UI has a single shared comparison table and folded cov
  assert.match(ref,/class="association-calendar-details"/);
  assert.doesNotMatch(ref,/class="association-compare-values"/);
 });
+
+test('comparison values and sample day counts share a nonwrapping inline row',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(ref,/class="association-sample"><strong>.*<\/strong><small>· .*天<\/small><\/span>/);
+ assert.match(html,/\.association-compare-table \.association-sample\{[^}]*display:inline-flex;[^}]*white-space:nowrap/);
+ assert.match(html,/\.association-table-wrap\{[^}]*overflow-x:auto/);
+});
