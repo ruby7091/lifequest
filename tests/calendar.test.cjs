@@ -3825,3 +3825,34 @@ test('profile review presents eight equally structured single-line destinations 
  assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,8);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('local JSON import is transactional and preserves pre-import state and cloud base on write failure',async()=>{
+ const a=app();a.run("state.coins=42;save();driveSetBase('a'.repeat(32));var next=JSON.parse(JSON.stringify(state));next.coins=987;var file={text:async()=>JSON.stringify(next)}");
+ const before=a.run('JSON.stringify(state)'),stored=a.storage.get('lifequest-v1');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1-import-recovery')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(await a.run('importData(file)'),false);assert.equal(a.run('JSON.stringify(state)'),before);assert.equal(a.storage.get('lifequest-v1'),stored);assert.equal(a.run('driveBase()'),'a'.repeat(32));
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(await a.run('importData(file)'),false);assert.equal(a.run('JSON.stringify(state)'),before);assert.equal(a.storage.get('lifequest-v1'),stored);assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.storage.get('lifequest-v1-import-recovery'),before);assert.doesNotMatch(a.run("el('toast').innerHTML"),/导入成功/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run('save()'),true);
+ assert.equal(await a.run('importData(file)'),true);assert.equal(a.run('state.coins'),987);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,987);assert.equal(a.storage.get('lifequest-v1-import-recovery'),before);assert.equal(a.run('driveBase()'),'');
+ assert.match(a.run("profileView('settings')"),/导出导入前备份/);
+});
+test('local JSON import cancellation, current paused focus and stale tab do not replace state',async()=>{
+ const a=app();a.run("state.coins=42;save();driveSetBase('b'.repeat(32));var next=JSON.parse(JSON.stringify(state));next.coins=987;var file={text:async()=>JSON.stringify(next)}");
+ const before=a.run('JSON.stringify(state)'),stored=a.storage.get('lifequest-v1');
+ a.context.confirm=()=>false;assert.equal(await a.run('importData(file)'),false);assert.equal(a.run('JSON.stringify(state)'),before);assert.equal(a.storage.get('lifequest-v1-import-recovery'),undefined);
+ a.context.confirm=()=>true;a.run('state.timer.remaining=state.timer.duration*60-1');const paused=a.run('JSON.stringify(state)');assert.equal(await a.run('importData(file)'),false);assert.equal(a.run('JSON.stringify(state)'),paused);assert.equal(a.storage.get('lifequest-v1'),stored);
+ a.run('state.timer.remaining=state.timer.duration*60');a.storage.set('lifequest-v1',JSON.stringify({...JSON.parse(stored),coins:900}));
+ assert.equal(await a.run('importData(file)'),false);assert.equal(a.run('JSON.stringify(state)'),before);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,900);assert.equal(a.run('driveBase()'),'b'.repeat(32));
+});
+test('actual JSON import round trip preserves timed energy, linked behavior, review and calibration statistics',async()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00');Date.now=()=>at('18:00');state.tasks=[];state.log=[];state.journeys=[];state.behaviors=[{...bdefault(),id:'one'}];state.rhythm.days[day]={initial:30,cap:50,adjust:0}");
+ assert.equal(a.run("energyEventPut('rest',day,'午休',6,'custom','13:00','12:00','休息',['one'])"),true);
+ assert.equal(a.run("energyCalibrationPut('cal',day,20)"),true);
+ a.run("var snapshot=JSON.stringify(state);var file={text:async()=>snapshot}");
+ const summary=a.json("reviewData('week')"),atlas=a.json("reviewEnergyAtlas(day,day)"),linked=a.json("blProjected(state.behaviors[0])"),raw=a.run("energyToday().raw");
+ a.run("energyEventDelete('rest')");assert.equal(a.run("reflectElements(day,day).totalMinutes"),0);
+ assert.equal(await a.run('importData(file)'),true);
+ assert.equal(a.run("reflectElements(day,day).totalMinutes"),60);assert.equal(a.run("energyToday().raw"),raw);
+ assert.deepEqual(a.json("reviewData('week')").current,summary.current);assert.deepEqual(a.json("reviewData('week')").energy,summary.energy);assert.deepEqual(a.json("reviewEnergyAtlas(day,day)"),atlas);assert.deepEqual(a.json("blProjected(state.behaviors[0])"),linked);
+});
