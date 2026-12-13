@@ -1761,7 +1761,7 @@ test('deadline and flexible task typography and row spacing match on regular and
 test('unified pending list prioritizes deadlines and preserves flexible completion actions without duplicate rows',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('普通阅读',30),done:'',planDay:date()},{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)},{id:'inboxDue',...quickTaskDraft('收件箱截止',30),done:'',planInbox:true,deadline:date()}];homeMode='timeline'");
  const html=a.run('tasksView()');assert.ok(html.indexOf('home-timeline-shortcuts')<html.indexOf('home-timeline-toolbar'));assert.ok(html.indexOf('home-timeline-toolbar')<html.indexOf('id="today-journey-timeline"'));assert.doesNotMatch(html,/home-deadlines|截止任务/);
- a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/截止 2/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);assert.equal((sheet.match(/截止任务/g)||[]).length,1);assert.ok(sheet.indexOf('收件箱截止')<sheet.indexOf('截止任务'));assert.ok(sheet.indexOf('截止任务')<sheet.indexOf('普通阅读'));assert.match(sheet,/taskCompletionForm\('due'\)/);assert.match(sheet,/openTaskScheduling\('inboxDue',true\)/);assert.match(sheet,/pending-due-text/);
+ a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/截止 2/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);assert.equal((sheet.match(/<strong>截止任务<\/strong>/g)||[]).length,1);assert.ok(sheet.indexOf('收件箱截止')<sheet.indexOf('截止任务'));assert.ok(sheet.indexOf('截止任务')<sheet.indexOf('普通阅读'));assert.match(sheet,/taskCompletionForm\('due'\)/);assert.match(sheet,/openTaskScheduling\('inboxDue',true\)/);assert.match(sheet,/pending-due-text/);
  a.run("state.tasks=[];render()");assert.match(a.run('todayPendingSummary()'),/今天暂无任务/);
 });
 
@@ -3949,12 +3949,17 @@ test('record management has one entry per tool, separate from rewards, with inde
  a.run("smartRulesForm()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/清空任务联想|清空能量联想/);
 });
 
-test('task detail focus shortcut selects a saved today task without starting or replacing a session',()=>{
+test('timeline focus shortcut selects a saved today task without starting or replacing a session',()=>{
  const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',90),planDay:date(),planInbox:false,done:''},{id:'read',...quickTaskDraft('阅读',30),planDay:date(),planInbox:false,done:''},{id:'future',...quickTaskDraft('明天备课',60),planDay:addPlanDays(date(),1),planInbox:false,done:''}];state.timer.duration=45;state.timer.remaining=2700;state.timer.task='';state.timer.journeyId='';state.timer.end=null;state.timer.sessionStartedAt=null");
- assert.match(a.run("taskDetailActions(state.tasks[0])"),/开始专注/);assert.match(a.run("taskDetailActions(state.tasks[0])"),/完成任务/);assert.equal(a.run("taskDetailActions(state.tasks[2])"),'');
+ assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/agenda-focus-shortcut/);
+ assert.match(a.run("agendaTaskContent(state.tasks[0],{flex:true})"),/agenda-focus-shortcut.*agenda-check/);
+ assert.equal(a.run("agendaFocusShortcut(state.tasks[2],true)"),'');
+ assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],calendarKey:'cal'})"),'');
+ assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],done:date()})"),'');
  assert.equal(a.run("taskFocusEntry('work')"),true);assert.deepEqual(a.json('[state.timer.task,state.timer.cat,state.timer.duration,state.timer.remaining,state.timer.end,page]'),['work',0,45,2700,null,'focus']);
  a.run("state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+100000;var oldEnd=state.timer.end");
- assert.equal(a.run("taskFocusEntry('read')"),false);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.equal(a.run("taskFocusEntry('work')"),true);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.match(a.run("taskDetailActions(state.tasks[0])"),/返回专注/);
- assert.equal(a.run("taskDetailAction('work','complete',null)"),false);
- assert.doesNotMatch(a.run("taskDetailActions({...state.tasks[1],reminderKey:'import'})"),/完成任务/);
+ assert.equal(a.run("taskFocusEntry('read')"),false);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.equal(a.run("taskFocusEntry('work')"),true);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.match(a.run("agendaFocusShortcut(state.tasks[0])"),/data-focus-active="true".*返回专注/);
+ assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/专注中/);
+ a.run("state.timer.end=null");assert.match(a.run("agendaActiveFocusLabel(state.tasks[0])"),/专注已暂停/);
+ const index=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.doesNotMatch(index,/task-detail-execution|taskDetailActions\(/);
 });
