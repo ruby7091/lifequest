@@ -3,10 +3,10 @@
 const themeChoices=[
  ['white','暖瓷白（默认）','◻️','#69645a','#f5f3ef','#eae6dd'],
  ['classic','常青绿（经典）','🌿','#3d6955','#f5f4ed','#e6eee3'],
- ['winter','雾霜蓝','❄️','#486880','#eef3f6','#dce8f0'],
- ['spring','新芽绿','🌱','#506d46','#f1f5eb','#e2ecd9'],
- ['summer','薰衣草紫','🦋','#77528e','#f4eff8','#eaddf1'],
- ['autumn','枫叶棕','🍂','#8b543e','#f7f0e9','#f0dfd1']
+ ['winter','雾雪蓝','❄️','#54718a','#f0f4f7','#dfe8ef'],
+ ['spring','嫩芽绿','🌱','#5c7948','#f4f7ee','#e5edd8'],
+ ['summer','晴岚紫','🦋','#895e9c','#f8f3fa','#eee1f2'],
+ ['autumn','琥珀棕','🍂','#92633f','#f8f3eb','#efe3d3']
 ];
 function themeModeValid(v){return v==='auto'||themeChoices.some(t=>t[0]===v)}
 function themeMigrate(s){if(!themeModeValid(s.themeMode))s.themeMode='white';return s}

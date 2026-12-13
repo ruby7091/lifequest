@@ -592,16 +592,16 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  assert.match(a.run("profileView('settings')"),/主题设置/);
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
- assert.match(a.run("themePreviewHtml('winter')"),/雾霜蓝/);
+ assert.match(a.run("themePreviewHtml('winter')"),/雾雪蓝/);
 });
 
 test('summer lavender palette is consistent with previews, seasonal accent and persisted theme selection',()=>{
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const summer=html.match(/:root\[data-theme="summer"\]\{([^}]+)\}/)[1],winter=html.match(/:root\[data-theme="winter"\]\{([^}]+)\}/)[1];
  const row=a.json("themeChoices.find(t=>t[0]==='summer')");
- assert.equal(row[1],'薰衣草紫');assert.ok(summer.includes('--green:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
+ assert.equal(row[1],'晴岚紫');assert.ok(summer.includes('--green:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
  assert.equal(a.run('seasonInfo[2][3]'),'#a987bf');
- assert.match(a.run("themePreviewHtml('summer')"),/薰衣草紫/);
+ assert.match(a.run("themePreviewHtml('summer')"),/晴岚紫/);
  a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
 });
 
@@ -1695,10 +1695,10 @@ test('actual failed completion stays recoverable without a false success toast',
 test('prior-day pending task does not appear as a new planned activity today or tomorrow',()=>{const a=app();a.run("var yesterday=addPlanDays(date(),-1),start=+new Date(yesterday+'T09:00:00');state.tasks=[{id:'past',...quickTaskDraft('补录',30),done:'',actualDraft:{day:yesterday,start,end:start+1800000,minutes:30,kind:'backfill'}}]");assert.equal(a.run('taskToday(state.tasks[0])'),false);assert.equal(a.run("saveTaskSchedule('past','10:00',30)"),false);assert.match(a.run('pastPendingSection(yesterday)'),/待确认补录/);assert.equal(a.run('futureTasks(addPlanDays(date(),1)).length'),0)});
 test('implicit today plan uses the same deadline check as explicit date',()=>{const a=app();a.context.confirm=()=>false;a.run("var f={elements:{planPlacement:{value:'flex'},planDay:{value:''},deadline:{value:addPlanDays(date(),-1)},planTime:{value:''}}}");assert.equal(a.run("readPlanning(f,'once')"),null);a.run("f.elements.planPlacement.value='inbox'");assert.equal(a.run("readPlanning(f,'once').planInbox"),true)});
 
- test('deadline reminder uses the compact row with element icon and schedule-only action',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1),planInbox:true}];state.cats[0]='🪙 金';state.tasks[0].cat=0");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-fold-title">截止提醒<\/span>/);assert.match(v,/class="agenda-fold-count">1 项<\/span>/);assert.match(v,/class="agenda-flex-row compact-flexible deadline-row"/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/🪙/);assert.match(v,/openTaskScheduling\('due',true\)/);assert.doesNotMatch(v,/agenda-check|taskCompletionForm/)});
+ test('deadline reminder uses the compact row with schedule and completion actions',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('小班半月测',30),done:'',deadline:addPlanDays(date(),1),planInbox:true}];state.cats[0]='🪙 金';state.tasks[0].cat=0");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-fold-title">截止提醒<\/span>/);assert.match(v,/class="agenda-fold-count">1 项<\/span>/);assert.match(v,/class="agenda-flex-row compact-flexible deadline-row"/);assert.match(v,/小班半月测/);assert.match(v,/明天截止/);assert.match(v,/🪙/);assert.match(v,/openTaskScheduling\('due',true\)/);assert.match(v,/class="agenda-check"/);assert.match(v,/taskCompletionForm\('due'\)/)});
 
 
- test('deadline and flexible task rows share calendar glyph, while only flexible tasks offer completion',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-flex-row compact-flexible deadline-row" data-element="0"/);assert.match(v,/class="agenda-schedule"/);assert.doesNotMatch(v,/agenda-check/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(v,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17\.5 13\.5v8M13\.5 17\.5h8/);});
+ test('deadline and flexible task rows share schedule and completion controls',()=>{const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('备课',30),cat:0,done:'',planDay:date(),deadline:addPlanDays(date(),1)}]");const v=a.run('deadlinePanel()');assert.match(v,/class="agenda-flex-row compact-flexible deadline-row" data-element="0"/);assert.match(v,/class="agenda-schedule"/);assert.match(v,/agenda-check/);const row=a.run('compactFlexibleRow(state.tasks[0])');assert.match(row,/class="agenda-schedule"/);assert.match(row,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(v,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.match(row,/class="agenda-check"/);assert.match(a.run('taskCard(state.tasks[0],true)'),/M17\.5 13\.5v8M13\.5 17\.5h8/);});
 
 
  test('schedule calendar has a 26px canvas and full contrast while maintaining 44px touch target',()=>{const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.compact-flexible \.agenda-schedule svg,\.task-schedule svg\{width:26px;height:26px;opacity:1;flex:none\}/);assert.match(html,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);});
@@ -2312,15 +2312,15 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/>周期长度</);assert.match(a.run("el('modal').innerHTML"),/>经期长度</);
 });
 
-test('character hero and wallet keep default warm porcelain colors across themes',()=>{
+test('character hero follows theme colors while gold XP and wallet retain identity',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/\.hero\.character-hero\{background:#514d45;color:#fff/);
- assert.match(html,/\.hero\.character-hero small,\.hero\.character-hero p\{color:#eae6dd\}/);
- assert.match(html,/\.character-hero \.bar>span\{background:#d5b16d\}/);
- assert.match(html,/#wallet\{color:#a7772c;background:#f0e6cf\}/);
+ assert.match(html,/\.hero\.character-hero\{background:var\(--light\);color:var\(--ink\);box-shadow:none;border:1px solid var\(--line\)\}/);
+ assert.match(html,/\.hero\.character-hero small,\.hero\.character-hero p\{color:var\(--muted\)\}/);
+ assert.match(html,/\.character-hero \.bar>span\{background:var\(--gold-gradient\)\}/);assert.match(html,/\.character-hero \.bar\{background:var\(--paper\);border:1px solid var\(--accent-border\)\}/);
+ assert.match(html,/#wallet\{color:#98702e;background:#f2ebdd\}/);
  const coin=a.run("resourceIcon('coin')");
  for(const theme of ['white','classic','winter','spring','summer','autumn','auto']){
-  a.run("state.themeMode="+JSON.stringify(theme));assert.match(a.run('profileView()'),/class="hero character-hero"/);
+  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<small>冒险者 · Ruby<\/small>/);assert.doesNotMatch(view,/冒险者 · Ruby · V/);
   assert.equal(a.run("resourceIcon('coin')"),coin);
  }
 });
@@ -2680,7 +2680,7 @@ test('today shortcut row stays a constant-size summary and keeps task management
  const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/home-timeline-shortcuts/);assert.equal((html.match(/onclick="todayPending\(\)"/g)||[]).length,1);assert.match(html,/pending-deadline-count">截止 1/);assert.match(html,/灵活 0/);assert.doesNotMatch(html,/flexible-agenda home-deadlines/);
  assert.match(css,/\.pending-deadline-count\{color:#9b4545/);assert.match(css,/\.pending-shortcut\{display:flex;[^}]*width:100%/);
  assert.doesNotMatch(css,/\.home-timeline-shortcuts:has/);
- a.run("setHomeMode('list')");let view=a.run('tasksView()');assert.match(view,/任务管理/);assert.match(view,/收件箱/);assert.match(view,/返回时间轴/);assert.doesNotMatch(view,/home-timeline-shortcuts|today-journey-timeline/);
+ a.run("setHomeMode('list')");let view=a.run('tasksView()');assert.match(view,/任务管理/);assert.match(view,/收件箱/);assert.match(view,/返回时间线/);assert.doesNotMatch(view,/home-timeline-shortcuts|today-journey-timeline/);
  a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/待办池/);a.run("setHomeMode('timeline')");assert.match(a.run('tasksView()'),/home-timeline-shortcuts/);
 });
 test('energy event behavior tags follow specific feeling notes',()=>{
@@ -3862,7 +3862,7 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
  });
 
  test('pending summary has a distinct quest scroll icon and the inline list follows timeline styling',()=>{
- const a=app(),summary=a.run('todayPendingSummary()'),management=a.run('homeTaskManagementButton()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(summary,/M8 21h12a2 2 0 0 0 2-2/);assert.doesNotMatch(management,/M8 21h12a2 2 0 0 0 2-2/);assert.match(summary,/class="pending-chevron"/);assert.match(css,/\.today-pending-list \.agenda-list\{[^}]*border:0;[^}]*background:transparent/);assert.match(css,/\.today-pending-list \.agenda-title strong\{font-size:16px;font-weight:650;line-height:1\.45/);assert.match(css,/\.pending-shortcut\[aria-expanded=true\] \.pending-chevron\{transform:rotate\(180deg\)/);
+ const a=app(),summary=a.run('todayPendingSummary()'),management=a.run('homeTaskManagementButton()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(summary,/M8 21h12a2 2 0 0 0 2-2/);assert.doesNotMatch(management,/M8 21h12a2 2 0 0 0 2-2/);assert.match(summary,/class="pending-chevron"/);assert.match(css,/\.today-pending-list \.agenda-list\{[^}]*border:0;[^}]*background:transparent/);assert.match(css,/\.pending-title\{color:var\(--ink\);font-size:15px;font-weight:600;line-height:1\.4/);assert.match(css,/\.today-pending-list \.agenda-title strong\{font-size:15px;font-weight:500;line-height:1\.4/);assert.match(css,/\.pending-title,\.today-pending-list \.agenda-title strong\{font-size:14px/);assert.match(css,/\.pending-shortcut\[aria-expanded=true\] \.pending-chevron\{transform:rotate\(180deg\)/);
  });
 
  test('home labels are concise and scheduled deadline reminders remain visible without duplicate flexible counts',()=>{
@@ -3870,8 +3870,16 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
  const home=a.run('timelineHome()');assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/class="pending-title">任务板<\/span>/);assert.doesNotMatch(home,/<h2>今日时间线|class="pending-title">今日待办/);assert.match(home,/定时临期任务/);assert.match(home,/定时普通任务/);a.run('todayPending()');const pending=a.run('todayPendingSummary()');assert.match(pending,/定时临期任务/);assert.doesNotMatch(pending,/定时普通任务/);assert.match(pending,/灵活阅读/);assert.match(pending,/截止 1/);assert.match(pending,/灵活 1/);
  });
 
- test('imported timed calendar events have an explicit completion action while unimported previews remain import-only',()=>{
+ test('imported timed calendar events retain rail-only completion while unimported previews remain import-only',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=+new Date(d+'T09:00:00');calendarSession.syncedDay=d;calendarSession.events=[{key:'event1',title:'授课',day:d,start,end:start+3600000,minutes:60,allDay:false,source:'google'}]");
- let html=a.run('timelineHome()');assert.match(html,/aria-label="导入待办"/);assert.doesNotMatch(html,/class="agenda-check"/);const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');assert.equal(a.run('importCalendarEvent(0)'),true);html=a.run('timelineHome()');assert.match(html,/class="agenda-check" aria-label="完成任务"/);assert.match(html,/class="agenda-node-action/);assert.doesNotMatch(html,/aria-label="导入待办"/);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);a.run('complete(state.tasks[0].id)');assert.match(a.run('timelineHome()'),/class="agenda-check" aria-label="已完成，查看任务详情"/);assert.equal(a.run('state.completions'),before[2]+1);
+ let html=a.run('timelineHome()');assert.match(html,/aria-label="导入待办"/);assert.doesNotMatch(html,/class="agenda-check"/);const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');assert.equal(a.run('importCalendarEvent(0)'),true);html=a.run('timelineHome()');assert.doesNotMatch(html,/class="agenda-check"/);assert.match(html,/class="agenda-node-action/);assert.match(html,/aria-label="完成任务"/);assert.doesNotMatch(html,/aria-label="导入待办"/);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);a.run('complete(state.tasks[0].id)');assert.doesNotMatch(a.run('timelineHome()'),/class="agenda-check"/);assert.match(a.run('timelineHome()'),/aria-label="已完成，查看任务详情"/);assert.equal(a.run('state.completions'),before[2]+1);
  });
  test('pending summary sits above the timeline heading with a compact transition into the axis',()=>{const a=app(),html=a.run('timelineHome()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.indexOf('home-timeline-shortcuts')<html.indexOf('home-timeline-toolbar'));assert.match(html,/<\/button><\/div><\/div><section class="agenda-section home-main-timeline">/);assert.match(css,/\.home-timeline-toolbar\+\.home-main-timeline\{margin-top:0\}/);});
+
+ test('imported Apple reminders with a deadline can complete directly from task board without scheduling first',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];reminderLoad(JSON.stringify([{id:'r1',title:'交材料',due:date(),minutes:30}]))");const before=a.run('state.completions');assert.equal(a.run('reminderImport([0])'),1);assert.equal(a.run('state.tasks[0].planInbox'),true);a.run('todayPending()');const html=a.run('todayPendingSummary()');assert.match(html,/交材料/);assert.match(html,/class="agenda-schedule"/);assert.match(html,/class="agenda-check" aria-label="完成任务"/);assert.match(html,/taskCompletionForm/);assert.equal(a.run('state.completions'),before);a.run('taskCompletionForm(state.tasks[0].id)');assert.match(a.run("el('modal').innerHTML"),/确认完成/);a.run("complete(state.tasks[0].id,{minutes:30,energy:-2});complete(state.tasks[0].id,{minutes:30,energy:-2})");assert.equal(a.run('state.completions'),before+1);assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),1);assert.doesNotMatch(a.run('todayPendingSummary()'),/pending-deadline-count|taskCompletionForm/);assert.match(a.run('todayPendingSummary()'),/agenda-done/);assert.match(a.run('todayPendingSummary()'),/completedTaskOptions/);assert.match(a.run('todayPendingSummary()'),/aria-expanded="true"/);
+ });
+
+ test('task management uses compact rows and one filter row without removing editing, completion or scheduling',()=>{const a=app();a.run("state.tasks=[{id:'today',...quickTaskDraft('阅读',30),done:'',planDay:date(),tags:['英语']},{id:'inbox',...quickTaskDraft('交材料',30),done:'',planInbox:true,deadline:date()},{id:'timed',...quickTaskDraft('备课',30),done:'',planDay:date(),planTime:'09:00'}];setHomeMode('list')");let h=a.run('tasksView()');assert.match(h,/返回时间线/);assert.doesNotMatch(h,/返回时间轴|class="card task| XP|金币/);assert.match(h,/management-filters/);assert.match(h,/标签筛选/);assert.match(h,/management-task-row/);assert.match(h,/taskForm\('today'\)/);assert.match(h,/taskCompletionForm\('today'\)/);assert.match(h,/openTaskScheduling\('today'\)/);a.run("setTaskScope('all');setTaskTagFilter('英语')");assert.match(a.run('tasksView()'),/阅读/);assert.doesNotMatch(a.run('tasksView()'),/交材料|备课/);a.run("setHomeMode('inbox')");h=a.run('tasksView()');assert.match(h,/交材料/);assert.match(h,/addTaskToday\('inbox'\)/);assert.match(h,/taskCompletionForm\('inbox'\)/);assert.doesNotMatch(h,/未来计划|management-filters/);});
+
+ test('season palettes match settings swatches and maintain readable contrast',()=>{const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');const luminance=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);for(const key of ['winter','spring','summer','autumn']){const rule=html.match(new RegExp(':root\\[data-theme="'+key+'"\\]\\{--bg:[^}]+\\}'))[0],color=k=>rule.match(new RegExp('--'+k+':#([0-9a-f]{6})'))[1],row=a.json("themeChoices.find(t=>t[0]==='"+key+"')");assert.equal('#'+color('green'),row[3]);assert.equal('#'+color('bg'),row[4]);assert.equal('#'+color('light'),row[5]);assert.ok(contrast(color('green'),'ffffff')>=4.5,key+' primary');assert.ok(contrast(color('muted'),color('light'))>=4.5,key+' secondary');assert.ok(contrast(color('ink'),color('light'))>=4.5,key+' body');}});
