@@ -3710,3 +3710,10 @@ test('learning migration preserves customized matches and historical categories;
  const old=a.json('state'),b=app(old);assert.equal(b.run("state.matchRules.find(r=>r.id==='study').cat"),4);assert.equal(b.run("state.matchRules.find(r=>r.id==='deep').cat"),1);assert.deepEqual(b.json('state.tasks'),old.tasks);assert.deepEqual(b.json('state.cats').slice(1,5),['木 · 创造','水 · 身心','自定义火','土 · 积淀']);
  assert.equal(b.run('applyBalancedRewardPreset()'),true);assert.equal(b.run("quickTaskDraft('英文创作',30).cat"),1);assert.equal(b.run("rewardType(quickTaskDraft('英文创作',30))[1]"),'创造表达');assert.equal(b.run("quickTaskDraft('背单词',30).cat"),4);assert.equal(b.run("quickTaskDraft('学习数学',30).cat"),4);assert.equal(b.run("quickTaskDraft('七境设计',30).cat"),3);
 });
+
+test('calendar import omits duplicated energy dashboard and keeps import and forecast logic intact',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=+new Date(d+'T09:00:00');calendarSession.syncedDay=d;calendarSession.events=[{key:'event1',title:'备课',day:d,start,end:start+3600000,minutes:60,allDay:false,source:'google'}]");
+ const before=a.json('state'),forecast=a.json('energyToday()'),html=a.run('calendarView()');
+ assert.match(html,/苹果日历/);assert.match(html,/Google 日历/);assert.match(html,/今天的日程 <small>\d{2}\/\d{2}/);assert.match(html,/关键词规则/);assert.match(html,/备课/);assert.match(html,/导入待办/);assert.doesNotMatch(html,/能量预估|今日能量|校准能量|全天日程单列|自己决定何时行动|未导入日程也参与预估/);
+ assert.deepEqual(a.json('state'),before);assert.deepEqual(a.json('energyToday()'),forecast);assert.equal(a.run('importCalendarEvent(0)'),true);assert.match(a.run('calendarView()'),/已导入/);assert.equal(a.run('plannedActivities().length'),1);
+});
