@@ -1362,12 +1362,12 @@ test('rhythm adjustment scrolls to existing daily state form without rerendering
  try{assert.match(a.run('rhythmCard()'),/onclick="openDailyState\(\)"/);assert.match(a.run('rhythmView()'),/id="daily-state-heading"/);a.run('openDailyState()');assert.equal(a.run('scrolls'),1);assert.equal(a.run('focuses'),1);assert.equal(a.run('rerenders'),0);assert.equal(a.run("el('dayform').unsaved"),'keep')}finally{a.run('render=savedRender')}
 });
 
-test('rhythm retains shared EP crystal and reflection menu has five distinct outline icons',()=>{
+test('rhythm retains shared EP crystal and reflection menu has eight distinct outline icons',()=>{
  const a=app(),ep=a.run("resourceIcon('ep')"),rhythm=a.run('rhythmCard()'),history=a.run('reflectionLinks()');
  assert.match(ep,/class="resource-icon resource-ep"/);assert.match(ep,/#B9ABD1/);
  assert.ok(rhythm.includes('<strong>'+ep+' 今日能量</strong>'));
- assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','atlas','elements','journal','behavior']);
- assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,5);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,5);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
+ assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','atlas','elements','journal','behavior','tasks','focus','rewards']);
+ assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,8);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,8);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
  assert.ok(!rhythm.includes('⚡ 今日能量'));assert.ok(!history.includes('<span>⚡</span>'));
 });
 
@@ -2112,7 +2112,7 @@ test('completion feeling grid groups recovery and neutral on left, drain on righ
 });
 
 
-test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','energyAtlas()','elementReport()','lifeJournal()',"openBehaviorFrom('profile')"])assert.ok(html.includes('onclick="'+fn+'"'));});
+test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','energyAtlas()','elementReport()','lifeJournal()',"openBehaviorFrom('profile')",'taskArchive()','focusArchive()','rewardLedger()'])assert.ok(html.includes('onclick="'+fn+'"'));});
 
 
 test('decimal precision agrees across task feedback and manual energy events, preserves point values and stored history',()=>{
@@ -3653,7 +3653,7 @@ test('reward ledger periods, signed amounts, chart totals and filters are read-o
  assert.equal(a.run("rewardLedgerData('week','2026-12-12').income"),107);assert.equal(a.run("rewardLedgerData('lastweek','2026-12-12').income"),24);assert.equal(a.run("rewardLedgerData('month','2026-12-12').income"),127);
  const donut=a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-12'),'coins')");assert.match(donut,/reward-ledger-7/);assert.match(donut,/获得金币 92/);assert.match(a.run("rewardLedgerDonut(rewardLedgerData('today','2026-12-10'),'xp')"),/暂无/);
  a.run("var LedgerOriginalDate=Date;Date=class extends LedgerOriginalDate{constructor(...args){super(...(args.length?args:[2026,11,12,12]))}static now(){return +new Date()}};rewardLedger('today','coins','spend')");const m=a.run("el('modal').innerHTML");assert.match(m,/奖励流水/);assert.match(m,/兑换/);assert.doesNotMatch(m,/午饭|旧记录|>工作</);assert.match(m,/获得金币/);assert.match(m,/上周/);assert.match(m,/本月/);a.run("Date=LedgerOriginalDate");
- const profile=a.run("profileView('review')");assert.match(profile,/onclick="rewardLedger\(\)">奖励流水/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
+ const profile=a.run("profileView('review')");assert.match(profile,/onclick="rewardLedger\(\)"[^>]*>[\s\S]*?<strong>奖励流水<\/strong>/);assert.doesNotMatch(profile,/成长流水|data-profile-fold="ledger"/);assert.deepEqual(a.json('state'),before);
 });
 
 test('daily journey notes join existing journey filter, retain original day and edit original data',()=>{
@@ -3814,5 +3814,14 @@ test('energy findings respect selected direction while preserving the full perio
  a.run("energyAtlas('30days','recovery')");let h=a.run("el('modal').innerHTML");assert.match(h,/atlas-finding-name">阅读/);assert.doesNotMatch(h,/atlas-finding-name">上课/);
  a.run("energyAtlas('30days','drain')");h=a.run("el('modal').innerHTML");assert.match(h,/atlas-finding-name">上课/);assert.doesNotMatch(h,/atlas-finding-name">阅读/);
  a.run("energyAtlas('30days','neutral')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/atlas-finding-name/);assert.match(h,/持平活动/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('profile review presents eight equally structured single-line destinations with unique icons',()=>{
+ const a=app(),before=a.json('state'),html=a.run("profileView('review')"),menu=a.run('reflectionLinks()');
+ assert.equal((menu.match(/<button type="button" onclick=/g)||[]).length,8);
+ assert.equal((menu.match(/<div><strong>[^<]+<\/strong><\/div><b>›<\/b><\/button>/g)||[]).length,8);
+ assert.doesNotMatch(menu,/<small>/);assert.doesNotMatch(html,/profile-record-links/);
+ assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,8);
  assert.deepEqual(a.json('state'),before);
 });
