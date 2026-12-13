@@ -23,13 +23,13 @@ const reflectMetrics=[['minutes','时间'],['xp','经验'],['tasks','任务']];
 function reflectMetricValue(v,m){return m==='minutes'?jf(v/60)+' h':m==='xp'?jf(v)+' XP':jf(v)+' 项'}
 function reflectTabs(items,current,fn,extra=''){return '<div class="tabs reflect-tabs'+(extra?' '+extra:'')+'">'+items.map(([v,n])=>'<button class="'+(current===v?'active':'')+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>'}
 function reportSegments(items,current,fn,extra=''){
- return '<div class="report-segments '+extra+'" style="--report-columns:'+items.length+'" role="group" aria-label="'+(extra==='report-periods'?'统计周期':'统计指标')+'">'+items.map(([v,n])=>'<button type="button" class="'+(v===current?'active':'')+'" aria-pressed="'+(v===current)+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>';
+ return '<div class="report-segments '+extra+'" style="--report-columns:'+items.length+'" role="group" aria-label="'+(extra==='report-periods'?'统计周期':extra==='review-main-tabs'?'复盘栏目':'统计指标')+'">'+items.map(([v,n])=>'<button type="button" class="'+(v===current?'active':'')+'" aria-pressed="'+(v===current)+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>';
 }
 function reportDateText(day){return Number(day.slice(5,7))+'月'+Number(day.slice(8,10))+'日'}
 function reportDateRange(p){return p.from.slice(0,4)===p.to.slice(0,4)?reportDateText(p.from)+' — '+reportDateText(p.to):p.from+' — '+p.to}
 function reportReviewDate(r,metric,tab='overview'){
- const past=r.mode.startsWith('last'),other=r.mode.endsWith('month')?(past?'month':'lastmonth'):(past?'week':'lastweek'),action="periodReview('"+other+"','"+metric+"','"+tab+"')";
- return '<div class="report-date-nav"><button type="button" aria-label="上一周期" '+(past?'disabled':'onclick="'+action+'"')+'>‹</button><div><strong>'+reportDateRange(r.p)+'</strong><small>'+r.recordDays+'/'+r.days+' 天有记录</small></div><button type="button" aria-label="下一周期" '+(!past?'disabled':'onclick="'+action+'"')+'>›</button></div>';
+ const action="periodReview(this.value,'"+metric+"','"+tab+"')";
+ return '<div class="review-period-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="'+esc(action)+'">'+reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===r.mode?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(r.p)+'</strong><small>'+r.recordDays+'/'+r.days+' 天有记录</small></div></div>';
 }
 function reflectRadar(values,metric){
  let max=Math.max(1,...values.slice(0,7).map(v=>v[metric])),cx=160,cy=122,rad=82,point=(i,r)=>[cx+Math.sin(i*Math.PI*2/7)*rad*r,cy-Math.cos(i*Math.PI*2/7)*rad*r],poly=scale=>values.slice(0,7).map((v,i)=>point(i,scale).join(',')).join(' '),shape=values.slice(0,7).map((v,i)=>point(i,v[metric]/max).join(',')).join(' ');
@@ -316,7 +316,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const rhythm=journeyRhythmMarkup(p,r.mode)+energy;
  const writing=deepReviewPanel(r)+memories+deepReviewMonthlyMarkup(r)+'<button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>';
  const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。独立记录的活动可能重叠。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
- modal('旅程复盘',reportSegments(reviewPeriods,r.mode,v=>"periodReview('"+v+"','"+metric+"','"+tab+"')",'report-periods')+reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+({overview,effort,rhythm,review:writing}[tab])+ (tab==='review'?'':notes),'review-report-sheet');
+ modal('旅程复盘',reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+({overview,effort,rhythm,review:writing}[tab])+ (tab==='review'?'':notes),'review-report-sheet');
  if(tab==='review')deepReviewBind();if(tab==='effort')vitalityBind(r.mode,metric);
 }
 

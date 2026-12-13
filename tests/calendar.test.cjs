@@ -2900,10 +2900,10 @@ test('compact review and unified energy atlas preserve stored events and calibra
 test('report headers and period segments match compact design without altering other dialogs',()=>{
  const a=app(),before=a.json('state');
  a.run("periodReview('week')");let html=a.run("el('modal').innerHTML");
- for(const x of ['review-report-sheet','JOURNEY REFLECTION','report-periods','report-date-nav','本周','上周','本月','上月','report-top-summary'])assert.ok(html.includes(x),x);
- assert.match(html,/aria-pressed="true" onclick="periodReview\('week','minutes','overview'\)">本周/);
- assert.match(html,/aria-label="上一周期" onclick="periodReview\('lastweek','minutes','overview'\)"/);
- a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/aria-label="下一周期" onclick="periodReview\('week','minutes','overview'\)"/);
+ for(const x of ['review-report-sheet','JOURNEY REFLECTION','review-period-toolbar','review-main-tabs','本周','上周','本月','上月','report-top-summary'])assert.ok(html.includes(x),x);
+ assert.match(html,/<option value="week" selected>本周/);
+ assert.match(html,/aria-label="统计周期" onchange="periodReview\(this.value,[^"]*minutes[^"]*overview[^"]*\)"/);assert.doesNotMatch(html,/report-date-nav/);
+ a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/<option value="lastweek" selected>上周/);
  a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
  for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
  a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
@@ -3759,9 +3759,18 @@ test('journey review tabs isolate panels, preserve period and metric, and retain
  a.run("periodReview('week')");let h=a.run("el('modal').innerHTML");
  for(const label of ['总览','投入','节律','复盘','本周发现','本期复盘'])assert.ok(h.includes(label),label);
  assert.doesNotMatch(h,/id="deep-review-form"|id="vitality-goals-form"|review-element-line|review-energy"/);
- a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/七元素活跃度/);assert.match(h,/vitality-goals-form/);assert.match(h,/periodReview\('lastweek','xp','effort'\)/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/reviewDailyReport\('week','xp'\)/);
+ a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/七元素活跃度/);assert.match(h,/vitality-goals-form/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*effort[^"]*\)/);assert.match(h,/<option value="lastweek" >上周/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/reviewDailyReport\('week','xp'\)/);
  a.run("reviewDailyReport('week','xp')");h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('week','xp','effort'\)/);
- a.run("periodReview('lastmonth','xp','rhythm')");h=a.run("el('modal').innerHTML");assert.match(h,/能量与节律/);assert.match(h,/periodReview\('month','xp','rhythm'\)/);assert.doesNotMatch(h,/vitality-goals-form|id="deep-review-form"/);
+ a.run("periodReview('lastmonth','xp','rhythm')");h=a.run("el('modal').innerHTML");assert.match(h,/能量与节律/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*rhythm[^"]*\)/);assert.match(h,/<option value="lastmonth" selected>上月/);assert.doesNotMatch(h,/vitality-goals-form|id="deep-review-form"/);
  a.run("periodReview('month','xp','review')");h=a.run("el('modal').innerHTML");assert.match(h,/id="deep-review-form"/);assert.match(h,/本月关联周复盘/);assert.doesNotMatch(h,/review-element-line/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('review header separates compact period picker from lightweight section tabs',()=>{
+ const a=app(),before=a.json('state');
+ a.run("periodReview('lastmonth','xp','review')");const h=a.run("el('modal').innerHTML");
+ assert.match(h,/review-period-toolbar/);assert.match(h,/review-period-dates/);assert.match(h,/<option value="lastmonth" selected>上月/);
+ assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*review[^"]*\)/);assert.match(h,/aria-pressed="true" onclick="periodReview\('lastmonth','xp','review'\)">复盘/);
+ assert.doesNotMatch(h,/class="report-date-nav"|aria-label="上一周期"|aria-label="下一周期"/);
  assert.deepEqual(a.json('state'),before);
 });
