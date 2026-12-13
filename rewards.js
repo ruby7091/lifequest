@@ -56,8 +56,10 @@ function balancedRewardPresetData(){
  const types=activityTypes().map(x=>x.slice()),ids={},affected=[];
  for(const [key,name,coins,xp] of balancedActivityRows){
   const base=defaultRewardTypes.find(x=>x[0]===key);
-  let row=base?types.find(x=>x[0]===key):types.find(x=>typeNameKey(x[1])===typeNameKey(name));
-  if(!row){if(types.length>=40)return null;let id='custom'+key,n=1;while(types.some(x=>x[0]===id))id='custom'+key+(n++);row=[id,name,coins,xp];types.push(row)}
+  let label=name;
+  if(!base){let n=1;while(types.some(x=>defaultRewardTypes.some(d=>d[0]===x[0])&&typeNameKey(x[1])===typeNameKey(label)))label=name+'（推荐'+(n++===1?'':n-1)+'）'}
+  let row=base?types.find(x=>x[0]===key):types.find(x=>typeNameKey(x[1])===typeNameKey(label)&&!defaultRewardTypes.some(d=>d[0]===x[0]));
+  if(!row){if(types.length>=40)return null;let id='custom'+key,n=1;while(types.some(x=>x[0]===id))id='custom'+key+(n++);row=[id,label,coins,xp];types.push(row)}
   if(base&&typeNameKey(row[1])===typeNameKey(base[1])&&!types.some(x=>x!==row&&typeNameKey(x[1])===typeNameKey(name)))row[1]=name;
   row[2]=coins;row[3]=xp;ids[key]=row[0];affected.push(row);
  }
