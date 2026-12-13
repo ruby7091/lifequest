@@ -252,6 +252,49 @@ function journeyRhythmMarkup(p,mode){
  const chart=d.complete||d.rows.some(r=>r.wake)?journeyRhythmChart(d):'<p class="muted">本期暂无旅程时间记录。</p>';
  return '<section class="journal-card journey-rhythm"><div class="journey-rhythm-heading"><h3>旅程节律</h3><small>'+d.complete+' / '+d.count+' 天完整记录</small></div><div class="journey-rhythm-summary"><div><small>平均开启</small><strong>'+journeyClockLabel(d.start)+'</strong></div><div><small>平均结束</small><strong>'+avgEnd+'</strong></div><div><small>日均旅程</small><strong>'+journeySpanLabel(d.minutes)+'</strong></div><div class="journey-rest-metric"><small>日均休息</small><strong>'+journeySpanLabel(d.restAverage)+'</strong></div></div>'+(mode==='month'||mode==='lastmonth'?'<details class="journey-rhythm-details"><summary>查看节律图</summary>'+chart+'</details>':chart)+'<div class="journey-rest-total"><span>累计休息 <small>'+d.restCount+' 次完整记录</small></span><strong>'+journeySpanLabel(d.restTotal)+'</strong></div>'+journeyRhythmDetails(d)+'<small class="journey-rhythm-note">休息为前一日结束至当日开启的间隔，归入开启日；缺失边界不推算，午睡不计入。旅程与休息均为时间跨度，不等同于活动投入或实际睡眠。</small></section>';
 }
+/* V0.29.0: recorded active days, independent of time, XP and rewards. */
+function vitalityGoals(raw=state.elementVitalityGoals){
+ return Array.from({length:7},(_,i)=>Array.isArray(raw)&&Number.isInteger(raw[i])&&raw[i]>=1&&raw[i]<=7?raw[i]:0);
+}
+function vitalityData(p,today=date()){
+ const from=jord(p.from),to=Math.min(jord(p.to),jord(today)),rows=Array.from({length:7},(_,cat)=>({cat,days:new Set()}));
+ if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return {days:[],rows:rows.map(r=>({cat:r.cat,days:[],active:0})),recordDays:0};
+ const end=jfrom(to),observed=new Set();
+ function add(day,cat){if(!reflectIn(day,p.from,end)||reflectCat(cat)===7)return;rows[cat].days.add(day);observed.add(day)}
+ const activities=reflectActivityRows(p.from,end);
+ for(const r of activities.rows)add(r.day,r.cat);
+ // A point event is an activity only if its element is explicit, or the event
+ // explicitly links to an existing long journey. Never guess from its name.
+ const projects=new Map((state.journeys||[]).map(p=>[p.id,p]));
+ for(const l of activities.logs)if(l.type==='energy_event'){
+  const cat=reflectCat(l.cat)!==7?l.cat:projects.get(l.linkedJourneyId)?.cat;
+  add(l.date,cat);
+ }
+ const days=Array.from({length:to-from+1},(_,i)=>jfrom(from+i));
+ return {days,recordDays:observed.size,rows:rows.map(r=>({cat:r.cat,days:[...r.days].sort(),active:r.days.size}))};
+}
+function vitalitySaveGoals(values){
+ if(!Array.isArray(values)||values.length!==7||values.some(v=>!Number.isInteger(v)||v<0||v>7))return false;
+ const old=state.elementVitalityGoals;
+ state.elementVitalityGoals=values.slice();
+ if(save())return true;
+ if(old===undefined)delete state.elementVitalityGoals;else state.elementVitalityGoals=old;
+ return false;
+}
+function vitalityMarkup(p,mode){
+ const v=vitalityData(p),week=mode==='week'||mode==='lastweek',goals=vitalityGoals(),labels='一二三四五六日';
+ const heading='<div class="vitality-heading"><h3>七元素活跃度</h3><small>'+v.recordDays+' / '+v.days.length+' 天有归属活动</small></div>';
+ const weekDays=Array.from({length:7},(_,i)=>jfrom(jord(p.from)+i));
+ const body=week?'<div class="vitality-grid"><span></span>'+weekDays.map((d,i)=>'<small class="vitality-day">'+labels[i]+'</small>').join('')+'<small>天数</small>'+v.rows.map(r=>'<span class="vitality-name" title="'+esc(reflectName(r.cat))+'">'+esc(reflectName(r.cat).split(' · ')[0])+'</span>'+weekDays.map(d=>{const future=!v.days.includes(d),active=r.days.includes(d),label=d+' '+(future?'尚未到来':active?'有活动记录':'未记录');return '<span class="vitality-cell'+(future?' future':active?' active':'')+'" style="--vitality-color:'+reflectColors[r.cat]+'" title="'+label+'" aria-label="'+label+'" role="img"></span>'}).join('')+'<strong class="vitality-count">'+r.active+'</strong>').join('')+'</div>':'<div class="vitality-month">'+v.rows.map(r=>'<div class="vitality-month-row"><span>'+esc(reflectName(r.cat))+'</span><span class="vitality-track"><i style="width:'+100*r.active/Math.max(1,v.days.length)+'%;background:'+reflectColors[r.cat]+'"></i></span><strong>'+r.active+' 天</strong></div>').join('')+'</div>';
+ const goalRows=mode==='week'?v.rows.filter(r=>goals[r.cat]>0).map(r=>'<div class="vitality-goal-row"><span>'+esc(reflectName(r.cat).split(' · ')[0])+'</span><span class="vitality-track"><i style="width:'+Math.min(100,100*r.active/goals[r.cat])+'%;background:'+reflectColors[r.cat]+'"></i></span><strong>'+r.active+' / '+goals[r.cat]+' 天</strong></div>').join(''):'';
+ const goalForm=mode==='week'?'<div class="vitality-goals"><div class="vitality-heading"><strong>本周频率目标</strong></div>'+goalRows+'<details class="vitality-edit"><summary>'+(goalRows?'调整频率目标':'设置频率目标')+'</summary><form id="vitality-goals-form"><small class="muted">每周希望开展活动的天数；0 表示不设置。可优先选择木、火、土。</small>'+goals.map((g,i)=>'<label class="vitality-goal-input"><span>'+esc(reflectName(i))+'</span><select name="goal'+i+'" aria-label="'+esc(reflectName(i))+'每周目标">'+Array.from({length:8},(_,n)=>'<option value="'+n+'"'+(g===n?' selected':'')+'>'+(n===0?'不设置':n+' 天')+'</option>').join('')+'</select></label>').join('')+'<button type="submit" class="primary full">保存目标</button></form></details></div>':'';
+ return '<section class="journal-card vitality-section">'+heading+body+(week?'<div class="vitality-legend"><span><i class="vitality-cell active" style="--vitality-color:'+reflectColors[1]+'"></i> 有记录</span><span><i class="vitality-cell"></i> 未记录</span>'+(mode==='week'?'<span><i class="vitality-cell future"></i> 尚未到来</span>':'')+'</div>':'')+goalForm+'<small class="muted vitality-note">同一元素每天最多计 1 天；未记录不等于没有活动。只统计已归属活动，不影响奖励。'+(mode==='week'?'目标仅按当前设置显示。':'')+'</small></section>';
+}
+function vitalityBind(mode,metric){
+ const form=el('vitality-goals-form');if(!form)return;
+ form.onsubmit=e=>{e.preventDefault();const values=Array.from({length:7},(_,i)=>Number(form.elements['goal'+i].value));if(vitalitySaveGoals(values)){periodReview(mode,metric);toast('频率目标已保存。')}else toast('未能保存频率目标。')};
+}
+
 function periodReview(mode='week',metric='minutes'){
  if(!reflectMetrics.some(x=>x[0]===metric))metric='minutes';
  const r=reviewData(mode),p=r.p,c=r.current,prev=r.prior,top=c.values.filter(v=>v.minutes>0).sort((a,b)=>b.minutes-a.minutes)[0],total=c.values.reduce((s,v)=>s+v[metric],0),max=Math.max(1,...c.values.map(v=>v[metric])),validCompare=r.days===r.previousDays&&(prev.totalMinutes>0||prev.totalTasks>0||prev.totalXP>0),compare=(a,b,u)=>validCompare?'<small class="report-delta">'+reviewDelta(a,b,u)+'</small>':'';
@@ -261,7 +304,7 @@ function periodReview(mode='week',metric='minutes'){
  const energy='<div class="journal-card review-energy"><h3>能量与节律</h3><div class="reflect-summary review-overview"><div><small>平均起始</small><strong>'+(r.energy.initial===null?'—':r.energy.initial+' EP')+'</strong></div><div><small>平均记录剩余</small><strong>'+(r.energy.end===null?'—':r.energy.end+' EP')+'</strong></div></div>'+(r.energy.known?reflectEnergyChart({rows:r.daily}):'<p class="muted">暂无已保存的每日能量预算。</p>')+'<div class="reflect-legend"><span>● 起始能量</span><span>● 记录剩余</span></div><div class="reflect-summary review-main-summary"><div><small>活动恢复</small><strong class="ep-positive">'+reviewEnergyText(r.energy.recovery)+'</strong></div><div><small>活动消耗</small><strong class="ep-negative">'+reviewEnergyText(-r.energy.drain)+'</strong></div><div><small>曾超支</small><strong>'+r.energy.overdraw+' / '+r.energy.known+' 天</strong></div></div><div class="statline"><span>状态校准 · '+r.energy.calibrationCount+' 次</span><strong>'+reviewEnergyText(r.energy.calibration)+'</strong></div></div>';
  const insights='<div class="journal-card"><h3>'+(r.mode==='month'?'本月发现':r.mode==='lastmonth'?'上月发现':r.mode==='lastweek'?'上周发现':'本周发现')+'</h3>'+deepReviewInsightMarkup(r)+'</div>';
  const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal()">查看人生手记 ›</button></details>';
- modal('旅程复盘',reportSegments(reviewPeriods,r.mode,v=>"periodReview('"+v+"','"+metric+"')",'report-periods')+reportReviewDate(r,metric) +summary+comparison+bars+journeyRhythmMarkup(p,r.mode)+energy+insights+'<details class="journal-card atlas-calibration"><summary><strong>每日趋势与逐日记录</strong></summary>'+reviewDailyTrend(r,true)+'<div class="statline"><span>获得经验</span><strong>'+c.totalXP+' XP</strong></div></details>'+memories+deepReviewMonthlyMarkup(r)+deepReviewPanel(r)+'<p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。独立记录的活动可能重叠。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p><button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>','review-report-sheet');deepReviewBind();
+ modal('旅程复盘',reportSegments(reviewPeriods,r.mode,v=>"periodReview('"+v+"','"+metric+"')",'report-periods')+reportReviewDate(r,metric) +summary+comparison+bars+vitalityMarkup(p,r.mode)+journeyRhythmMarkup(p,r.mode)+energy+insights+'<details class="journal-card atlas-calibration"><summary><strong>每日趋势与逐日记录</strong></summary>'+reviewDailyTrend(r,true)+'<div class="statline"><span>获得经验</span><strong>'+c.totalXP+' XP</strong></div></details>'+memories+deepReviewMonthlyMarkup(r)+deepReviewPanel(r)+'<p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。独立记录的活动可能重叠。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p><button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>','review-report-sheet');deepReviewBind();vitalityBind(r.mode,metric);
 }
 
 /* V0.17.1: one editable review per calendar period, including drafts. */
