@@ -3902,18 +3902,19 @@ test('profile review cards share settings geometry and observation page has one 
  assert.deepEqual(a.json('state'),before);
 });
 
-test('optional energy associations collapse by default and retain a live summary and form selections',()=>{
- const a=app();
- a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10,unit:'小节'}]");
- let html=a.run("energyEventLinkSettings(null,date())");
- assert.match(html,/<details class="energy-link-settings energy-link-fold" data-energy-link-fold><summary/);
- assert.match(html,/<span class="energy-link-summary"[^>]*>未关联<\/span>/);
+test('energy associations use bounded flow tags, preserve native form values and support toggle selection',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'},{...bdefault(),id:'run',name:'运动'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10,unit:'小节'}]");
+ let html=a.run("energyEventLinkSettings(null,date(),'测试')");
+ assert.match(html,/data-energy-tag-panel hidden/);assert.match(html,/data-energy-link-summary[^>]*>添加关联<\/span>/);
  assert.match(html,/name="behaviorIds"/);assert.match(html,/name="linkedJourneyId"/);
+ assert.match(html,/energy-note-composer[\s\S]*测试[\s\S]*energy-note-tools/);
  html=a.run("energyEventLinkSettings({behaviorIds:['read'],linkedJourneyId:'book',linkedJourneyQuantity:2,date:date()},date())");
- assert.match(html,/阅读 · 教材/);assert.match(html,/value="read" selected/);assert.match(html,/value="book" selected/);
- a.run("var foldSummary={},behaviorSummary={},journeySummary={},fold={tagName:'DETAILS',querySelector(){return foldSummary}},form={dataset:{day:date()},elements:{event:{value:'阅读'},behaviorIds:{options:[{value:'read',selected:true}]},linkedJourneyId:{value:'book',dataset:{}},linkedJourneyQuantity:{value:'2'}},querySelector(s){return s==='details[data-energy-link-fold]'?fold:s.includes('behavior')?behaviorSummary:s.includes('journey')?journeySummary:null}};energyEventBehaviorChanged(form)");
- assert.equal(a.run('foldSummary.textContent'),'阅读 · 教材');assert.deepEqual(a.json('energyEventFormBehaviors(form,null)'),['read']);
- a.run("form.elements.behaviorIds.options[0].selected=false;energyEventBehaviorChanged(form);form.elements.linkedJourneyId.value='';energyEventChooseJourney({form})");
- assert.equal(a.run('foldSummary.textContent'),'未关联');
- assert.doesNotMatch(a.run('taskLinkSettings({},date(),true)'),/data-energy-link-fold/);
+ assert.match(html,/行为 1 · 旅程 1/);assert.match(html,/value="read" selected/);assert.match(html,/value="book" selected/);assert.match(html,/data-energy-tag="behavior" data-id="read" aria-pressed="true"/);
+ a.run("var foldSummary={},behaviorSummary={},journeySummary={},panel={tagName:'DIV',hidden:true},entry={setAttribute(k,v){this[k]=v}},tag={dataset:{energyTag:'behavior',id:'read'},setAttribute(k,v){this[k]=v}},form={dataset:{day:date()},elements:{event:{value:'阅读'},behaviorIds:{options:[{value:'read',selected:true},{value:'run',selected:false}]},linkedJourneyId:{value:'book',dataset:{}},linkedJourneyQuantity:{value:'2'}},querySelector(s){return s==='[data-energy-tag-panel]'?panel:s==='[data-energy-link-entry]'?entry:s==='[data-energy-link-summary]'?foldSummary:s.includes('behavior')?behaviorSummary:s.includes('journey')?journeySummary:null},querySelectorAll(s){return s==='[data-energy-tag]'?[tag]:[]}};tag.form=form;form.elements.linkedJourneyId.form=form;energyEventBehaviorChanged(form)");
+ assert.equal(a.run('foldSummary.textContent'),'行为 1 · 旅程 1');assert.deepEqual(a.json('energyEventFormBehaviors(form,null)'),['read']);
+ a.run("energyEventTagChoose({form,dataset:{energyTag:'behavior',id:'run'}})");assert.equal(a.run('foldSummary.textContent'),'行为 2 · 旅程 1');
+ a.run("energyEventTagChoose(tag);energyEventTagChoose({form,dataset:{energyTag:'behavior',id:'run'}});energyEventTagChoose({form,dataset:{energyTag:'journey',id:'book'}})");
+ assert.equal(a.run('foldSummary.textContent'),'添加关联');assert.equal(a.run("tag['aria-pressed']"),'false');
+ a.run('energyEventLinkToggle(form,true)');assert.equal(a.run('panel.hidden'),false);a.run('energyEventLinkToggle(form,false)');assert.equal(a.run('panel.hidden'),true);
+ assert.doesNotMatch(a.run('taskLinkSettings({},date(),true)'),/data-energy-tag-panel/);
 });
