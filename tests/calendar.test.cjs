@@ -272,7 +272,7 @@ test('profile reward settings use independent accessible native range inputs',()
 test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
  const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
  const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),10);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[4]'),14);assert.equal(a.run('energyToday().raw'),37);
- a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/completedTaskOptions\('learn'\)/);a.run("closeModal()");
+ a.run("todayPending('flexible')");assert.match(a.run('todayPendingSummary()'),/completedTaskOptions\('learn'\)/);a.run("todayPending()");
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),false);
  assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
@@ -1045,7 +1045,7 @@ test('unknown duration differs from zero and preserves known fixed rewards',()=>
  assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),null);assert.equal(a.run('taskEstimateReward(state.tasks[0])'),null);
  assert.equal(a.run('taskEstimateEnergy(state.tasks[1])'),0);assert.equal(a.run('energyToday().unknown'),0);
  assert.equal(a.run('addTaskToday("unknown")'),true);assert.equal(a.run('energyToday().unknown'),1);assert.equal(a.run('energyToday().planned'),0);
- a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/时长未预设/);a.run("closeModal()");assert.equal(a.run('state.tasks[0].minutes'),null);
+ a.run("todayPending('flexible')");assert.match(a.run('todayPendingSummary()'),/时长未预设/);a.run("todayPending()");assert.equal(a.run('state.tasks[0].minutes'),null);
  assert.deepEqual(a.json("taskEstimateReward({...state.tasks[0],rewardMode:'manual',coins:12,xp:9})"),{coins:[12,12],xp:[9,9]});
  a.run("complete('unknown')");assert.equal(a.run('state.tasks[0].done'),'');
  a.run("complete('unknown',{minutes:60,energy:-4})");assert.equal(a.run('state.log[0].minutes'),60);assert.equal(a.run('state.log[0].estimatedEnergy'),null);assert.equal(a.run('energyToday().unknown'),0);
@@ -1069,7 +1069,7 @@ test('zero stays zero despite calibration; canceling custom date preserves inbox
 
 test('agenda compact rows keep actions and hide rewards while preserving full task details',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('备课',60),done:'',planDay:date(),tags:['专用标签']},{id:'timed',...quickTaskDraft('阅读',null),done:'',planDay:date(),planTime:'09:00'}]");
- const before=a.json('state');let html=a.run('timelineHome()');assert.match(html,/agenda-timed-row/);a.run("todayPending('flexible')");html+=a.run("el('modal').innerHTML");assert.match(html,/agenda-flex-row/);assert.match(html,/安排具体时间/);assert.match(html,/待定/);assert.doesNotMatch(html,/EP 待估算|agenda-ep/);assert.doesNotMatch(html,/专用标签|XP|金币|自动|手动/);
+ const before=a.json('state');let html=a.run('timelineHome()');assert.match(html,/agenda-timed-row/);a.run("todayPending('flexible')");html+=a.run('todayPendingSummary()');assert.match(html,/agenda-flex-row/);assert.match(html,/安排具体时间/);assert.match(html,/待定/);assert.doesNotMatch(html,/EP 待估算|agenda-ep/);assert.doesNotMatch(html,/专用标签|XP|金币|自动|手动/);
  assert.match(a.run('taskCard(state.tasks[0])'),/专用标签/);assert.deepEqual(a.json('state'),before);
  assert.match(html,/taskCompletionForm\('flex'\)/);assert.match(html,/taskForm\('timed'\)/);
 });
@@ -1118,11 +1118,11 @@ test('completed timeline rail is muted without changing element glyph or other t
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-completed \.agenda-rail\{--agenda-accent:var\(--muted\);--agenda-tint:var\(--line\)\}/);
 });
 
-test('timeline-first home shows compact summaries and opens flexible tasks in an independent sheet',()=>{
+test('timeline-first home shows compact summaries and expands flexible tasks directly below the summary',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
  const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活 1/);assert.doesNotMatch(html,/pending-deadline-count|截止 0/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/今日时间线/);
- const before=a.json('state');a.run("todayPending('flexible')");const sheet=a.run("el('modal').innerHTML");assert.match(sheet,/今日待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活任务 1/);
- a.run("closeModal()");assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
+ const before=a.json('state');a.run("todayPending('flexible')");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/今日待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活任务 1/);
+ assert.match(sheet,/aria-expanded="true"/);assert.equal(a.run("el('modal').innerHTML"),'');assert.ok(a.run('timelineHome()').indexOf('today-pending-panel')<a.run('timelineHome()').indexOf('今日时间线'));a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);assert.doesNotMatch(a.run('todayPendingSummary()'),/taskCompletionForm/);assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
 test('themed date selector keeps native date input and return-to-today behavior',()=>{
  const a=app();const today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/type="date"/);assert.match(html,new RegExp('type="date" value="'+today+'"'));assert.doesNotMatch(html,/type="date" min=/);assert.doesNotMatch(html,/回到今天/);
@@ -1761,9 +1761,9 @@ test('deadline and flexible task typography and row spacing match on regular and
 test('deadline summary opens independent pending sheet while retaining original scheduling actions',()=>{
  const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)}];homeMode='timeline'");
  const html=a.run('tasksView()');assert.ok(html.indexOf('home-timeline-toolbar')<html.indexOf('home-timeline-shortcuts'));assert.doesNotMatch(html,/home-deadlines|截止任务/);
- a.run("todayPending('deadline')");const sheet=a.run("el('modal').innerHTML");assert.match(sheet,/截止提醒 1/);assert.match(sheet,/openTaskScheduling\('due',true\)/);
- a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/taskCompletionForm\('due'\)/);
- a.run("state.tasks=[];todayPending('deadline')");assert.match(a.run("el('modal').innerHTML"),/暂无截止提醒/);
+ a.run("todayPending('deadline')");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/截止提醒 1/);assert.match(sheet,/openTaskScheduling\('due',true\)/);
+ a.run("todayPending('flexible')");assert.match(a.run('todayPendingSummary()'),/taskCompletionForm\('due'\)/);
+ a.run("state.tasks=[];todayPending('deadline')");assert.match(a.run('todayPendingSummary()'),/暂无截止提醒/);
 });
 
 
@@ -3854,8 +3854,12 @@ test('actual JSON import round trip preserves timed energy, linked behavior, rev
 test('single pending entry hides zero deadlines and defaults to the relevant tab',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];homeMode='timeline'");
  const before=a.json('state');let h=a.run('todayPendingSummary()');assert.equal((h.match(/<button /g)||[]).length,1);assert.match(h,/今日待办/);assert.match(h,/灵活 1/);assert.doesNotMatch(h,/截止|pending-separator/);
- a.run('todayPending()');h=a.run("el('modal').innerHTML");assert.match(h,/aria-pressed="true" onclick="todayPending\('flexible'\)">灵活任务 1/);
- a.run("todayPending('deadline')");assert.match(a.run("el('modal').innerHTML"),/暂无截止提醒/);assert.deepEqual(a.json('state'),before);
- a.run("state.tasks.push({id:'due',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:date()})");h=a.run('todayPendingSummary()');assert.match(h,/pending-deadline-count">截止 1/);assert.match(h,/pending-separator/);a.run('todayPending()');assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="todayPending\('deadline'\)">截止提醒 1/);
- a.run("state.tasks.find(t=>t.id==='due').done=date()");assert.doesNotMatch(a.run('todayPendingSummary()'),/截止|pending-separator/);
+ a.run('todayPending()');h=a.run('todayPendingSummary()');assert.match(h,/aria-pressed="true" onclick="todayPending\('flexible'\)">灵活任务 1/);
+ a.run("todayPending('deadline')");assert.match(a.run('todayPendingSummary()'),/暂无截止提醒/);assert.deepEqual(a.json('state'),before);
+ a.run("todayPending();state.tasks.push({id:'due',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:date()})");h=a.run('todayPendingSummary()');assert.match(h,/pending-deadline-count">截止 1/);assert.match(h,/pending-separator/);a.run('todayPending()');assert.match(a.run('todayPendingSummary()'),/aria-pressed="true" onclick="todayPending\('deadline'\)">截止提醒 1/);
+ a.run("state.tasks.find(t=>t.id==='due').done=date();render()");assert.match(a.run('todayPendingSummary()'),/暂无截止提醒/);assert.doesNotMatch(a.run('todayPendingSummary()'),/pending-deadline-count|pending-separator/);a.run("todayPending()");assert.doesNotMatch(a.run('todayPendingSummary()'),/截止|pending-separator/);
 });
+
+ test('inline pending panel collapses when switching date or task management and preserves tab across render',()=>{
+ const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];todayPending('flexible');render()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="true"/);assert.match(a.run('todayPendingSummary()'),/taskCompletionForm/);a.run("setPlanningDay(addPlanDays(date(),1));setPlanningDay(date())");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);a.run("todayPending();setHomeMode('list');setHomeMode('timeline')");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);
+ });
