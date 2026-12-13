@@ -3375,8 +3375,8 @@ test('energy association summaries follow remembered behavior and explicit choic
 
 test('task association pickers are compact, direct and do not request actual quantity during planning',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10}];quickTaskForm()");
- let html=a.run("el('modal').innerHTML");assert.match(html,/关联设置/);assert.match(html,/name="behaviorIds"/);assert.doesNotMatch(html,/确认选择|data-journey-quantity/);
- a.run("taskForm(null,{...quickTaskDraft('阅读',30),behaviorIds:['read'],linkedJourneyId:'book'})");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/<option value="book" selected/);assert.doesNotMatch(html,/data-journey-quantity/);
+ let html=a.run("el('modal').innerHTML");assert.match(html,/关联设置/);assert.match(html,/name="behaviorIds"/);assert.match(html,/data-association-mode="planning"/);assert.match(html,/data-energy-tag-panel[^>]*hidden/);assert.doesNotMatch(html,/确认选择|data-journey-quantity/);
+ a.run("taskForm(null,{...quickTaskDraft('阅读',30),behaviorIds:['read'],linkedJourneyId:'book'})");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/<option value="book" selected/);assert.match(html,/行为 1 · 旅程 1/);assert.match(html,/data-energy-tag="behavior" data-id="read" aria-pressed="true"/);assert.match(html,/data-energy-tag="journey" data-id="book" aria-pressed="true"/);assert.doesNotMatch(html,/data-journey-quantity/);
  a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read'],linkedJourneyId:'book'}];taskCompletionForm('readtask')");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/data-journey-quantity ><span>实际完成量/);
 });
 test('task direct behavior and journey associations settle once, preserve history, and survive correction and undo',()=>{
@@ -3922,7 +3922,7 @@ test('energy associations use bounded flow tags, preserve native form values and
  a.run("energyEventTagChoose(tag);energyEventTagChoose({form,dataset:{energyTag:'behavior',id:'run'}});energyEventTagChoose({form,dataset:{energyTag:'journey',id:'book'}})");
  assert.equal(a.run('foldSummary.textContent'),'添加关联');assert.equal(a.run("tag['aria-pressed']"),'false');
  a.run('energyEventLinkToggle(form,true)');assert.equal(a.run('panel.hidden'),false);a.run('energyEventLinkToggle(form,false)');assert.equal(a.run('panel.hidden'),true);
- assert.doesNotMatch(a.run('taskLinkSettings({},date(),true)'),/data-energy-tag-panel/);
+ assert.match(a.run('taskLinkSettings({},date(),true)'),/data-energy-tag-panel[^>]*hidden/);
 });
 
 test('manual task and energy names are independent, excluding imported tasks and preserving deleted suggestion records',()=>{
