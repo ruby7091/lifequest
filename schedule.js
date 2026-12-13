@@ -406,13 +406,13 @@ function energyEventSuggestionKey(input,event){
 }
 // Feeling-to-EP mapping is independent of task duration.
 const energyEventFeelings=[
- ['deep-recovery','🌿','深度恢复','明显恢复精力，重新有活力',5],
- ['light-recovery','🪷','轻度恢复','放松了一些，比之前更有精神',2],
- ['neutral','🫧','能量持平','没有明显的精力变化',0],
- ['light-drain','🕯️','轻度消耗','有一点累，不影响接下来的事情',-1],
- ['medium-drain','🔥','中度消耗','明显疲惫，想休息一下',-3],
- ['heavy-drain','🌋','重度消耗','身心俱疲，不太想继续做其他事情',-5]
-];
+ ['deep-recovery',2,'明显恢复精力，重新有活力',5,'充能'],
+ ['light-recovery',1,'放松了一些，比之前更有精神',2,'放松'],
+ ['neutral',0,'没有明显的精力变化',0,'平稳'],
+ ['light-drain',-1,'有一点累，不影响接下来的事情',-1,'微累'],
+ ['medium-drain',-2,'明显疲惫，想休息一下',-3,'疲惫'],
+ ['heavy-drain',-3,'身心俱疲，不太想继续做其他事情',-5,'耗竭']
+].map(([key,level,description,ep,short])=>{const [icon,...label]=completionFeelings.find(x=>x[0]===level)[1].split(' ');return [key,icon,label.join(' '),description,ep,short]});
 function energyEventFeelingValue(feeling,amount){
  const preset=energyEventFeelings.find(x=>x[0]===feeling);
  if(preset)return preset[4];
@@ -574,12 +574,13 @@ function energyEventFormBehaviors(form,old){
 }
 function energyEventNote(value){return typeof value==='string'?value.trim().slice(0,1000):''}
 function energyEventFeelingMarkup(choice,old){
- const radio=(key,emoji,description)=>'<label class="energy-event-option"><input type="radio" name="feeling" value="'+key+'" '+(choice===key?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span><span class="energy-event-emoji" aria-hidden="true">'+emoji+'</span><span class="energy-event-description">'+esc(description)+'</span></span></label>';
- return '<fieldset class="energy-event-feelings"><legend><span class="energy-event-feeling-heading"><span>这件事让你感觉怎么样？</span><label class="energy-event-custom-choice"><input type="radio" name="feeling" value="custom" '+(choice==='custom'?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span>自定义数值 <span aria-hidden="true">›</span></span></label></span></legend>'+energyEventFeelings.map(x=>radio(x[0],x[1],x[3])).join('')+'</fieldset><label class="field" id="energy-event-amount" '+(choice==='custom'?'':'hidden')+'>实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old&&choice==='custom'?old.energy:'')+'" '+(choice==='custom'?'required':'disabled')+' oninput="energyEventFeelingChanged(this.form)"></label>';
+ const radio=(key,emoji,short,description)=>'<label class="energy-event-option"><input type="radio" name="feeling" value="'+key+'" '+(choice===key?'checked ':'')+'required aria-label="'+esc(short+'：'+description)+'" onchange="energyEventFeelingChanged(this.form)"><span><span class="energy-event-emoji" aria-hidden="true">'+emoji+'</span><span class="energy-event-short">'+esc(short)+'</span></span></label>';
+ return '<fieldset class="energy-event-feelings"><legend><span class="energy-event-feeling-heading"><span>这件事让你感觉怎么样？</span><label class="energy-event-custom-choice"><input type="radio" name="feeling" value="custom" '+(choice==='custom'?'checked ':'')+'required onchange="energyEventFeelingChanged(this.form)"><span>自定义数值 <span aria-hidden="true">›</span></span></label></span></legend>'+'<div class="energy-event-feeling-grid">'+energyEventFeelings.map(x=>radio(x[0],x[1],x[5],x[3])).join('')+'</div><p class="energy-event-description" id="energy-event-description" aria-live="polite" '+(energyEventFeelings.some(x=>x[0]===choice)?'':'hidden')+'>'+esc(energyEventFeelings.find(x=>x[0]===choice)?.[3]||'')+'</p></fieldset><label class="field" id="energy-event-amount" '+(choice==='custom'?'':'hidden')+'>实际能量变化（EP）<input name="amount" type="number" min="-200" max="200" step="0.1" value="'+(old&&choice==='custom'?old.energy:'')+'" '+(choice==='custom'?'required':'disabled')+' oninput="energyEventFeelingChanged(this.form)"></label>';
 }
 function energyEventFeelingChanged(form){
  const fields=form.elements,choice=fields.feeling.value,custom=choice==='custom',amount=fields.amount;
  el('energy-event-amount').hidden=!custom;amount.disabled=!custom;amount.required=custom;
+ const description=el('energy-event-description'),preset=energyEventFeelings.find(x=>x[0]===choice);if(description){description.hidden=!preset;description.textContent=preset?.[3]||''}
 }
 function energyEventStart(l){return Number.isFinite(l?.energyStartedAt)&&Number.isFinite(l.time)&&date(l.energyStartedAt)===l.date&&Math.floor(l.energyStartedAt/60000)<Math.floor(l.time/60000)?l.energyStartedAt:null}
 function energyEventDuration(l){const start=energyEventStart(l);return start===null?null:Math.floor(l.time/60000)-Math.floor(start/60000)}
