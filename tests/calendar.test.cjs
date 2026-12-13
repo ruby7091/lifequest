@@ -3924,3 +3924,15 @@ test('energy associations use bounded flow tags, preserve native form values and
  a.run('energyEventLinkToggle(form,true)');assert.equal(a.run('panel.hidden'),false);a.run('energyEventLinkToggle(form,false)');assert.equal(a.run('panel.hidden'),true);
  assert.doesNotMatch(a.run('taskLinkSettings({},date(),true)'),/data-energy-tag-panel/);
 });
+
+test('manual task and energy names are independent, excluding imported tasks and preserving deleted suggestion records',()=>{
+ const a=app();a.run("state.tasks=[{id:'manual',name:'阅读书籍',cat:4,minutes:30,tags:['阅读']},{id:'imported',name:'阅读日程',calendarKey:'cal'},{id:'rem',name:'阅读提醒',reminderKey:'rem'}];state.reminderImports=[{taskId:'removedrem'}];state.log=[{type:'task',taskId:'manual',text:'阅读书籍',cat:4,minutes:45,time:4},{type:'task',taskId:'manual',text:'阅读书籍',cat:4,minutes:75,time:3},{type:'task',taskId:'removedrem',text:'阅读旧提醒',time:2},{type:'task',text:'阅读旧日历',calendarKey:'cal',time:1},{type:'energy_event',text:'阅读书籍',time:5}]");
+ assert.deepEqual(a.json("taskNameSuggestions('阅读')"),['阅读书籍']);
+ assert.deepEqual(a.json("energyEventSuggestions('阅读')"),['阅读书籍']);
+ assert.equal(a.run("taskNameSuggestionData('阅读书籍').minutes"),60);
+ a.run("nameSuggestionSet('task',[nameSuggestionKey('阅读书籍')])");assert.deepEqual(a.json("taskNameSuggestions('阅读')"),[]);assert.deepEqual(a.json("energyEventSuggestions('阅读')"),['阅读书籍']);assert.equal(a.run('state.log.length'),5);
+ a.run("nameSuggestionRestore('task','阅读书籍')");assert.deepEqual(a.json("taskNameSuggestions('阅读')"),['阅读书籍']);
+ a.run("nameSuggestionSet('energy',[nameSuggestionKey('阅读书籍')])");assert.deepEqual(a.json("energyEventSuggestions('阅读')"),[]);assert.deepEqual(a.json("taskNameSuggestions('阅读')"),['阅读书籍']);
+ assert.match(a.run("taskNameField('任务名称')"),/role="listbox" aria-label="历史任务" hidden/);
+ assert.match(a.run("nameSuggestionRow('task','阅读书籍',0,'60 分')"),/移除联想 阅读书籍/);
+});
