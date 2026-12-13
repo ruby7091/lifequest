@@ -1636,7 +1636,7 @@ test('gap task picker only shows names and computes read-only duration and end f
 test('agenda focus label totals saved linked sessions by task and date without extra rows or settlement',()=>{
  const a=app();a.run("var day=date(),old=addPlanDays(day,-1),next=addPlanDays(day,1);state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),planTime:'09:00',done:''},{id:'other',...quickTaskDraft('整理',30,'daily'),done:''}];state.log=[{id:'f1',type:'focus',taskId:'read',date:day,minutes:25},{id:'f2',type:'focus',taskId:'read',date:day,minutes:20,source:'manual'},{id:'f3',type:'focus',taskId:'read',date:old,minutes:15},{id:'f4',type:'focus',taskId:'',date:day,minutes:30},{id:'f5',type:'focus',taskId:'other',date:day,minutes:0},{id:'task1',type:'task',taskId:'read',date:old,minutes:60,text:'阅读',cat:1,energy:-2}]");
  const before=a.json('state');
- const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-label">.*专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
+ const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-shortcut agenda-focus-label".*专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
  assert.doesNotMatch(a.run("agendaTaskContent(state.tasks[1],{flex:true})"),/agenda-focus-label/);
  assert.doesNotMatch(a.run("agendaTaskItem(state.tasks[0],next,true).html"),/agenda-focus-label/);
  assert.match(a.run("historyTaskContent(state.log.find(l=>l.id==='task1'),true)"),/专注 15 分钟/);
@@ -3952,7 +3952,7 @@ test('record management has one entry per tool, separate from rewards, with inde
 test('timeline focus shortcut selects a saved today task without starting or replacing a session',()=>{
  const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',90),planDay:date(),planInbox:false,done:''},{id:'read',...quickTaskDraft('阅读',30),planDay:date(),planInbox:false,done:''},{id:'future',...quickTaskDraft('明天备课',60),planDay:addPlanDays(date(),1),planInbox:false,done:''}];state.timer.duration=45;state.timer.remaining=2700;state.timer.task='';state.timer.journeyId='';state.timer.end=null;state.timer.sessionStartedAt=null");
  assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/agenda-focus-shortcut/);
- assert.match(a.run("agendaTaskContent(state.tasks[0],{flex:true})"),/agenda-focus-shortcut.*agenda-check/);
+ assert.match(a.run("agendaTaskContent(state.tasks[0],{flex:true})"),/agenda-meta">.*agenda-focus-shortcut.*agenda-check/);
  assert.equal(a.run("agendaFocusShortcut(state.tasks[2],true)"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],calendarKey:'cal'})"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],done:date()})"),'');
@@ -3960,6 +3960,14 @@ test('timeline focus shortcut selects a saved today task without starting or rep
  a.run("state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+100000;var oldEnd=state.timer.end");
  assert.equal(a.run("taskFocusEntry('read')"),false);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.equal(a.run("taskFocusEntry('work')"),true);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.match(a.run("agendaFocusShortcut(state.tasks[0])"),/data-focus-active="true".*返回专注/);
  assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/专注中/);
- a.run("state.timer.end=null");assert.match(a.run("agendaActiveFocusLabel(state.tasks[0])"),/专注已暂停/);
+ a.run("state.timer.end=null");assert.match(a.run("agendaFocusShortcut(state.tasks[0])"),/专注已暂停/);
  const index=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.doesNotMatch(index,/task-detail-execution|taskDetailActions\(/);
+});
+
+test('inline sprout combines action with focus history without nested buttons or duplicate labels',()=>{
+ const a=app();a.run("var day=date();state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),done:''}];state.log=[{type:'focus',taskId:'read',date:day,minutes:25}];state.timer.task='';state.timer.end=null;state.timer.sessionStartedAt=null");
+ let h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(h,/agenda-title-hit[^>]*>.*<\/button><span class="agenda-meta">.*agenda-focus-shortcut agenda-focus-label/);
+ assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);assert.equal((h.match(/专注 25 分钟/g)||[]).length,1);assert.match(h,/M7 20h10/);
+ a.run("state.timer.task='read';state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+60000");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(h,/专注中 · 已 25 分/);assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);
+ a.run("state.tasks[0].done=day");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.doesNotMatch(h,/agenda-focus-shortcut/);assert.match(h,/class="agenda-focus-label">.*专注 25 分钟/);assert.match(h,/M7 20h10/);
 });
