@@ -104,3 +104,43 @@ function patternBehaviorCoverage(b,days=30,today=date()){
  const totals=Object.fromEntries(behaviorAssociationStatuses.map(([key])=>[key,rows.filter(r=>r.status===key).length]));
  return {p,days,rows,totals,eligible:days-totals.outside,comparable:rows.filter(r=>r.day<today&&(r.status==='occurred'||r.status==='absent')).length};
 }
+
+
+/* V0.30.0: observational comparisons; no imputed zero or causal claims. */
+const associationMetrics=[
+ ['initial','当日起始能量',' EP'],['end','当日记录剩余',' EP'],
+ ['focus','当日专注时长',' 分钟'],['nextInitial','次日起始能量',' EP']
+];
+function patternAssociationGroup(values){
+ const xs=values.filter(Number.isFinite),n=xs.length;
+ return {count:n,average:n?patternMean(xs):null};
+}
+function patternBehaviorAssociation(b,days=30,today=date(),coverage=null){
+ const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=patternRhythm(r.days,today),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
+ for(const l of state.log)if(l.type==='focus'&&reflectIn(l.date,r.p.from,r.p.to)&&Number.isFinite(l.minutes)&&l.minutes>0)focus.set(l.date,(focus.get(l.date)||0)+l.minutes);
+ const rows=r.rows.filter(x=>x.day<today&&(x.status==='occurred'||x.status==='absent')).map(x=>{
+  const e=energy.get(x.day),next=energy.get(jfrom(jord(x.day)+1));
+  return {...x,initial:e?.initialValue??null,end:e?.endValue??null,focus:focus.get(x.day)??null,nextInitial:next?.initialValue??null};
+ });
+ const metrics=associationMetrics.map(([key,label,unit])=>{
+  const occurred=patternAssociationGroup(rows.filter(x=>x.status==='occurred').map(x=>x[key]));
+  const absent=patternAssociationGroup(rows.filter(x=>x.status==='absent').map(x=>x[key]));
+  const ready=occurred.count>=patternMinimum&&absent.count>=patternMinimum;
+  return {key,label,unit,occurred,absent,ready,difference:ready?epRound(occurred.average-absent.average):null};
+ });
+ // Manual feedback is already the explicit subjective value, including zero.
+ // For linked records only use a matching source ID, date, and subjective sample.
+ const samples=[],seen=new Set(),entries=blEntries(b,r.p.from,r.p.to),logs=new Map(state.log.filter(l=>l.id).map(l=>[l.id,l]));
+ for(const e of entries){
+  if(!reflectIn(e.day,r.p.from,r.p.to)||e.day<b.created||!Number.isFinite(e.count)||e.count<=0)continue;
+  if(!e.linked){
+   if(Number.isFinite(e.energy)){const key='manual:'+e.id;if(!seen.has(key)){seen.add(key);samples.push({energy:e.energy,kind:'manual'})}}
+  }else{
+   const m=/^(task|focus|energy_event):([^:]+)$/.exec(e.id||'');if(!m)continue;
+   const l=logs.get(m[2]);if(!l||l.type!==m[1]||l.date!==e.day||!Number.isFinite(l.energy)||reviewSampleSource(l)!=='subjective')continue;
+   const key='source:'+l.id;if(!seen.has(key)){seen.add(key);samples.push({energy:l.energy,kind:'linked'})}
+  }
+ }
+ const feedback={...patternStats(samples),manual:samples.filter(x=>x.kind==='manual').length,linked:samples.filter(x=>x.kind==='linked').length};
+ return {...r,metrics,feedback};
+}

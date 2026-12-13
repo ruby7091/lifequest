@@ -494,18 +494,29 @@ function focusPatternReport(days=30,tab='time',metric='average'){
 function focusPatternObjectRow(x){return '<div class="pattern-table-row"><strong>'+esc(x.label)+'</strong><span>'+x.count+'</span><span>'+patternValue(x.average,'m')+'</span><span>'+patternValue(x.flow,'%')+'<small>'+x.feedbackCount+'反馈</small></span></div>'}
 
 
+
+function behaviorAssociationComparison(r){
+ const fmt=(g,unit)=>g.average===null?'—':jf(g.average)+unit;
+ const rows=r.metrics.map(m=>'<div class="association-compare-row"><div class="association-compare-title"><strong>'+esc(m.label)+'</strong><small>'+(m.ready?'差值 '+(m.difference>0?'+':'')+jf(m.difference)+esc(m.unit):'样本不足')+'</small></div><div class="association-compare-values"><div><strong>'+fmt(m.occurred,m.unit)+'</strong><small>有记录 · '+m.occurred.count+' 天</small></div><div><strong>'+fmt(m.absent,m.unit)+'</strong><small>确认未进行 · '+m.absent.count+' 天</small></div></div></div>').join('');
+ return patternSection('行为日与对照日',rows+'<small>每项单独筛选有效日期，两组各至少3天才显示差值。未记录专注不作0分钟处理；能量依据已保存预算与流水，不代表完整日末或因果关系。</small>');
+}
+function behaviorAssociationFeedback(r){
+ const f=r.feedback;
+ return patternSection('实际能量反馈',f.count?patternSummary([['平均反馈',(f.average>0?'+':'')+jf(f.average),'EP'],['恢复 / 持平 / 消耗',f.recovery+' / '+f.neutral+' / '+f.drain,'条'],['有效反馈',f.count,'条']])+'<small>手动 '+f.manual+' 条 · 联动 '+f.linked+' 条。仅计明确的主观反馈，0 EP 也是有效反馈；每条原始记录最多一次。'+(f.count<patternMinimum?' 样本较少，暂不总结规律。':'')+'</small>':'<p class="muted">暂无可核对的实际能量反馈。</p><small>不以估算能量代替主观反馈。</small>');
+}
+
 function behaviorAssociationReport(id,days=30){
  const b=behaviorById(id);if(!b)return;
- const r=patternBehaviorCoverage(b,days),t=r.totals,colors={occurred:'var(--green)',absent:'#aab5bd',unknown:'var(--line)',outside:'transparent'},labels=Object.fromEntries(behaviorAssociationStatuses);
+ const r=patternBehaviorAssociation(b,days),t=r.totals,colors={occurred:'var(--green)',absent:'#aab5bd',unknown:'var(--line)',outside:'transparent'},labels=Object.fromEntries(behaviorAssociationStatuses);
  const options=state.behaviors.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===id?'selected':'')+'>'+esc(x.icon+' '+x.name+(x.archived?'（已归档）':''))+'</option>').join('');
  const nav='<div class="behavior-association-select"><select aria-label="观察行为" onchange="behaviorAssociationReport(this.value,'+r.days+')">'+options+'</select></div>'+reportSegments([['30','近30天'],['60','近60天'],['90','近90天']],String(r.days),v=>"behaviorAssociationReport('"+id+"',"+v+")",'report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
  const stats=patternSummary([['有行为记录',t.occurred,'天'],['确认未进行',t.absent,'天'],['情况未知',t.unknown,'天']]);
  const track='<div class="association-coverage-track" role="img" aria-label="'+esc(behaviorAssociationStatuses.map(([k,n])=>n+' '+t[k]+'天').join('，'))+'">'+behaviorAssociationStatuses.filter(([k])=>t[k]>0).map(([k])=>'<span class="association-status-'+k+'" style="width:'+t[k]/r.days*100+'%;background:'+colors[k]+'"></span>').join('')+'</div>';
  const legend='<div class="association-legend">'+behaviorAssociationStatuses.filter(([k])=>k!=='outside'||t.outside).map(([k,n])=>'<span><i class="association-status-'+k+'" style="background:'+colors[k]+'"></i>'+n+' '+t[k]+'天</span>').join('')+'</div>';
  const calendar='<div class="association-calendar" role="img" aria-label="逐日样本覆盖">'+r.rows.map(row=>'<i class="association-status-'+row.status+'" style="background:'+colors[row.status]+'" title="'+esc(row.day+' · '+labels[row.status]+(row.status==='occurred'?' · '+row.count+'次':''))+'"></i>').join('')+'</div>';
- const info=t.occurred>=patternMinimum&&t.absent>=patternMinimum?'已有两组基础样本，可在后续关联分析中继续检查各指标的有效记录。':'对照样本仍在积累；目前不判断行为与能量、专注或节律的关系。';
+ const info=r.metrics.some(m=>m.ready)?'已有可比较的指标；差值是记录样本之间的描述性差异，不是行为造成的效果。':'对照样本仍在积累；各指标至少需要两组各3天的有效记录。';
  const detail='<details class="journal-card atlas-calibration"><summary><strong>逐日样本明细</strong><span>'+r.days+' 天</span></summary><div class="association-day-list">'+r.rows.slice().reverse().map(row=>'<div class="statline"><small>'+esc(row.day)+'</small><span class="association-day-label"><i class="association-status-'+row.status+'" style="background:'+colors[row.status]+'"></i>'+labels[row.status]+'</span><small>'+(row.status==='occurred'?row.manual+'手动 · '+row.linked+'联动':row.status==='absent'?'周记录已确认':'')+'</small></div>').join('')+'</div></details>';
- modal('行为关联',nav+stats+patternSection('样本覆盖',track+legend+calendar+'<small>观察期 '+r.days+' 天'+(t.outside?' · 创建前 '+t.outside+' 天不纳入':'')+'；不含今日的基础对照日期 '+r.comparable+' 天。</small>')+patternSection('关联准备度','<p>'+esc(info)+'</p><small>本阶段仅建立日期样本，不生成相关性结论。</small>')+detail+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>使用手动记录及行为联动（已确认周采用冻结记录）。有明确行为记录即标记发生；仅完整确认且总量可核对的历史周，才将无记录日期视为确认未进行。跳过、未确认、总量不一致或今天无记录均为未知。创建前不纳入；旧联动回溯不扩展观察起始日。行为记录不保证其他指标同样完整。</p></details><button class="ghost full" onclick="behaviorTrend(\''+id+'\')">返回行为趋势</button>','behavior-association-sheet');
+ modal('行为关联',nav+stats+patternSection('样本覆盖',track+legend+calendar+'<small>观察期 '+r.days+' 天'+(t.outside?' · 创建前 '+t.outside+' 天不纳入':'')+'；不含今日的基础对照日期 '+r.comparable+' 天。</small>')+behaviorAssociationFeedback(r)+behaviorAssociationComparison(r)+patternSection('观察提示','<p>'+esc(info)+'</p>')+detail+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>使用手动记录及行为联动（已确认周采用冻结记录）。有明确行为记录即标记发生；仅完整确认且总量可核对的历史周，才将无记录日期视为确认未进行。跳过、未确认、总量不一致或今天无记录均为未知。创建前不纳入；旧联动回溯不扩展观察起始日。行为记录不保证其他指标同样完整。当天尚未结束，不参与日级对照；次日起始能量仅使用主动确认的记录，可包含今天。联动反馈仅核对仍存在且日期一致的原始任务、专注或能量事件，历史冻结记录不补造反馈。专注时长统计仅含正时长专注记录；两组的能量上限及其他活动可能不同。</p></details><button class="ghost full" onclick="behaviorTrend(\''+id+'\')">返回行为趋势</button>','behavior-association-sheet');
 }
 
 /* Reward ledger: a read-only view of recorded coin and XP settlements. */
