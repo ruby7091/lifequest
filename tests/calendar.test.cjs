@@ -2322,11 +2322,11 @@ test('character hero follows theme colors while gold XP and wallet retain identi
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.hero\.character-hero\{background:var\(--light\);color:var\(--ink\);box-shadow:none;border:1px solid var\(--line\)\}/);
  assert.match(html,/\.hero\.character-hero small,\.hero\.character-hero p\{color:var\(--muted\)\}/);
- assert.match(html,/\.character-hero \.bar>span\{background:var\(--gold-gradient\)\}/);assert.match(html,/\.character-hero \.bar\{background:var\(--line\);border:0;height:7px/);assert.match(html,/\.hero\.character-hero:after\{color:var\(--green\);opacity:\.12;z-index:0;font-size:104px;width:104px;height:104px;line-height:1;display:grid;place-items:center;right:12px;top:50%;transform:translateY\(-50%\)\}/);assert.match(html,/\.hero\.character-hero>\*\{position:relative;z-index:1\}/);
+ assert.match(html,/\.character-hero \.bar>span\{background:var\(--gold-gradient\)\}/);assert.match(html,/\.character-hero \.bar\{background:var\(--line\);border:0;height:7px/);assert.match(html,/\.hero\.character-hero:after\{content:none\}/);assert.match(html,/\.hero\.character-hero>\.character-landscape\{position:absolute;z-index:0;right:0;bottom:0;width:49%;height:100%;color:var\(--green\);opacity:\.23;pointer-events:none\}/);assert.match(html,/\.hero\.character-hero>\*\{position:relative;z-index:1\}/);
  assert.match(html,/#wallet\{color:#98702e;background:#f2ebdd\}/);
  const coin=a.run("resourceIcon('coin')");
  for(const theme of ['white','classic','winter','spring','summer','autumn','auto']){
-  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<small>冒险者 · Ruby<\/small>/);assert.doesNotMatch(view,/冒险者 · Ruby · V/);
+  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<svg class="character-landscape"[^>]*aria-hidden="true"[^>]*>.*<circle cx="246" cy="29" r="12"\/>/);assert.match(view,/<small>冒险者 · Ruby<\/small>/);assert.doesNotMatch(view,/冒险者 · Ruby · V/);
   assert.equal(a.run("resourceIcon('coin')"),coin);
  }
 });
