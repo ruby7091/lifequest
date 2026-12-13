@@ -46,7 +46,7 @@ function quickTaskPreview(changeDuration){
  const source=hasName?m.source:'输入名称后自动匹配';
  el('quickpreview').innerHTML='<div class="quick-match-heading"><strong>智能匹配</strong><small>'+esc(source)+'</small>'+(quickMatchState.manual?'<button type="button" class="ghost" onclick="quickMatchReset()">恢复自动</button>':'')+'</div><div class="quick-match-fields"><label><span>归属元素</span><select aria-label="归属元素" onchange="quickMatchChange(\'cat\',this.value)">'+opts(t.cat)+'</select></label><label><span>活动类型</span><select aria-label="活动类型" onchange="quickMatchChange(\'rewardType\',this.value)">'+activityTypes().map(x=>'<option value="'+esc(x[0])+'" '+(t.rewardType===x[0]?'selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select></label></div><label class="quick-match-remember"><input type="checkbox" '+(quickMatchState.remember?'checked ':'')+(hasName?'':'disabled ')+' onchange="quickMatchRemember(this.checked)"> 记住本次匹配，下次自动采用</label><section class="quick-reward-summary"><div class="quick-reward-values"><div><span>'+resourceIcon('coin')+' 预计金币</span><strong class="quick-reward-coin">'+esc(hasName?rangeText(r.coins):'—')+'</strong></div><div><span>'+resourceIcon('xp')+' 预计经验</span><strong>'+esc(hasName?rangeText(r.xp):'—')+' <small>XP</small></strong></div></div><small>能量变化在完成任务时确认</small></section>';
 }
-const completionFeelings=[[2,'🌿 深度恢复'],[1,'🪷 轻度恢复'],[0,'🫧 能量持平'],[-1,'🕯️ 轻度消耗'],[-2,'🔥 中度消耗'],[-3,'🌋 重度消耗']];
+const completionFeelings=[[2,'🌿 深度恢复'],[1,'🪷 轻度恢复'],[0,'🫧 能量持平'],[-1,'🕯️ 轻度消耗'],[-2,'🥀 中度消耗'],[-3,'🪫 重度消耗']];
 // Energy model v1: overall felt change is primary; duration only weakly modifies it.
 function energyFeelingBase(level){return ({'2':5,'1':2,'0':0,'-1':-1,'-2':-3,'-3':-5})[String(level)]??0}
 function energyDurationFactor(minutes,base){
