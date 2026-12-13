@@ -3885,3 +3885,19 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
  test('season palettes match settings swatches and maintain readable contrast',()=>{const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');const luminance=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);for(const key of ['winter','spring','summer','autumn']){const rule=html.match(new RegExp(':root\\[data-theme="'+key+'"\\]\\{--bg:[^}]+\\}'))[0],color=k=>rule.match(new RegExp('--'+k+':#([0-9a-f]{6})'))[1],row=a.json("themeChoices.find(t=>t[0]==='"+key+"')");assert.equal('#'+color('green'),row[3]);assert.equal('#'+color('bg'),row[4]);assert.equal('#'+color('light'),row[5]);assert.ok(contrast(color('green'),'ffffff')>=4.5,key+' primary');assert.ok(contrast(color('muted'),color('light'))>=4.5,key+' secondary');assert.ok(contrast(color('ink'),color('light'))>=4.5,key+' body');}});
 
  test('inbox add-today uses the calendar icon while retaining flexible planning and completion',()=>{const a=app();a.run("state.tasks=[{id:'inbox',...quickTaskDraft('句法复习',30),done:'',planInbox:true,deadline:date()}];setHomeMode('inbox')");const html=a.run('tasksView()');assert.match(html,/class="agenda-schedule management-add-today" aria-label="加入今天"/);assert.match(html,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.doesNotMatch(html,/＋ 今天/);assert.match(html,/taskCompletionForm\('inbox'\)/);assert.equal(a.run("addTaskToday('inbox')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('date()'));assert.equal(a.run('state.tasks[0].planTime'),'');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),a.run('date()'));assert.equal(a.run('homeMode'),'timeline');});
+
+test('profile review cards share settings geometry and observation page has one compact heading',()=>{
+ const a=app(),before=a.json('state'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.profile-tab-panel \.reflection-links>button,\.profile-tab-panel \.reflection-links>button:last-child\{background:var\(--paper\);border:1px solid var\(--line\);border-radius:13px/);
+ assert.match(css,/\.profile-tab-panel \.reflection-links strong\{font-size:14px;font-weight:650;line-height:1\.5\}/);
+ const menu=a.run("profileView('review')");assert.match(menu,/openBehaviorFrom\('profile'\)/);
+ a.run("openBehaviorFrom('profile')");let html=a.run('behaviorView()');
+ assert.equal((html.match(/行为观察/g)||[]).length,1);
+ assert.equal((html.match(/新建行为/g)||[]).length,1);
+ assert.match(html,/behavior-page-top[\s\S]*返回角色/);
+ assert.match(html,/behavior-page-heading[\s\S]*近三周趋势/);
+ assert.match(html,/onclick="behaviorArchive\(\)"/);
+ assert.match(a.run('behaviorCompactList(true)'),/behavior-compact-heading/);
+ a.run("openBehaviorFrom('rhythm')");assert.match(a.run('behaviorView()'),/返回节律/);
+ assert.deepEqual(a.json('state'),before);
+});
