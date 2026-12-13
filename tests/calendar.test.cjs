@@ -3789,7 +3789,7 @@ test('profile tabs retain shared hero and isolate growth, review and settings wi
  assert.match(g,/七元素属性/);assert.match(g,/称号图鉴/);assert.doesNotMatch(g,/onclick="periodReview\(\)"|data-profile-fold="data"/);
  for(const fn of ['periodReview()','energyAtlas()','taskArchive()','focusArchive()','rewardLedger()'])assert.ok(r.includes('onclick="'+fn+'"'));
  assert.doesNotMatch(r,/七元素属性|data-profile-fold="rewards"/);
- for(const key of ['rewards','tags','appearance','updates','cloud','data'])assert.ok(s.includes('data-profile-fold="'+key+'"'));
+ for(const key of ['rewards','records','appearance','updates','cloud','data'])assert.ok(s.includes('data-profile-fold="'+key+'"'));
  assert.match(s,/id="importFile"/);assert.doesNotMatch(s,/七元素属性|onclick="periodReview\(\)"/);
  a.run("profileTab='review'");assert.match(a.run('profileView()'),/data-profile-tab="review"/);
  assert.deepEqual(a.json('state'),before);
@@ -3935,4 +3935,16 @@ test('manual task and energy names are independent, excluding imported tasks and
  a.run("nameSuggestionSet('energy',[nameSuggestionKey('阅读书籍')])");assert.deepEqual(a.json("energyEventSuggestions('阅读')"),[]);assert.deepEqual(a.json("taskNameSuggestions('阅读')"),['阅读书籍']);
  assert.match(a.run("taskNameField('任务名称')"),/role="listbox" aria-label="历史任务" hidden/);
  assert.match(a.run("nameSuggestionRow('task','阅读书籍',0,'60 分')"),/移除联想 阅读书籍/);
+});
+
+test('record management has one entry per tool, separate from rewards, with independent searchable name lists',()=>{
+ const a=app(),view=a.run("profileView('settings')"),rewards=a.run('rewardSettingsView()');
+ assert.match(view,/data-profile-fold="records"/);assert.doesNotMatch(view,/data-profile-fold="tags"/);
+ for(const action of ['tagManager()','nameSuggestionManager()','smartRulesForm()','taskClassificationReview()']){assert.ok(view.includes('onclick="'+action+'"'));assert.ok(!rewards.includes('onclick="'+action+'"'))}
+ a.run("state.tasks=[{id:'manual',name:'阅读书籍'},{id:'cal',name:'阅读日程',calendarKey:'cal'}];state.log=[{type:'energy_event',text:'阅读杂志',time:4},{type:'energy_event',text:'散步',time:3}]");
+ assert.deepEqual(a.json("nameManagerNames('task')"),['阅读书籍']);assert.deepEqual(a.json("nameManagerNames('energy','阅读')"),['阅读杂志']);
+ a.run("nameSuggestionManager('task')");assert.match(a.run("el('modal').innerHTML"),/阅读书籍/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/阅读日程|阅读杂志/);
+ a.run("nameSuggestionManager('energy')");assert.match(a.run("el('modal').innerHTML"),/阅读杂志/);
+ a.run("nameSuggestionSet('energy',[nameSuggestionKey('阅读杂志')])");assert.deepEqual(a.json("nameManagerNames('energy')"),['散步']);assert.equal(a.run('state.log.length'),2);
+ a.run("smartRulesForm()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/清空任务联想|清空能量联想/);
 });
