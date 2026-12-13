@@ -3967,9 +3967,9 @@ test('timeline focus shortcut selects a saved today task without starting or rep
 test('inline sprout combines action with focus history without nested buttons or duplicate labels',()=>{
  const a=app();a.run("var day=date();state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),done:''}];state.log=[{type:'focus',taskId:'read',date:day,minutes:25}];state.timer.task='';state.timer.end=null;state.timer.sessionStartedAt=null");
  let h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(h,/agenda-title-hit[^>]*>.*<\/button><span class="agenda-meta">.*agenda-focus-shortcut agenda-focus-label/);
- assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);assert.equal((h.match(/专注 25 分钟/g)||[]).length,1);assert.match(h,/M7 20h10/);
+ assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);assert.equal((h.match(/专注 25 分钟/g)||[]).length,1);assert.match(h,/M32 56Q35 37 31 23/);
  a.run("state.timer.task='read';state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+60000");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(h,/专注中 · 已 25 分/);assert.equal((h.match(/agenda-focus-shortcut/g)||[]).length,1);
- a.run("state.tasks[0].done=day");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.doesNotMatch(h,/agenda-focus-shortcut/);assert.match(h,/class="agenda-focus-label">.*专注 25 分钟/);assert.match(h,/M7 20h10/);
+ a.run("state.tasks[0].done=day");h=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.doesNotMatch(h,/agenda-focus-shortcut/);assert.match(h,/class="agenda-focus-label">.*专注 25 分钟/);assert.match(h,/M32 56Q35 37 31 23/);
 });
 
 test('character growth panel combines statistics and seven attributes, preserving shared hero and user data',()=>{
@@ -3985,6 +3985,20 @@ test('character growth panel combines statistics and seven attributes, preservin
 test('experience starlight is distinct from energy crystal, coin and timeline focus sprout',()=>{
  const a=app(),xp=a.run("resourceIcon('xp')"),ep=a.run("resourceIcon('ep')"),coin=a.run("resourceIcon('coin')"),focus=a.run("timelineSproutIcon()");
  assert.match(xp,/resource-icon resource-xp/);assert.match(xp,/M32 5 40 22 59 32/);assert.match(xp,/#8FBBB9/);assert.match(xp,/cx="32" cy="32" r="4.5"/);assert.doesNotMatch(xp,/M32 54V29/);
- assert.match(ep,/M32 4 49 21/);assert.match(coin,/fill="#E9C575"/);assert.match(focus,/M7 20h10M12 20v-9/);
+ assert.match(ep,/M32 4 49 21/);assert.match(coin,/fill="#E9C575"/);assert.match(focus,/M32 56Q35 37 31 23/);
  assert.match(a.run("taskEditorRewardPreview()"),/resource-xp[^>]*>.*M32 5 40 22 59 32/);
+});
+
+test('filled focus sprout is shared by timeline, timer and growth panel without changing data',()=>{
+ const a=app(),icon=a.run('timelineSproutIcon()'),before=a.json('state');
+ assert.match(icon,/class="focus-sprout-icon"/);assert.match(icon,/M32 35Q9 36 6 15Q29 10 32 35Z/);assert.match(icon,/--sprout-right,#88af94/);assert.match(icon,/aria-hidden="true"/);
+ assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="idle"><svg class="focus-sprout-icon"/);
+ assert.match(a.run("profileView('growth')"),/class="character-stat-value"><svg class="focus-sprout-icon"/);
+ assert.deepEqual(a.json('state'),before);
+ a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');
+ assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="paused"/);
+ a.run('state.timer.end=Date.now()+600000');
+ assert.match(a.run('focusView()'),/class="focus-clock-sprout" data-focus-state="running"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.focus-timer-stage \.ringcontent \.focus-clock-sprout svg\{position:static;inset:auto;width:100%;height:100%;transform:none\}/);
 });
