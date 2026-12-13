@@ -1121,7 +1121,7 @@ test('completed timeline rail is muted without changing element glyph or other t
 test('timeline-first home shows compact summaries and expands flexible tasks directly below the summary',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
  const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活 1/);assert.doesNotMatch(html,/pending-deadline-count|截止 0/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/时间线/);
- const before=a.json('state');a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);
+ const before=a.json('state');a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/任务板/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);
  assert.match(sheet,/aria-expanded="true"/);assert.equal(a.run("el('modal').innerHTML"),'');assert.ok(a.run('timelineHome()').indexOf('today-pending-panel')<a.run('timelineHome()').indexOf('id="today-journey-timeline"'));a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);assert.doesNotMatch(a.run('todayPendingSummary()'),/taskCompletionForm/);assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
 test('themed date selector keeps native date input and return-to-today behavior',()=>{
@@ -1762,7 +1762,7 @@ test('unified pending list prioritizes deadlines and preserves flexible completi
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('普通阅读',30),done:'',planDay:date()},{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)},{id:'inboxDue',...quickTaskDraft('收件箱截止',30),done:'',planInbox:true,deadline:date()}];homeMode='timeline'");
  const html=a.run('tasksView()');assert.ok(html.indexOf('home-timeline-shortcuts')<html.indexOf('home-timeline-toolbar'));assert.ok(html.indexOf('home-timeline-toolbar')<html.indexOf('id="today-journey-timeline"'));assert.doesNotMatch(html,/home-deadlines|截止任务/);
  a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/截止 2/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);assert.equal((sheet.match(/截止任务/g)||[]).length,1);assert.ok(sheet.indexOf('收件箱截止')<sheet.indexOf('截止任务'));assert.ok(sheet.indexOf('截止任务')<sheet.indexOf('普通阅读'));assert.match(sheet,/taskCompletionForm\('due'\)/);assert.match(sheet,/openTaskScheduling\('inboxDue',true\)/);assert.match(sheet,/pending-due-text/);
- a.run("state.tasks=[];render()");assert.match(a.run('todayPendingSummary()'),/今天暂无待办/);
+ a.run("state.tasks=[];render()");assert.match(a.run('todayPendingSummary()'),/今天暂无任务/);
 });
 
 test('fold cards use the EP metric surface even when expanded',()=>{
@@ -3851,7 +3851,7 @@ test('actual JSON import round trip preserves timed energy, linked behavior, rev
 
 test('single pending entry hides zero deadlines and preserves the expanded list on completion',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];homeMode='timeline'");
- const before=a.json('state');let h=a.run('todayPendingSummary()');assert.equal((h.match(/<button /g)||[]).length,1);assert.match(h,/待办/);assert.match(h,/灵活 1/);assert.doesNotMatch(h,/截止|pending-separator/);
+ const before=a.json('state');let h=a.run('todayPendingSummary()');assert.equal((h.match(/<button /g)||[]).length,1);assert.match(h,/任务板/);assert.match(h,/灵活 1/);assert.doesNotMatch(h,/截止|pending-separator/);
  a.run('todayPending()');h=a.run('todayPendingSummary()');assert.match(h,/aria-expanded="true"/);assert.match(h,/taskCompletionForm\('flex'\)/);assert.doesNotMatch(h,/today-pending-tabs/);assert.deepEqual(a.json('state'),before);
  a.run("state.tasks.push({id:'due',...quickTaskDraft('备课',30),done:'',planInbox:true,deadline:date()});render()");h=a.run('todayPendingSummary()');assert.match(h,/pending-deadline-count">截止 1/);assert.match(h,/pending-separator/);assert.ok(h.indexOf('备课')<h.indexOf('阅读'));
  a.run("state.tasks.find(t=>t.id==='due').done=date();render()");h=a.run('todayPendingSummary()');assert.match(h,/aria-expanded="true"/);assert.doesNotMatch(h,/pending-deadline-count|pending-separator/);a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);
@@ -3861,13 +3861,13 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];todayPending();render()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="true"/);assert.match(a.run('todayPendingSummary()'),/taskCompletionForm/);a.run("setPlanningDay(addPlanDays(date(),1));setPlanningDay(date())");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);a.run("todayPending();setHomeMode('list');setHomeMode('timeline')");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);
  });
 
- test('pending summary has a distinct calendar check icon and the inline list follows timeline styling',()=>{
- const a=app(),summary=a.run('todayPendingSummary()'),management=a.run('homeTaskManagementButton()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(summary,/<rect x="3" y="5" width="18" height="16" rx="3"\/>/);assert.doesNotMatch(management,/<rect x="3" y="5"/);assert.match(summary,/class="pending-chevron"/);assert.match(css,/\.today-pending-list \.agenda-list\{[^}]*border:0;[^}]*background:transparent/);assert.match(css,/\.today-pending-list \.agenda-title strong\{font-size:16px;font-weight:650;line-height:1\.45/);assert.match(css,/\.pending-shortcut\[aria-expanded=true\] \.pending-chevron\{transform:rotate\(180deg\)/);
+ test('pending summary has a distinct quest scroll icon and the inline list follows timeline styling',()=>{
+ const a=app(),summary=a.run('todayPendingSummary()'),management=a.run('homeTaskManagementButton()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(summary,/M8 21h12a2 2 0 0 0 2-2/);assert.doesNotMatch(management,/M8 21h12a2 2 0 0 0 2-2/);assert.match(summary,/class="pending-chevron"/);assert.match(css,/\.today-pending-list \.agenda-list\{[^}]*border:0;[^}]*background:transparent/);assert.match(css,/\.today-pending-list \.agenda-title strong\{font-size:16px;font-weight:650;line-height:1\.45/);assert.match(css,/\.pending-shortcut\[aria-expanded=true\] \.pending-chevron\{transform:rotate\(180deg\)/);
  });
 
  test('home labels are concise and scheduled deadline reminders remain visible without duplicate flexible counts',()=>{
  const a=app();a.run("state.tasks=[{id:'timed',...quickTaskDraft('定时临期任务',30),done:'',planDay:date(),planTime:'09:00',deadline:date()},{id:'normal',...quickTaskDraft('定时普通任务',30),done:'',planDay:date(),planTime:'11:00'},{id:'flex',...quickTaskDraft('灵活阅读',30),done:'',planDay:date()}]");
- const home=a.run('timelineHome()');assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/class="pending-title">待办<\/span>/);assert.doesNotMatch(home,/<h2>今日时间线|class="pending-title">今日待办/);assert.match(home,/定时临期任务/);assert.match(home,/定时普通任务/);a.run('todayPending()');const pending=a.run('todayPendingSummary()');assert.match(pending,/定时临期任务/);assert.doesNotMatch(pending,/定时普通任务/);assert.match(pending,/灵活阅读/);assert.match(pending,/截止 1/);assert.match(pending,/灵活 1/);
+ const home=a.run('timelineHome()');assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/class="pending-title">任务板<\/span>/);assert.doesNotMatch(home,/<h2>今日时间线|class="pending-title">今日待办/);assert.match(home,/定时临期任务/);assert.match(home,/定时普通任务/);a.run('todayPending()');const pending=a.run('todayPendingSummary()');assert.match(pending,/定时临期任务/);assert.doesNotMatch(pending,/定时普通任务/);assert.match(pending,/灵活阅读/);assert.match(pending,/截止 1/);assert.match(pending,/灵活 1/);
  });
 
  test('imported timed calendar events have an explicit completion action while unimported previews remain import-only',()=>{
