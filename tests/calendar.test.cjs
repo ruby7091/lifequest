@@ -3796,3 +3796,23 @@ test('profile tabs retain shared hero and isolate growth, review and settings wi
  a.run("profileTab='review'");assert.match(a.run('profileView()'),/data-profile-tab="review"/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('primary navigation distinguishes section tabs from period filters without changing underlying data',()=>{
+ const a=app(),before=a.json('state'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.report-segments\.energy-main-tabs,\.report-segments\.focus-main-tabs,\.report-segments\.behavior-analysis-tabs,\.rhythm-tabs/);
+ assert.match(css,/border-bottom-color:var\(--green\)/);
+ a.run("energyAtlas('30days')");let h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs[^>]*aria-label="能量分析栏目"/);assert.match(h,/report-periods[^>]*aria-label="统计周期"/);
+ a.run("focusPatternReport()");h=a.run("el('modal').innerHTML");assert.match(h,/focus-main-tabs[^>]*aria-label="专注档案栏目"/);
+ assert.match(a.run("profileView('review')"),/profile-main-tabs[^>]*aria-label="成长档案栏目"/);
+ a.run("rhythmPatternReport(30)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/>跨日能量关联</g)||[]).length,1);assert.equal((h.match(/>近期节律变化</g)||[]).length,1);
+ a.run("atlasDirectionRanking('30days','all','average','all')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/energy-main-tabs/);assert.match(h,/返回活动图谱/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('energy findings respect selected direction while preserving the full period summary',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.behaviors=[];for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'fr'+i,date:d,text:'阅读',energy:4,time:Date.now()},{type:'energy_event',id:'fd'+i,date:d,text:'上课',energy:-8,time:Date.now()},{type:'energy_event',id:'fn'+i,date:d,text:'静坐',energy:0,time:Date.now()})}");
+ const before=a.json('state');
+ a.run("energyAtlas('30days','recovery')");let h=a.run("el('modal').innerHTML");assert.match(h,/atlas-finding-name">阅读/);assert.doesNotMatch(h,/atlas-finding-name">上课/);
+ a.run("energyAtlas('30days','drain')");h=a.run("el('modal').innerHTML");assert.match(h,/atlas-finding-name">上课/);assert.doesNotMatch(h,/atlas-finding-name">阅读/);
+ a.run("energyAtlas('30days','neutral')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/atlas-finding-name/);assert.match(h,/持平活动/);
+ assert.deepEqual(a.json('state'),before);
+});
