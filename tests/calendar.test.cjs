@@ -272,7 +272,7 @@ test('profile reward settings use independent accessible native range inputs',()
 test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
  const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
  const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),10);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[4]'),14);assert.equal(a.run('energyToday().raw'),37);
- assert.match(a.run('tasksView()'),/completedTaskOptions\('learn'\)/);
+ a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/completedTaskOptions\('learn'\)/);a.run("closeModal()");
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),false);
  assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
@@ -1045,7 +1045,7 @@ test('unknown duration differs from zero and preserves known fixed rewards',()=>
  assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),null);assert.equal(a.run('taskEstimateReward(state.tasks[0])'),null);
  assert.equal(a.run('taskEstimateEnergy(state.tasks[1])'),0);assert.equal(a.run('energyToday().unknown'),0);
  assert.equal(a.run('addTaskToday("unknown")'),true);assert.equal(a.run('energyToday().unknown'),1);assert.equal(a.run('energyToday().planned'),0);
- assert.match(a.run('tasksView()'),/时长未预设/);assert.equal(a.run('state.tasks[0].minutes'),null);
+ a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/时长未预设/);a.run("closeModal()");assert.equal(a.run('state.tasks[0].minutes'),null);
  assert.deepEqual(a.json("taskEstimateReward({...state.tasks[0],rewardMode:'manual',coins:12,xp:9})"),{coins:[12,12],xp:[9,9]});
  a.run("complete('unknown')");assert.equal(a.run('state.tasks[0].done'),'');
  a.run("complete('unknown',{minutes:60,energy:-4})");assert.equal(a.run('state.log[0].minutes'),60);assert.equal(a.run('state.log[0].estimatedEnergy'),null);assert.equal(a.run('energyToday().unknown'),0);
@@ -1069,7 +1069,7 @@ test('zero stays zero despite calibration; canceling custom date preserves inbox
 
 test('agenda compact rows keep actions and hide rewards while preserving full task details',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('备课',60),done:'',planDay:date(),tags:['专用标签']},{id:'timed',...quickTaskDraft('阅读',null),done:'',planDay:date(),planTime:'09:00'}]");
- const before=a.json('state');let html=a.run('timelineHome()');assert.match(html,/agenda-flex-row/);assert.match(html,/agenda-timed-row/);assert.match(html,/安排具体时间/);assert.match(html,/待定/);assert.doesNotMatch(html,/EP 待估算|agenda-ep/);assert.doesNotMatch(html,/专用标签|XP|金币|自动|手动/);
+ const before=a.json('state');let html=a.run('timelineHome()');assert.match(html,/agenda-timed-row/);a.run("todayPending('flexible')");html+=a.run("el('modal').innerHTML");assert.match(html,/agenda-flex-row/);assert.match(html,/安排具体时间/);assert.match(html,/待定/);assert.doesNotMatch(html,/EP 待估算|agenda-ep/);assert.doesNotMatch(html,/专用标签|XP|金币|自动|手动/);
  assert.match(a.run('taskCard(state.tasks[0])'),/专用标签/);assert.deepEqual(a.json('state'),before);
  assert.match(html,/taskCompletionForm\('flex'\)/);assert.match(html,/taskForm\('timed'\)/);
 });
@@ -1118,12 +1118,11 @@ test('completed timeline rail is muted without changing element glyph or other t
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-timed-completed \.agenda-rail\{--agenda-accent:var\(--muted\);--agenda-tint:var\(--line\)\}/);
 });
 
-test('timeline-first home defaults flexible tasks to collapsed and remembers explicit toggles',()=>{
+test('timeline-first home shows compact summaries and opens flexible tasks in an independent sheet',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}]");
- const html=a.run('timelineHome()');assert.match(html,/<details class="agenda-section flexible-agenda" ontoggle=/);assert.match(html,/今日灵活任务/);assert.match(html,/1 项/);assert.match(html,/taskCompletionForm\('flex'\)/);assert.match(html,/今日时间线/);
- a.run("rememberFlexibleAgenda({isConnected:true,open:true},'today')");assert.match(a.run('timelineHome()'),/<details class="agenda-section flexible-agenda" open ontoggle=/);
- a.run("rememberFlexibleAgenda({isConnected:false,open:false},'today')");assert.equal(a.run('flexibleAgendaExpanded.today'),true);assert.equal(a.run('flexibleAgendaExpanded.future'),false);
- a.run("rememberFlexibleAgenda({isConnected:true,open:false},'today')");assert.doesNotMatch(a.run('timelineHome()'),/<details class="agenda-section flexible-agenda" open/);
+ const html=a.run('timelineHome()');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/灵活任务/);assert.doesNotMatch(html,/taskCompletionForm\('flex'\)|<details class="agenda-section flexible-agenda"/);assert.match(html,/今日时间线/);
+ const before=a.json('state');a.run("todayPending('flexible')");const sheet=a.run("el('modal').innerHTML");assert.match(sheet,/今日待办/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活任务 1/);
+ a.run("closeModal()");assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
 test('themed date selector keeps native date input and return-to-today behavior',()=>{
  const a=app();const today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/type="date"/);assert.match(html,new RegExp('type="date" value="'+today+'"'));assert.doesNotMatch(html,/type="date" min=/);assert.doesNotMatch(html,/回到今天/);
@@ -1759,16 +1758,12 @@ test('deadline and flexible task typography and row spacing match on regular and
 });
 
 
-test('deadline reminders share the flexible card below mode controls and remember their own fold state',()=>{
+test('deadline summary opens independent pending sheet while retaining original scheduling actions',()=>{
  const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)}];homeMode='timeline'");
- const html=a.run('tasksView()'),d=a.run('deadlinePanel()');
- assert.ok(html.indexOf('class="tabs home-modes"')<html.indexOf('flexible-agenda home-deadlines'));
- assert.ok(html.indexOf('flexible-agenda home-deadlines')<html.indexOf('今日灵活任务'));
- assert.match(d,/<details class="agenda-section flexible-agenda home-deadlines" ontoggle=/);
- assert.match(d,/class="agenda-fold-heading"/);assert.match(d,/class="agenda-fold-count">1 项/);assert.match(d,/m9 5 7 7-7 7/);assert.match(d,/class="agenda-list"/);
- a.run("rememberFlexibleAgenda({isConnected:true,open:true},'deadline')");
- assert.match(a.run('deadlinePanel()'),/home-deadlines" open ontoggle=/);assert.equal(a.run('flexibleAgendaExpanded.today'),false);
- a.run("state.tasks=[]");assert.equal(a.run('deadlinePanel()'),'');
+ const html=a.run('tasksView()');assert.ok(html.indexOf('home-timeline-toolbar')<html.indexOf('home-timeline-shortcuts'));assert.doesNotMatch(html,/home-deadlines|截止任务/);
+ a.run("todayPending('deadline')");const sheet=a.run("el('modal').innerHTML");assert.match(sheet,/截止提醒 1/);assert.match(sheet,/openTaskScheduling\('due',true\)/);
+ a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/taskCompletionForm\('due'\)/);
+ a.run("state.tasks=[];todayPending('deadline')");assert.match(a.run("el('modal').innerHTML"),/暂无截止提醒/);
 });
 
 
@@ -2362,7 +2357,7 @@ test('journey switch combines seasonal emoji and consistent state labels',()=>{
  assert.match(css,/\.journey-switch-thumb\{background:transparent;box-shadow:none;border-radius:0;font-size:20px/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('journeyHeaderButton()'),/class="journey-switch-thumb">✓/);
  a.run('setPlanningDay(addPlanDays(date(),1))');assert.equal(a.run('journeyHeaderButton()'),'');
- assert.match(a.run('homeModeControls()'),/>时间轴<\/button>.*>任务<\/button>.*>收件箱<\/button>/);
+ assert.match(a.run('homeModeControls()'),/任务管理/);assert.match(a.run('taskManagementTabs()'),/>任务<\/button>.*>收件箱<\/button>/);
 });
 
 test('active journey switch inherits current theme colors',()=>{
@@ -2682,14 +2677,13 @@ test('compact home calendar places week arrows around month picker and retains s
  assert.match(css,/\.planning-date \.planning-week-nav\{display:block\}/);
  a.run('shiftPlanningWeek(1)');assert.match(a.run('dateStrip()'),/回到今天/);
 });
-test('today shortcuts share one row and retain full native details',()=>{
+test('today shortcut row stays a constant-size summary and keeps task management separate',()=>{
  const a=app();a.run("state.tasks=[{id:'due',...quickTaskDraft('截止任务',30),done:'',planDay:date(),deadline:addPlanDays(date(),1)}];homeMode='timeline'");
- const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(html,/<div class="home-timeline-shortcuts"><details class="agenda-section flexible-agenda home-deadlines"/);
- assert.equal((html.match(/class="agenda-section flexible-agenda home-deadlines"/g)||[]).length,1);
- assert.match(html,/今日灵活任务/);assert.match(html,/home-main-timeline/);
+ const html=a.run('tasksView()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/home-timeline-shortcuts/);assert.match(html,/todayPending\('deadline'\)/);assert.match(html,/todayPending\('flexible'\)/);assert.doesNotMatch(html,/flexible-agenda home-deadlines/);
  assert.match(css,/\.home-timeline-shortcuts\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
- assert.match(css,/\.home-timeline-shortcuts:has\(>\.flexible-agenda\[open\]\)\{grid-template-columns:minmax\(0,1fr\)\}/);
+ assert.doesNotMatch(css,/\.home-timeline-shortcuts:has/);
+ a.run("setHomeMode('list')");let view=a.run('tasksView()');assert.match(view,/任务管理/);assert.match(view,/收件箱/);assert.match(view,/返回时间轴/);assert.doesNotMatch(view,/home-timeline-shortcuts|today-journey-timeline/);
+ a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/待办池/);a.run("setHomeMode('timeline')");assert.match(a.run('tasksView()'),/home-timeline-shortcuts/);
 });
 test('energy event behavior tags follow specific feeling notes',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'}];energyEventForm()");
