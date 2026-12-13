@@ -272,7 +272,7 @@ test('profile reward settings use independent accessible native range inputs',()
 test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
  const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
  const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),10);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[4]'),14);assert.equal(a.run('energyToday().raw'),37);
- assert.match(a.run('tasksView()'),/completedTaskOptions\('learn'\)/);
+ a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/completedTaskOptions\('learn'\)/);a.run("closeModal()");
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),false);
  assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.completions,energyToday().raw,state.log.length]'),[0,0,0,0,40,0]);
@@ -1045,7 +1045,7 @@ test('unknown duration differs from zero and preserves known fixed rewards',()=>
  assert.equal(a.run('taskEstimateEnergy(state.tasks[0])'),null);assert.equal(a.run('taskEstimateReward(state.tasks[0])'),null);
  assert.equal(a.run('taskEstimateEnergy(state.tasks[1])'),0);assert.equal(a.run('energyToday().unknown'),0);
  assert.equal(a.run('addTaskToday("unknown")'),true);assert.equal(a.run('energyToday().unknown'),1);assert.equal(a.run('energyToday().planned'),0);
- assert.match(a.run('tasksView()'),/时长未预设/);assert.equal(a.run('state.tasks[0].minutes'),null);
+ a.run("todayPending('flexible')");assert.match(a.run("el('modal').innerHTML"),/时长未预设/);a.run("closeModal()");assert.equal(a.run('state.tasks[0].minutes'),null);
  assert.deepEqual(a.json("taskEstimateReward({...state.tasks[0],rewardMode:'manual',coins:12,xp:9})"),{coins:[12,12],xp:[9,9]});
  a.run("complete('unknown')");assert.equal(a.run('state.tasks[0].done'),'');
  a.run("complete('unknown',{minutes:60,energy:-4})");assert.equal(a.run('state.log[0].minutes'),60);assert.equal(a.run('state.log[0].estimatedEnergy'),null);assert.equal(a.run('energyToday().unknown'),0);
