@@ -228,7 +228,7 @@ test('version checker reads explicit release metadata and compares numeric versi
  assert.equal(a.run("compareAppVersion('0.10.0','0.9.4')"),1);
  assert.equal(a.run("compareAppVersion('0.6.4','0.9.3')"),-1);
  assert.equal(a.run("compareAppVersion('0.9.3','0.9.3')"),0);
- a.run("switchPage('profile')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
+ a.run("switchPage('profile');profileSetTab('settings')");assert.match(a.run("el('main').innerHTML"),/检查更新/);
  const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
  assert.ok(sw.includes("const CACHE='lifequest-v"+JSON.parse(fs.readFileSync(require.resolve('../package.json'),'utf8')).version+"'"));
  assert.match(sw,/searchParams\.has\('lifequest-check'\)/);
