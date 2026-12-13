@@ -3860,3 +3860,7 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
  test('inline pending panel collapses when switching date or task management and preserves expansion across render',()=>{
  const a=app();a.run("state.tasks=[{id:'flex',...quickTaskDraft('阅读',30),done:'',planDay:date()}];todayPending();render()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="true"/);assert.match(a.run('todayPendingSummary()'),/taskCompletionForm/);a.run("setPlanningDay(addPlanDays(date(),1));setPlanningDay(date())");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);a.run("todayPending();setHomeMode('list');setHomeMode('timeline')");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);
  });
+
+ test('pending summary has a distinct calendar check icon and the inline list follows timeline styling',()=>{
+ const a=app(),summary=a.run('todayPendingSummary()'),management=a.run('homeTaskManagementButton()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(summary,/<rect x="3" y="5" width="18" height="16" rx="3"\/>/);assert.doesNotMatch(management,/<rect x="3" y="5"/);assert.match(summary,/class="pending-chevron"/);assert.match(css,/\.today-pending-list \.agenda-list\{[^}]*border:0;[^}]*background:transparent/);assert.match(css,/\.today-pending-list \.agenda-title strong\{font-size:16px;font-weight:650;line-height:1\.45/);assert.match(css,/\.pending-shortcut\[aria-expanded=true\] \.pending-chevron\{transform:rotate\(180deg\)/);
+ });
