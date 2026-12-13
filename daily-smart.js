@@ -19,7 +19,8 @@ function chooseDailyMode(i){if(!Number.isInteger(i)||i<0||i>3)return;let cap=dai
 function keepDailyRecord(){let d=dayRecord(),p=state.rhythm.energySettings.presets;let i=p.reduce((best,v,j)=>Math.abs(v-d.initial)<Math.abs(p[best]-d.initial)?j:best,0);state.rhythm.days[date()]={...d,mode:i,checkedAt:Date.now()};save();render()}
 const normalizeTaskName=s=>String(s||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 function smartMatch(name){const key=normalizeTaskName(name),rule=keywordMatch(name),same=key?state.tasks.filter(t=>normalizeTaskName(t.name)===key):[],old=same.reduce((latest,t)=>!latest||(t.matchUpdatedAt||0)>=(latest.matchUpdatedAt||0)?t:latest,null),memory=rememberedTaskMatch(name);
- const base=old?{cat:old.cat,level:old.energyLevel??-1,minutes:old.minutes??30,rewardType:rewardType(old)[0],source:'同名任务',coins:old.coins??10,xp:old.xp??10}:rule?{...rule,source:'自定义关键词规则',coins:10,xp:10}:{...state.matchFallback,source:'未匹配默认设置',coins:10,xp:10};
+ const staleLearning=old&&rule?.cat===4&&old.cat===1&&['study','deep','read'].includes(rule.id)&&!memory;
+ const base=old&&!staleLearning?{cat:old.cat,level:old.energyLevel??-1,minutes:old.minutes??30,rewardType:rewardType(old)[0],source:'同名任务',coins:old.coins??10,xp:old.xp??10}:rule?{...rule,source:'自定义关键词规则',coins:10,xp:10}:{...state.matchFallback,source:'未匹配默认设置',coins:10,xp:10};
  return {...base,...(memory?{cat:memory.cat,rewardType:memory.rewardType,source:'已记住的匹配'}:{}),energyMode:'auto',energy:0};
 }
 function autoCalibrationEnabled(){return state.rhythm.energySettings.autoCalibrate!==false}

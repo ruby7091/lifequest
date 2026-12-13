@@ -3717,3 +3717,20 @@ test('calendar import omits duplicated energy dashboard and keeps import and for
  assert.match(html,/苹果日历/);assert.match(html,/Google 日历/);assert.match(html,/今天的日程 <small>\d{2}\/\d{2}/);assert.match(html,/关键词规则/);assert.match(html,/备课/);assert.match(html,/导入待办/);assert.doesNotMatch(html,/能量预估|今日能量|校准能量|全天日程单列|自己决定何时行动|未导入日程也参与预估/);
  assert.deepEqual(a.json('state'),before);assert.deepEqual(a.json('energyToday()'),forecast);assert.equal(a.run('importCalendarEvent(0)'),true);assert.match(a.run('calendarView()'),/已导入/);assert.equal(a.run('plannedActivities().length'),1);
 });
+
+test('current reward defaults align with recommendation and preserve existing saved multipliers',()=>{
+ const a=app();assert.deepEqual(a.json('state.rewardSettings'),a.json('balancedRewardDefaults()'));assert.deepEqual(a.json('activityTypes()'),a.json('balancedActivityRows.slice(0,8)'));
+ a.run("setRewardMultiplier(4,'coins',2.7)");const b=app(a.json('state'));assert.equal(b.run('state.rewardSettings.coins[4]'),2.7);b.run('resetRewardSettings()');assert.deepEqual(b.json('state.rewardSettings'),b.json('balancedRewardDefaults()'));
+ b.run("saveActivityType('fun','娱乐',2,2);restoreActivityType('fun')");assert.deepEqual(b.json("activityTypes().find(x=>x[0]==='fun')"),['fun','休闲娱乐',.3,.1]);
+});
+test('classification review changes future tasks only and explicit remembered match remains authoritative',()=>{
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('学习英语',30,'daily'),cat:1,done:''},{id:'finished',...quickTaskDraft('学习数学',30),cat:1,done:date()}];state.log=[{type:'task',taskId:'finished',text:'学习数学',date:date(),cat:1,coins:12,xp:12}];state.coins=12;state.xp=12");
+ assert.equal(a.run("smartMatch('学习英语').cat"),4);assert.equal(a.run('taskClassificationRows().length'),1);const old=a.json('state');a.run('taskClassificationReview()');assert.match(a.run("el('modal').innerHTML"),/学习英语/);assert.equal(a.run("applyTaskClassification('learn')"),true);assert.equal(a.run("applyTaskClassification('finished')"),false);assert.equal(a.run('state.tasks[0].cat'),4);assert.deepEqual(a.json('state.log'),old.log);assert.equal(a.run('state.coins'),12);
+ a.run("rememberTaskMatch('学习英语',1,'study')");assert.equal(a.run("smartMatch('学习英语').cat"),1);
+});
+test('free and manually named focus share matching reward and receipt type',()=>{
+ const a=app();a.run("state.tasks=[];state.log=[];applyBalancedRewardPreset();var d={name:'英文阅读',minutes:60,cat:4,subject:'',reward:true};var draft=manualFocusDraft(d);");
+ assert.equal(a.run("rewardType(timerRewardTask(draft.timer))[1]"),'长期积累');assert.deepEqual(a.json('timerRewardRange(draft.timer,60)'),{coins:[39,39],xp:[72,72]});assert.deepEqual(a.json('timerReward(draft.timer,60)'),{coins:39,xp:72});
+ assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('state.log[0].coins'),39);assert.equal(a.run('state.log[0].xp'),72);assert.equal(a.run("matchTypeName(state.log[0].activityType)"),'长期积累');
+ assert.equal(a.run("rewardType(timerRewardTask({cat:1}))[1]"),'创造表达');assert.equal(a.run("rewardType(timerRewardTask({cat:4}))[1]"),'日常学习');assert.equal(a.run("rewardType(timerRewardTask({cat:3}))[1]"),'兴趣体验');
+});
