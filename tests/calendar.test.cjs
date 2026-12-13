@@ -3774,3 +3774,12 @@ test('review header separates compact period picker from lightweight section tab
  assert.doesNotMatch(h,/class="report-date-nav"|aria-label="上一周期"|aria-label="下一周期"/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('energy findings emphasize names and signed energy separately from sample counts',()=>{
+ const a=app();
+ a.run("var d=date();state.log=[];state.behaviors=[];for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'fr'+i,date:d,text:'阅读<笔记>',energy:4,time:Date.now()},{type:'energy_event',id:'fd'+i,date:d,text:'上课',energy:-8,time:Date.now()})}");
+ const before=a.json('state');a.run("energyAtlas('30days')");const h=a.run("el('modal').innerHTML");
+ assert.match(h,/class="atlas-finding-label">恢复<\/span><strong class="atlas-finding-name">阅读&lt;笔记&gt;<\/strong><strong class="atlas-finding-value ep-positive">[^<]+EP<\/strong><small class="atlas-finding-samples">3 次有效样本<\/small>/);
+ assert.match(h,/class="atlas-finding-label">消耗<\/span><strong class="atlas-finding-name">上课<\/strong><strong class="atlas-finding-value ep-negative">[^<]+EP<\/strong>/);
+ assert.deepEqual(a.json('state'),before);
+});
