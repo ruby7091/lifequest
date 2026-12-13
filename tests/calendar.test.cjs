@@ -1739,8 +1739,8 @@ test('deep review links previous week and overlapping saved weeks, with guarded 
  a.run("state.periodReviews=[{kind:'week',start:'2024-01-29',memory:'跨月记录',feeling:'',change:'',saved:true,updated:1}]");assert.match(a.run("deepReviewMonthlyMarkup({mode:'month',p:{from:'2024-02-01',to:'2024-02-29'}})"),/跨月记录/);
 });
 test('deep review renders independent fields without changing state or granting rewards',()=>{
- const a=app();const before=a.json('state');a.run("periodReview('week')");const html=a.run("el('modal').innerHTML");
- for(const label of ['本周发现','本周最值得记住的事情','本周感受与发现','下周想做出的改变','保存本期复盘','复盘档案'])assert.ok(html.includes(label),label);assert.match(html,/name="memory"/);assert.match(html,/name="feeling"/);assert.match(html,/name="change"/);assert.deepEqual(a.json('state'),before);
+ const a=app();const before=a.json('state');a.run("periodReview('week','minutes','review')");const html=a.run("el('modal').innerHTML");
+ for(const label of ['本周最值得记住的事情','本周感受与发现','下周想做出的改变','保存本期复盘','复盘档案'])assert.ok(html.includes(label),label);assert.match(html,/name="memory"/);assert.match(html,/name="feeling"/);assert.match(html,/name="change"/);assert.deepEqual(a.json('state'),before);
 });
 test('deep review reports failed storage without falsely marking persisted and escapes user text',()=>{
  const a=app();a.run("var w=bweek(date())");const before=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
@@ -2885,7 +2885,7 @@ test('atlas source filters distinguish feedback, configured focus estimate and u
 test('journey review shows recorded-only daily trends, energy calibration separately and retained writing',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};var day=date();state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyCalibrationPut('cal',day,20);state.log.unshift({type:'task',date:day,text:'阅读',cat:1,minutes:30,energy:-2,xp:5,coins:0})");
  const before=a.json('state'),r=a.json("reviewData('month')");assert.equal(r.daily.find(d=>d.day===a.run('day')).minutes,30);assert.equal(r.energy.calibration,-10);assert.equal(r.energy.calibrationCount,1);assert.equal(r.energy.drain,2);assert.ok(r.daily.filter(d=>d.day!==a.run('day')).every(d=>d.minutes===null&&!d.known));
- a.run("periodReview('month','xp')");const html=a.run("el('modal').innerHTML");for(const label of ['七境投入','能量与节律','每日趋势','状态校准','本月发现','我的复盘','空白表示没有时长记录'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
+ a.run("periodReview('month','xp')");let html=a.run("el('modal').innerHTML");assert.match(html,/本月发现/);a.run("periodReview('month','xp','effort')");html=a.run("el('modal').innerHTML");assert.match(html,/七境投入/);a.run("periodReview('month','xp','rhythm')");html=a.run("el('modal').innerHTML");assert.match(html,/能量与节律/);assert.match(html,/状态校准/);a.run("reviewDailyReport('month','xp')");html=a.run("el('modal').innerHTML");assert.match(html,/每日趋势/);assert.match(html,/空白表示没有时长记录/);a.run("periodReview('month','xp','review')");assert.match(a.run("el('modal').innerHTML"),/我的复盘/);assert.deepEqual(a.json('state'),before);
 });
 
 test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
@@ -2894,16 +2894,16 @@ test('compact review and unified energy atlas preserve stored events and calibra
  for(const label of ['近7天','近30天','活动能量分布','待积累的活动','能量发现','分方向累计排行','手动能量事件 6 次'])assert.ok(html.includes(label),label);
  assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
  a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
- a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);assert.match(html,/review-element-line/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
+ a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);a.run("periodReview('week','minutes','effort')");html=a.run("el('modal').innerHTML");assert.match(html,/review-element-line/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
 });
 
 test('report headers and period segments match compact design without altering other dialogs',()=>{
  const a=app(),before=a.json('state');
  a.run("periodReview('week')");let html=a.run("el('modal').innerHTML");
  for(const x of ['review-report-sheet','JOURNEY REFLECTION','report-periods','report-date-nav','本周','上周','本月','上月','report-top-summary'])assert.ok(html.includes(x),x);
- assert.match(html,/aria-pressed="true" onclick="periodReview\('week','minutes'\)">本周/);
- assert.match(html,/aria-label="上一周期" onclick="periodReview\('lastweek','minutes'\)"/);
- a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/aria-label="下一周期" onclick="periodReview\('week','minutes'\)"/);
+ assert.match(html,/aria-pressed="true" onclick="periodReview\('week','minutes','overview'\)">本周/);
+ assert.match(html,/aria-label="上一周期" onclick="periodReview\('lastweek','minutes','overview'\)"/);
+ a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/aria-label="下一周期" onclick="periodReview\('week','minutes','overview'\)"/);
  a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
  for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
  a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
@@ -2932,7 +2932,7 @@ test('atlas shows first activity sample immediately and distinguishes empty filt
 });
 
 test('period review removes duplicate atlas link while retaining independent access',()=>{
- const a=app(),before=a.json('state');a.run("periodReview('week')");const html=a.run("el('modal').innerHTML");
+ const a=app(),before=a.json('state');a.run("periodReview('week','minutes','rhythm')");const html=a.run("el('modal').innerHTML");
  assert.doesNotMatch(html,/onclick="energyAtlas\(/);assert.match(html,/能量与节律/);
  assert.match(a.run('reflectionLinks()'),/onclick="energyAtlas\(\)"/);
  assert.deepEqual(a.json('state'),before);
@@ -3751,5 +3751,17 @@ test('unified energy atlas exposes three sibling tabs, front-loads findings and 
  a.run('energyReport(30)');html=a.run("el('modal').innerHTML");assert.match(html,/状态校准/);assert.doesNotMatch(html,/主要能量活动/);
  a.run('rhythmPatternReport(60)');html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('节律发现')<html.indexOf('每周能量节律'));
  a.run("energyTabOpen('activity')");html=a.run("el('modal').innerHTML");assert.match(html,/aria-pressed="true" onclick="energyAtlas\('7days','all','total','subjective'\)"/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('journey review tabs isolate panels, preserve period and metric, and retain independent records',()=>{
+ const a=app(),before=a.json('state');
+ a.run("periodReview('week')");let h=a.run("el('modal').innerHTML");
+ for(const label of ['总览','投入','节律','复盘','本周发现','本期复盘'])assert.ok(h.includes(label),label);
+ assert.doesNotMatch(h,/id="deep-review-form"|id="vitality-goals-form"|review-element-line|review-energy"/);
+ a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/七元素活跃度/);assert.match(h,/vitality-goals-form/);assert.match(h,/periodReview\('lastweek','xp','effort'\)/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/reviewDailyReport\('week','xp'\)/);
+ a.run("reviewDailyReport('week','xp')");h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('week','xp','effort'\)/);
+ a.run("periodReview('lastmonth','xp','rhythm')");h=a.run("el('modal').innerHTML");assert.match(h,/能量与节律/);assert.match(h,/periodReview\('month','xp','rhythm'\)/);assert.doesNotMatch(h,/vitality-goals-form|id="deep-review-form"/);
+ a.run("periodReview('month','xp','review')");h=a.run("el('modal').innerHTML");assert.match(h,/id="deep-review-form"/);assert.match(h,/本月关联周复盘/);assert.doesNotMatch(h,/review-element-line/);
  assert.deepEqual(a.json('state'),before);
 });
