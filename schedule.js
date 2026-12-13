@@ -515,7 +515,7 @@ function energyEventLinkSummaryText(ids,journeyId){
  return [count?'行为 '+count:'',journey?'旅程 1':''].filter(Boolean).join(' · ')||'添加关联';
 }
 function energyEventLinkSummaryRefresh(form){
- const summary=form?.querySelector?.('[data-energy-link-summary]');if(!summary||!form.querySelector?.('[data-energy-tag-panel]'))return;
+ const summary=form?.querySelector?.('[data-energy-link-summary]');if(!summary||form.querySelector?.('[data-energy-tag-panel]')?.tagName!=='DIV')return;
  const old=state.log.find(l=>l.type==='energy_event'&&l.id===form.dataset?.id),options=energyEventBehaviorOptions(form),archived=(old?.behaviorIds||[]).filter(id=>state.behaviors.some(b=>b.id===id&&b.archived)),ids=options.length?[...archived,...options.filter(energyEventBehaviorPicked).map(x=>x.value)]:old?.behaviorIds||[],journeyId=form.elements?.linkedJourneyId?.value??old?.linkedJourneyId??'';
  const value=energyEventLinkSummaryText(ids,journeyId);summary.textContent=value;
  const entry=form.querySelector('[data-energy-link-entry]');if(entry)entry.setAttribute('data-linked',String(!!(ids.length||journeyId)));
