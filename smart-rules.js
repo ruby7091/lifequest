@@ -6,8 +6,8 @@ const matchDefaults=(ids={})=>[
  ['rest','散步,休息,放松,陪猫,rest,walk',2,'rest',1,30],
  ['teach','上课,授课,补课,讲课,试讲,teaching,teach class',0,'hard',-3,90],
  ['work','备课,出题,批改,教研,会议,课件,工作,meeting,lesson plan',0,'work',-2,60],
- ['deep','精听,跟读,speakout,精读,口语,系统学习',1,ids.deep||'study',-2,45],
- ['study','背单词,百词斩,英语学习,复习,study,vocabulary',1,'study',-2,30],
+ ['deep','精听,跟读,speakout,精读,口语,系统学习',4,ids.deep||'study',-2,45],
+ ['study','背单词,百词斩,英语学习,复习,study,vocabulary,学习,learning',4,'study',-2,30],
  ['read','看书,读书,阅读,reading,泛读,经济学人,通识,read',4,ids.accumulate||'study',-1,30],
  ['sport','健身,力量训练,运动,跑步,尊巴,锻炼,跳舞,gym,workout',3,'sport',-2,45],
  ['life','做饭,家务,收纳,整理房间,打扫,洗衣,cook,clean',2,ids.living||'life',-1,30],
@@ -21,9 +21,17 @@ const fallbackMatchDefault=()=>({cat:6,rewardType:'explore',level:-1,minutes:30}
 function matchKeywords(s){return [...new Set(String(s??'').split(/[,，、;\n；]+/).map(normalizeTaskName).filter(Boolean))]}
 function matchConfigValid(r,types=activityTypes()){return r&&Number.isInteger(r.cat)&&r.cat>=0&&r.cat<7&&types.some(x=>x[0]===r.rewardType)&&matchLevels.includes(r.level)&&Number.isInteger(r.minutes)&&r.minutes>=0&&r.minutes<=1440}
 function validMatchRule(r,types=activityTypes()){return matchConfigValid(r,types)&&typeof r.keywords==='string'&&r.keywords.length<=300&&matchKeywords(r.keywords).length>0&&typeof r.id==='string'&&/^[a-z0-9]+$/.test(r.id)}
+function correctLearningRule(r,types){
+ const d=matchDefaults().find(x=>x.id===r.id&&(x.id==='deep'||x.id==='study'));if(!d||![1,4].includes(r.cat)||!['level','minutes','enabled'].every(k=>r[k]===d[k])||!(r.keywords===d.keywords||r.id==='study'&&r.keywords==='背单词,百词斩,英语学习,复习,study,vocabulary'))return r;
+ const specialized=r.id==='deep'&&types.some(x=>x[0]===r.rewardType&&/^深度学习(?:（推荐\d*）)?$/.test(x[1]));return r.rewardType===d.rewardType||specialized?{...r,cat:4,keywords:d.keywords}:r
+}
 function matchMigrate(s){
  let types=s.activityTypes,raw=Array.isArray(s.matchRules)?s.matchRules:matchDefaults(),seen=new Set();
  s.matchRules=raw.filter(r=>validMatchRule(r,types)&&!seen.has(r.id)&&seen.add(r.id)).slice(0,60).map(r=>({id:r.id,keywords:r.keywords,cat:r.cat,rewardType:r.rewardType,level:r.level,minutes:r.minutes,enabled:r.enabled!==false}));
+ if(s.learningMatchModel!==1){s.matchRules=s.matchRules.map(r=>correctLearningRule(r,types));s.learningMatchModel=1}
+ if(Array.isArray(s.cats)){for(const [i,oldName,newName] of [[1,'木 · 学习','木 · 创造'],[3,'火 · 兴趣','火 · 活力'],[4,'土 · 生活','土 · 积淀']])if(s.cats[i]===oldName)s.cats[i]=newName}
+ const oldCalendarDefaults=LifeCalendar.defaults().map(r=>r.keywords==='学习,阅读,speakout,study'?{...r,cat:1}:r);
+ if(JSON.stringify(s.calendar.rules)===JSON.stringify(oldCalendarDefaults))s.calendar.rules=LifeCalendar.defaults();
  let f=s.matchFallback;s.matchFallback=matchConfigValid(f,types)?{cat:f.cat,rewardType:f.rewardType,level:f.level,minutes:f.minutes}:fallbackMatchDefault();
  s.matchMemory=matchMemoryClean(s.matchMemory,types);
  s.calendar.rules=s.calendar.rules.map(r=>({keywords:r.keywords,cat:r.cat,level:r.level,...(types.some(x=>x[0]===r.rewardType)?{rewardType:r.rewardType}:{})}));
@@ -54,6 +62,6 @@ function deleteMatchUI(id){if(confirm('删除这条匹配规则？已保存任�
 function resetMatchRules(){if(!confirm('替换全部智能匹配规则及未匹配默认设置？活动类型和已保存任务不会删除。'))return;state.matchRules=matchDefaults();state.matchFallback=fallbackMatchDefault();save();render();smartRulesForm()}
 const personalTypeDefaults=[['hard','职责工作',1,.8],['work','自主工作',1.2,1.2],['study','日常学习',1.2,1.2],['life','日常事务',.8,.5],['sport','身体锻炼',1.2,1.2],['rest','身心恢复',.8,.5],['fun','休闲娱乐',.1,.1],['explore','自由探索',1.2,1.2]];
 const personalCustomTypes=[['deep','深度学习',1.5,1.8],['accumulate','长期积累',1.2,1.5],['living','生活经营',1.2,1],['reflect','自我反思',1,1.2],['interest','兴趣体验',1,1.2]];
-function personalPresetForm(){modal('推荐活动方案','<p>按你的七元素设计：阅读归土、运动归火。只更新仍为原始默认值的内置类型，已经自定义的名称或系数不覆盖；新增缺少的推荐类型。应用后会替换当前智能匹配规则（不会改动已保存任务的元素、时长或能量）。</p><div class="card">'+[...personalTypeDefaults,...personalCustomTypes].map(x=>'<div class="statline"><span>'+esc(x[1])+'</span><small>金币 ×'+x[2]+' · XP ×'+x[3]+'</small></div>').join('')+'</div><button class="primary full" onclick="applyPersonalPresetUI()">应用方案</button><button class="ghost full" onclick="smartRulesForm()">返回</button>')}
+function personalPresetForm(){modal('推荐活动方案','<p>按你的七元素设计：学习与阅读归土、运动归火。只更新仍为原始默认值的内置类型，已经自定义的名称或系数不覆盖；新增缺少的推荐类型。应用后会替换当前智能匹配规则（不会改动已保存任务的元素、时长或能量）。</p><div class="card">'+[...personalTypeDefaults,...personalCustomTypes].map(x=>'<div class="statline"><span>'+esc(x[1])+'</span><small>金币 ×'+x[2]+' · XP ×'+x[3]+'</small></div>').join('')+'</div><button class="primary full" onclick="applyPersonalPresetUI()">应用方案</button><button class="ghost full" onclick="smartRulesForm()">返回</button>')}
 function applyPersonalPreset(){let list=activityTypes().map(x=>x.slice()),ids={};for(const p of personalTypeDefaults){let i=list.findIndex(x=>x[0]===p[0]),d=defaultRewardTypes.find(x=>x[0]===p[0]);if(i>=0&&JSON.stringify(list[i])===JSON.stringify(d)&&!list.some(x=>x[0]!==p[0]&&typeNameKey(x[1])===typeNameKey(p[1])))list[i]=p.slice()}for(const p of personalCustomTypes){let row=list.find(x=>typeNameKey(x[1])===typeNameKey(p[1]));if(!row){if(list.length>=40)return false;row=['custom'+uid(),p[1],p[2],p[3]];list.push(row)}ids[p[0]]=row[0]}state.activityTypes=list;state.matchRules=matchDefaults(ids);state.matchFallback=fallbackMatchDefault();save();return true}
 function applyPersonalPresetUI(){if(!confirm('应用推荐活动方案并替换智能匹配规则？已自定义的活动类型和历史奖励保留。'))return;if(!applyPersonalPreset()){toast('活动类型数量已达上限，请先清理未使用的类型。');return}render();smartRulesForm();toast('推荐方案已应用')}
