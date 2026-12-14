@@ -4134,3 +4134,36 @@ test('living energy observations use subjective samples and include zero and mix
  const rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
  const e=rows.find(x=>x.kind==='能量节律');assert.ok(e);assert.match(e.body,/3 次主动反馈中，2 次/);assert.equal(e.evidence.length,3);
 });
+
+test('journal imprints count each literal term once per note, support Chinese and English, and exclude saved reviews',()=>{
+ const a=app();
+ a.run("var notes=[{day:'2026-12-01',note:'今天阅读 阅读，生命感。Reading reading THE.',id:'a'},{day:'2026-12-02',note:'不焦虑，reading and creativity.',id:'b'},{day:'2026-12-03',note:'阅读',review:true},{day:'2026-11-01',note:'阅读',id:'c'},{day:'2026-12-15',note:'阅读',id:'future'}];var ix=imprintData('month','2026-12-14',notes);");
+ assert.equal(a.run("ix.current.rows.length"),2);
+ assert.equal(a.run("ix.current.byTerm.get('阅读').length"),1);
+ assert.equal(a.run("ix.current.byTerm.get('reading').length"),2);
+ assert.equal(a.run("ix.current.byTerm.has('the')"),false);
+ assert.equal(a.run("ix.current.byTerm.has('今天')"),false);
+ assert.equal(a.run("ix.current.byTerm.has('生命感')"),true);
+ assert.equal(a.run("ix.current.byTerm.has('焦虑')"),true);
+ assert.equal(a.run("ix.prior.byTerm.get('阅读').length"),1);
+ assert.match(a.run('imprintCompareMarkup(ix)'),/并非情绪次数/);
+ assert.match(a.run('imprintCloud(ix)'),/imprintDetail/);
+});
+test('journal imprints support six periods, include old notes, and do not modify state or journal filters',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'old',day:jfrom(jord(date())-400),title:'旧记',note:'独处',tags:[]}];lifeQuery='保留搜索';lifeFilter='task';");
+ const before=a.json('state');a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
+ assert.match(h,/心灵印记/);assert.match(h,/关键词云/);assert.match(h,/周期对照/);assert.match(h,/去年/);
+ a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/阅读 阅读 creativity/);
+ a.run("imprintBack()");assert.equal(a.run('lifeQuery'),'保留搜索');assert.equal(a.run('lifeFilter'),'task');
+ assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("imprintBounds('year','2026-12-14').p.from"),'2026-01-01');
+ assert.equal(a.run("imprintBounds('lastyear','2026-12-14').p.to"),'2025-12-31');
+ a.run("periodReview('week','xp','overview')");assert.match(a.run("el('modal').innerHTML"),/心灵印记/);
+ a.run("imprintOpen('week','review','xp');imprintReport('year');imprintBack()");h=a.run("el('modal').innerHTML");assert.match(h,/旅程复盘/);assert.match(h,/periodReview\('week','xp','overview'\)/);
+});
+test('journal imprints escape rendered text, retain English contractions and tolerate absent data',()=>{
+ const a=app();const r=a.run("imprintAction('imprintDetail','month',\"a'bc\",false,30)");
+ assert.ok(!r.includes('"'));assert.match(r,/&#39;/);
+ assert.match(a.run("imprintCloud(imprintData('month','2026-12-14',[]))"),/暂未提取/);
+ assert.match(a.run("imprintCompareMarkup(imprintData('month','2026-12-14',[]))"),/暂不比较/);
+});
