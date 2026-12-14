@@ -4058,3 +4058,14 @@ test('focus growth icon has no external shadow and retains its fixed position',(
  assert.doesNotMatch(html,/--growth-shadow/);
  const a=app();assert.match(a.run('focusGrowthIcon()'),/linearGradient/);
 });
+
+
+test('focus growth scales around its centered SVG origin rather than a percentage center',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.focus-growth-layer\{transform-box:view-box;transform-origin:0px 0px;/);
+ assert.match(html,/\.focus-growth-leaf\{[^}]*translate\(-\.11px,1\.96px\)/);
+ assert.match(html,/\.focus-growth-flower\{[^}]*translate\(-\.01px,-\.43px\)/);
+ assert.match(html,/\.focus-growth-fruit\{[^}]*translate\(-\.04px,\.06px\)/);
+ assert.match(html,/\.growth-flower-center\{transform-box:view-box;transform-origin:0px 0px;/);
+ const a=app();assert.match(a.run('focusGrowthIcon()'),/viewBox="-22 -22 44 44"/);
+});
