@@ -71,14 +71,14 @@ function lifeEntries(){let rows=[],focus=new Map(state.log.filter(l=>l.type==='f
 function lifeKindLabel(k){return lifeKinds.find(x=>x[0]===k)?.[1]||'随笔'}
 function lifeSourceLabel(e){return e.review?'复盘':e.kind==='journey'?(e.journeyKind==='daily'?'每日旅程':'长期旅程'):lifeKindLabel(e.kind)}
 function lifeCardEdit(label,fn,args,icon='pencil'){if(!args.every(x=>typeof x==='string'&&(/^[a-z0-9]+$/i.test(x)||/^\d{4}-\d{2}-\d{2}$/.test(x))))return '';return '<button type="button" class="life-card-edit" aria-label="'+esc(label)+'" title="'+esc(label)+'" onclick="'+fn+'('+args.map(x=>"'"+x+"'").join(',')+')">'+journalIcon(icon)+'</button>'}
-function lifeCard(e){
+function lifeCard(e,highlightTerm=''){
  const label=lifeSourceLabel(e)+(e.also?' · 专注':''),isFocus=e.edit==='focus'||e.kind==='focus',focus=isFocus?e.focusRecord:null;
  const source=e.kind==='journey'?'<span>'+(e.journeyKind==='daily'?'每日':'长期')+'</span>': '<span>'+esc(label)+'</span>';
  const meta=source+(e.kind==='journey'&&e.also?'<span>专注</span>':'')+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?'<span>'+esc(state.cats[e.cat])+'</span>':'')+(focus?journalInlineMood(focus.focusMood):'');
  const metrics=journalInlineDuration(e.minutes)+(Number.isFinite(e.initial)?'<span class="life-inline-initial">起始 '+esc(jf(e.initial))+' EP</span>':'')+(Number.isFinite(e.energy)||Number.isFinite(e.estimatedEnergy)?journalEnergy(e):'');
  const detail=focus?journalFocusDetail(focus,{showJourney:false}):'';
  let action=e.edit==='daily'?lifeCardEdit('编辑旅程随记','lifeDailyNoteEdit',[e.day]):e.review?lifeCardEdit('编辑复盘','deepReviewEditor',[e.review.kind,e.review.start]):e.kind==='personal'?lifeCardEdit('编辑随笔','lifeNoteForm',[e.id]):e.kind==='task'?lifeCardEdit('编辑想法','editTaskNote',[e.id]):e.edit==='focus'||e.kind==='focus'?lifeCardEdit('编辑专注','focusNoteForm',[e.id]):e.edit==='journey'?lifeCardEdit('编辑学习记录','journeyEditRecord',[e.projectId,e.id]):e.kind==='energy'?lifeCardEdit('编辑能量事件','lifeEnergyEdit',[e.id]):e.kind==='behavior'?lifeCardEdit('查看原记录','behaviorHistory',[e.behaviorId],'sliders'):e.kind==='rhythm'&&Number.isFinite(jord(e.day))?lifeCardEdit('编辑感受','lifeRhythmEdit',[e.day]):'';
- return journalInlineCard(e.title,action,meta,metrics,detail,journalInlineTags(e.tags,'life'),e.note,{tagsWithMeta:true});
+ return journalInlineCard(e.title,action,meta,metrics,detail,journalInlineTags(e.tags,'life'),e.note,{tagsWithMeta:true,highlightTerm:typeof highlightTerm==='string'?highlightTerm:''});
 }
 function lifeEnergyEdit(id){energyEventForm(id,true)}
 function lifeDailyNoteSave(day,note){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d||typeof note!=='string'||note.length>1000)return false;d.journeyNote=note;save();return true}
@@ -108,16 +108,53 @@ function imprintIsNoise(w){
  return /^(?:我|你|他|她|它|咱|们|的|地|得|了|着|过|吗|呢|吧|啊|呀|哦|嘛|啦|么|哈|嗯|都|也|又|还|就|才|只|很|太|更|最|真|挺|不|没|有|是|在|要|能|会|可|将|与|和|及|或|而|并|却|那|这|些|个|一|之|所|其|为|被|把|给|让){2,}$/u.test(w);
 }
 const imprintPhrases=('生命感 意义感 自主感 安全感 归属感 掌控感 幸福感 成就感 松弛感 边界感 自我接纳 自我怀疑 自我观察 自我理解 自我成长 自我关怀 个人空间 自由时间 工作压力 情绪波动 情绪管理 身心状态 精力充沛 身心疲惫 心流 独处 阅读 写作 创造 探索 接纳 焦虑 疲惫 平静 满足 快乐 烦躁 放松 陪伴 自由 成长 教学 备课 运动 家庭 尊巴 散步 游戏 休息 学习 工作 灵感 睡眠 关系 友谊 孤独 无聊 好奇 期待 感恩 勇气 信任 温暖 幸福 生命 生活 兴趣 意义 自主 迷茫 困惑 不安 压力 失落 难过 难受 舒适 充实 安静 自信 精力 记忆 习惯 节律').split(' ').sort((a,b)=>b.length-a.length);
-let imprintSegmenter;
-function imprintTerms(text){
- const normalized=String(text||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'"),words=new Set();
- const add=w=>{if(!imprintIsNoise(w)&&(/^[\p{Script=Han}]{2,12}$/u.test(w)||/^[a-z][a-z'-]{1,29}$/.test(w)))words.add(w)};
- let han=normalized.replace(/[^\p{Script=Han}]+/gu,' ');
- for(const phrase of imprintPhrases){if(han.includes(phrase)){add(phrase);han=han.split(phrase).join(' ')}}
+let imprintSegmenter,imprintGraphemes;
+function imprintNormalize(text){return String(text||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'")}
+// Map normalized UTF-16 boundaries back to the original note, including emoji,
+// compatibility characters and composed accents. Never mark part of a grapheme.
+function imprintMappedText(text){
+ const raw=String(text||''),normalized=imprintNormalize(raw);
+ const build=pieces=>{let n='',at=0,offsets=new Map([[0,0]]);for(const piece of pieces){n+=imprintNormalize(piece);at+=piece.length;offsets.set(n.length,at)}return {n,offsets}};
+ let m=build(raw);
+ if(m.n!==normalized){
+  if(imprintGraphemes===undefined){try{imprintGraphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null}catch{imprintGraphemes=null}}
+  m=build(imprintGraphemes?[...imprintGraphemes.segment(raw)].map(x=>x.segment):(raw.match(/\P{M}\p{M}*|\p{M}+/gu)||[]));
+ }
+ // Context-sensitive lowercase can differ but a matching original slice is
+ // still required. If offsets cannot be proven, omit rather than mis-highlight.
+ return {raw,normalized,offsets:m.n.length===normalized.length?m.offsets:new Map()};
+}
+function imprintSpans(text){
+ const {raw,normalized,offsets}=imprintMappedText(text),spans=[];
+ const add=(term,start,end)=>{
+  if(imprintIsNoise(term)||!(/^[\p{Script=Han}]{2,12}$/u.test(term)||/^[a-z][a-z'-]{1,29}$/.test(term)))return;
+  const from=offsets.get(start),to=offsets.get(end);
+  if(from===undefined||to===undefined||imprintNormalize(raw.slice(from,to))!==term)return;
+  spans.push({term,start:from,end:to});
+ };
+ let han=normalized.replace(/[^\p{Script=Han}]/gu,m=>' '.repeat(m.length));
  if(imprintSegmenter===undefined){try{imprintSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'word'}):null}catch{imprintSegmenter=null}}
- if(imprintSegmenter)for(const item of imprintSegmenter.segment(han))if(item.isWordLike)add(item.segment);
- for(const m of normalized.matchAll(/[a-z]+(?:['-][a-z]+)*/g))add(m[0]);
- return words;
+ const boundaries=imprintSegmenter?new Set([0,han.length,...[...imprintSegmenter.segment(han)].flatMap(x=>[x.index,x.index+x.segment.length])]):null;
+ // Dictionary phrases may join adjacent segments, but never cut through them.
+ // E.g. 孤独 + 处境 is not 独处; 独 + 处 may be joined into 独处.
+ const candidates=[];
+ for(const phrase of imprintPhrases){let at=han.indexOf(phrase);while(at>=0){const end=at+phrase.length;if(!boundaries||boundaries.has(at)&&boundaries.has(end))candidates.push({phrase,at,end});at=han.indexOf(phrase,at+1)}}
+ candidates.sort((a,b)=>b.phrase.length-a.phrase.length||a.at-b.at);
+ for(const {phrase,at,end} of candidates){if(han.slice(at,end)!==phrase)continue;add(phrase,at,end);han=han.slice(0,at)+' '.repeat(end-at)+han.slice(end)}
+ if(imprintSegmenter)for(const item of imprintSegmenter.segment(han))if(item.isWordLike)add(item.segment,item.index,item.index+item.segment.length);
+ const part=c=>!!c&&/[\p{L}\p{M}\p{N}_]/u.test(c)&&!/\p{Script=Han}/u.test(c);
+ for(const m of normalized.matchAll(/[a-z]+(?:['-][a-z]+)*/g)){
+  const end=m.index+m[0].length,before=Array.from(normalized.slice(0,m.index)).pop(),after=String.fromCodePoint(normalized.codePointAt(end)||0);
+  if(!part(before)&&!part(after))add(m[0],m.index,end);
+ }
+ return spans.sort((a,b)=>a.start-b.start||b.end-a.end);
+}
+function imprintTerms(text){return new Set(imprintSpans(text).map(x=>x.term))}
+function imprintHighlightedNote(note,term){
+ const raw=String(note||''),spans=imprintSpans(raw).filter(x=>x.term===term);
+ let out='',at=0;
+ for(const x of spans){if(x.start<at)continue;out+=esc(raw.slice(at,x.start))+'<mark class="imprint-marker">'+esc(raw.slice(x.start,x.end))+'</mark>';at=x.end}
+ return out+esc(raw.slice(at));
 }
 function imprintBounds(mode='month',today=date()){
  if(!imprintPeriods.some(x=>x[0]===mode))mode='month';
@@ -211,7 +248,7 @@ function imprintDetail(mode,term,prior=false,limit=30,tab=prior?'compare':'impri
  limit=Math.max(30,Math.floor(Number(limit)||30));
  const heading='<div class="imprint-detail-heading"><h3>'+esc(term)+'</h3><small>'+esc(reportDateRange(p))+' · '+rows.length+' 篇相关手记</small></div>';
  const more=rows.length>limit?'<button class="ghost full" type="button" onclick="'+imprintAction('imprintDetail',r.mode,term,prior,limit+30,tab)+'">加载更多 · '+limit+'/'+rows.length+'</button>':'';
- modal('人生手记',heading+'<div class="journal-list">'+journalGroups(rows.slice(0,limit),e=>e.day,lifeCard)+'</div>'+more+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',r.mode,tab)+'">返回'+(tab==='compare'?'对照':'印记')+'</button>','journal-sheet');
+ modal('人生手记',heading+'<div class="journal-list">'+journalGroups(rows.slice(0,limit),e=>e.day,e=>lifeCard(e,term))+'</div>'+more+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',r.mode,tab)+'">返回'+(tab==='compare'?'对照':'印记')+'</button>','journal-sheet');
 }
 function lifeSaveNote(id,data){let old=id?state.lifeNotes.find(n=>n.id===id):null;if(id&&!old)return false;let day=data.day,note=String(data.note||'').trim(),title=String(data.title||'').trim().slice(0,100)||'随笔',tags=canonicalTags(data.tags||[]),cat=data.cat===null||data.cat===''?null:Number(data.cat);if(!Number.isFinite(jord(day))||day>date()||!note||note.length>10000||tags.length>12||tags.join('，').length>300||cat!==null&&(!Number.isInteger(cat)||cat<0||cat>6))return false;rememberTags(tags,old?.tags);let v={day,title,note,tags,cat,time:old?old.time:day===date()?Date.now():null};if(old)Object.assign(old,v);else state.lifeNotes.push({id:uid(),...v});save();return true}
 function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+'<button class="primary full">保存随笔</button>'+(id?'<button class="ghost full" type="button" onclick="lifeDeleteNote(\''+id+'\')">删除随笔</button>':'')+'<button class="ghost full" type="button" onclick="lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){lifeJournal(lifeFilter,lifeJournalPeriod);toast('随笔已保存。')}else toast('请检查日期与正文。')}}
