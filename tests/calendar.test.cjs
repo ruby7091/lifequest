@@ -4237,3 +4237,25 @@ test('marker appears only in keyword detail, both periods; plain notes and state
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-note\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);assert.match(css,/\.journal-note \.imprint-marker\{[^}]*display:inline[^}]*var\(--accent-border\)[^}]*-webkit-box-decoration-break:clone;box-decoration-break:clone/);
  assert.deepEqual(a.json('state'),before);
 });
+
+
+test('imprint comparison keeps current or previous recorded terms visible and distinguishes missing periods from zero',()=>{
+ const a=app();
+ a.run("var cur={day:'2026-12-12',note:'独处 阅读'},prev={day:'2026-11-12',note:'自由'},outside={day:'2026-11-25',note:'独处'};var comp=(rows)=>imprintCompareMarkup(imprintData('month','2026-12-14',rows));");
+ let h=a.run('comp([cur,outside])');assert.match(h,/前期暂无手记/);assert.match(h,/前期 ·/);assert.match(h,/imprint-compare-row/);assert.match(h,/独处/);assert.match(h,/class="ghost imprint-bar-row prior missing" disabled/);assert.match(h,/<small>—<\/small>/);assert.match(h,/本期 1 篇/);assert.match(h,/不等于没有相关经历/);assert.match(h,/imprintDetail/);
+ h=a.run('comp([prev])');assert.match(h,/本期暂无手记/);assert.match(h,/自由/);assert.match(h,/class="ghost imprint-bar-row missing" disabled/);assert.match(h,/前期 1 篇/);
+ h=a.run('comp([cur,prev])');assert.doesNotMatch(h,/imprint-bar-row[^"]*missing/);assert.match(h,/前期 0 篇/);assert.match(h,/本期 0 篇/);assert.match(h,/<small>0<\/small>/);
+ h=a.run('comp([])');assert.match(h,/两期暂无手记，暂不比较/);assert.match(h,/前期 ·/);assert.doesNotMatch(h,/imprint-compare-row/);
+ h=a.run("comp([{day:'2026-12-12',note:'今天'}])");assert.match(h,/已有手记，但尚未提取到关键词/);
+ assert.deepEqual(a.json("imprintBounds('month','2026-12-14').previous"),{from:'2026-11-01',to:'2026-11-14'});
+});
+
+
+test('keyword detail has one visible top return control preserving source period and tab',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'独处',tags:[]}];");
+ a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");
+ assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('imprint-detail-heading')&&h.indexOf('imprint-detail-heading')<h.indexOf('imprint-detail-back'));assert.match(h,/<span>印记<\/span><\/button>/);assert.match(h,/aria-label="返回印记"/);assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
+ a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
+ assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:space-between/);assert.doesNotMatch(css.match(/\.imprint-detail-nav\{[^}]*\}/)[0],/border-bottom/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
+});
