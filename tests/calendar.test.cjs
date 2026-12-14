@@ -4257,5 +4257,5 @@ test('keyword detail has one visible top return control preserving source period
  assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
  a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
  assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:flex-end/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
 });
