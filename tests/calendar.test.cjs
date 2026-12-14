@@ -4208,3 +4208,10 @@ test('circular imprints layout is deterministic, horizontal, in bounds, non-over
  for(const [i,w] of v.entries()){assert.ok((Math.abs(w.x-160)+w.width/2)**2+(Math.abs(w.y-160)+w.height/2)**2<=150**2);for(const q of v.slice(0,i))assert.ok(Math.abs(w.x-q.x)>=(w.width+q.width)/2||Math.abs(w.y-q.y)>=(w.height+q.height)/2);}
  assert.equal(a.run('imprintCloudLayout([]).length'),0);
 });
+
+test('nested energy events remain transparent with their existing branch and accessible focus',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*background:transparent;box-shadow:none/);
+ assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);
+ assert.match(css,/\.agenda-fixed-energy-chip:focus-visible\{outline:2px solid var\(--green\)/);
+});
