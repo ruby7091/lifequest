@@ -3490,11 +3490,14 @@ test('fixed schedule uses point anchors but allows periods ending outside fixed 
   assert.equal(a.run("energyEventPut('cross',day,'课后步行',-1,'custom','17:30','17:00','冷',[],'')"),true);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='cross'))"),30);
   assert.equal(a.run("state.log.find(l=>l.id==='cross').energyNote"),'冷');
-  assert.equal(a.run("energyEventPut('whole',day,'跨日程活动',0,'custom','17:30','14:00')"),true);
+  assert.equal(a.run("energyEventPut('whole',day,'跨日程活动',0,'neutral','17:30','14:00')"),true);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='whole'))"),210);
-  assert.equal(a.run("energyEventPut('boundary',day,'下课',0,'custom','17:20','17:06')"),true);
+  assert.equal(a.run("energyEventPut('boundary',day,'下课',0,'neutral','17:20','17:06')"),true);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='boundary'))"),14);
+  const balanceBeforeEdit=a.run('energyToday().raw');
   assert.equal(a.run("energyEventPut('cross',day,'课后步行',-1,'custom','17:35','17:05')"),true);
+  assert.equal(a.run('energyToday().raw'),balanceBeforeEdit);
+  assert.equal(a.run("state.log.filter(l=>l.id==='cross').length"),1);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='cross'))"),30);
   const rendered=a.run("agendaTimelineRows([fixed],LifeCalendar.bounds(),true,at('18:00'))");
   assert.match(rendered,/data-energy-id="cross"/);assert.match(rendered,/data-energy-id="whole"/);assert.match(rendered,/data-energy-id="boundary"/);
