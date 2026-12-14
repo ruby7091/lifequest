@@ -4178,3 +4178,22 @@ test('imprints tabs display separate content, retain navigation and avoid duplic
  a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);
  a.run("imprintReport('year','notes')");assert.match(a.run("el('modal').innerHTML"),/journal-list/);
 });
+
+test('imprint stopwords remove conversational fragments without suppressing meaningful negative or positive themes',()=>{
+ const a=app();
+ for(const term of ['都不','也没有','我也','并不是','不太','是不是','哈哈哈','越来越','其实','不知道','的话','别的','don’t','the']){
+  assert.equal(a.run("imprintTerms("+JSON.stringify(term)+").size"),0,term);
+ }
+ for(const term of ['自由','生命感','不安','焦虑','独处','阅读','工作压力','疲惫','creativity','well-being']){
+  assert.equal(a.run("imprintTerms("+JSON.stringify(term)+").has("+JSON.stringify(term)+")"),true,term);
+ }
+ assert.equal(a.run("imprintTerms('今天都不焦虑，也没有疲惫。阅读阅读。').has('都不')"),false);
+ assert.equal(a.run("imprintTerms('今天都不焦虑，也没有疲惫。阅读阅读。').has('焦虑')"),true);
+});
+test('imprint entry is consistent in both journal and review and retains selected review period',()=>{
+ const a=app();a.run("lifeJournal()");let h=a.run("el('modal').innerHTML");
+ assert.match(h,/class="ghost imprint-entry"/);assert.match(h,/imprint-entry-icon/);assert.equal((h.match(/>心灵印记</g)||[]).length,1);
+ a.run("periodReview('lastmonth','minutes','overview')");h=a.run("el('modal').innerHTML");assert.match(h,/class="ghost imprint-entry"/);assert.equal((h.match(/>心灵印记</g)||[]).length,1);
+ assert.ok(h.indexOf('七境投入')<h.indexOf('>心灵印记<'));
+ a.run("imprintOpen('lastmonth','review','minutes');imprintBack()");assert.match(a.run("el('modal').innerHTML"),/旅程复盘/);
+});
