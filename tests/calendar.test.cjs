@@ -4249,3 +4249,13 @@ test('imprint comparison keeps current or previous recorded terms visible and di
  h=a.run("comp([{day:'2026-12-12',note:'今天'}])");assert.match(h,/已有手记，但尚未提取到关键词/);
  assert.deepEqual(a.json("imprintBounds('month','2026-12-14').previous"),{from:'2026-11-01',to:'2026-11-14'});
 });
+
+
+test('keyword detail has one visible top return control preserving source period and tab',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'独处',tags:[]}];");
+ a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");
+ assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
+ a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
+ assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
+});
