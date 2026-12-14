@@ -3464,7 +3464,7 @@ test('fixed energy groups reject overlapping schedules, crossing intervals and e
  html=a.run("agendaTimelineRows([fixed,{...fixed,foldKey:'other'}],b,false,now)");assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
  html=a.run('agendaTimelineRows([{...fixed,fixed:false}],b,false,now)');assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
  html=a.run('agendaTimelineRows([],b,false,now)');assert.match(html,/data-energy-id="inside"/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*background:transparent;box-shadow:none/);
 });
 
 test('fixed schedule uses point anchors but allows periods ending outside fixed schedules',()=>{
