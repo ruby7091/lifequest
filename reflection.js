@@ -203,7 +203,7 @@ function imprintReport(mode='month',tab='imprints'){
  const tabs=reflectTabs(imprintTabs,tab,v=>imprintAction('imprintReport',r.mode,v),'imprint-tabs');
  const content=tab==='compare'?imprintCompareMarkup(r):imprintCloud(r);
  const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云按包含该词的手记篇数决定字号；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
- modal('人生手记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'review-report-sheet');
+ modal('人生手记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'journal-sheet');
 }
 function imprintDetail(mode,term,prior=false,limit=30,tab=prior?'compare':'imprints'){
  if(tab!=='compare')tab='imprints';
