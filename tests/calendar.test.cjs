@@ -4049,3 +4049,12 @@ test('focus growth stages are visual only and follow the actual clock, including
  assert.match(a.run('growthNode.style'),/--growth-flower:1/);
  assert.match(a.run('growthNode.style'),/--growth-leaf:0/);
 });
+
+
+test('focus growth icon has no external shadow and retains its fixed position',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const css=html.match(/\.focus-timer-stage \.ringcontent \.focus-clock-sprout svg\{([^}]+)\}/)[1];
+ assert.doesNotMatch(css,/filter|shadow/);assert.match(css,/transform:translateY\(5px\)/);
+ assert.doesNotMatch(html,/--growth-shadow/);
+ const a=app();assert.match(a.run('focusGrowthIcon()'),/linearGradient/);
+});
