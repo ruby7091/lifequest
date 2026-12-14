@@ -3087,13 +3087,19 @@ test('completion plan uses exact saved range, custom derives duration, and only 
  assert.match(css,/\.completion-time \.actual-minutes-inline>input\{[^}]*width:60px;[^}]*height:34px;[^}]*border-radius:999px;text-align:center/);
 });
 
-test('focus studio places collapsible draft above clock and keeps pending records below stats',()=>{
+test('focus studio places collapsible draft below rewards and keeps pending records below stats',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.timer.noteDraft='';state.log=[{id:'pending',type:'focus',date:date(),minutes:20,notePending:true}]");
  const v=a.run('focusView()');
  for(const [first,second] of [['class="focus-subject"','id="clock"'],['id="clock"','class="focus-presets"'],['class="focus-presets"','class="focus-controls"'],['class="focus-controls"','id="focus-reward-line"'],['id="focus-reward-line"','专注随手记'],['专注随手记','class="focus-stats"'],['class="focus-stats"','补充最近的专注记录']]){assert.ok(v.indexOf(first)>=0&&v.indexOf(first)<v.indexOf(second))}
  assert.match(v,/class="focus-note-fold">/);
- assert.match(v,/oninput="focusDraft\(this.value\)"/);
+ assert.match(v,/oninput="focusDraft\(this\.value\);[^"]*data-focus-note-status[^"]*"/);
+ const handler=v.match(/<textarea[^>]*aria-label="专注随手记"[^>]*oninput="([^"]+)"/)[1];
+ const status={textContent:''},input={value:'输入灵感',closest(selector){assert.equal(selector,'details');return {querySelector(s){assert.equal(s,'[data-focus-note-status]');return status}}}};
+ const invoke=new Function('focusDraft',handler);invoke.call(input,value=>a.run('focusDraft('+JSON.stringify(value)+')'));
+ assert.equal(a.run('state.timer.noteDraft'),'输入灵感');assert.equal(status.textContent,'已有草稿');
+ input.value='';invoke.call(input,value=>a.run('focusDraft('+JSON.stringify(value)+')'));
+ assert.equal(a.run('state.timer.noteDraft'),'');assert.equal(status.textContent,'选填');
  assert.match(html,/\.focus-reward-line\{font-size:12px;[^}]*margin-bottom:8px/);
  a.run("focusDraft('保留灵感')");assert.match(a.run('focusView()'),/focus-note-fold">[\s\S]*已有草稿/);assert.match(a.run('focusView()'),/保留灵感/);
 });
