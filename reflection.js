@@ -6,16 +6,16 @@ function reflectName(i){return reflectCat(i)===7?'未归属':state.cats[i]}
 function reflectPeriod(mode='week',today=date()){let n=jord(today),w=jord(bweek(today)),month=today.slice(0,7)+'-01';if(mode==='lastweek')return {from:jfrom(w-7),to:jfrom(w-1),label:'上周'};if(mode==='month')return {from:month,to:today,label:'本月'};if(mode==='lastmonth'){let end=jfrom(jord(month)-1);return {from:end.slice(0,7)+'-01',to:end,label:'上月'}}return {from:jfrom(w),to:jfrom(n),label:'本周'}}
 function reflectIn(day,from,to){return typeof day==='string'&&day>=from&&day<=to&&Number.isFinite(jord(day))}
 function reflectMinutes(v){return Number.isFinite(v)&&v>0?v:0}
-function reflectActivityRows(from,to){
+function reflectActivityRows(from,to,includeNames=false){
  let logs=state.log.filter(l=>reflectIn(l.date,from,to)),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
- for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task'})}
- for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus'})}
- for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey'})}
- for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity'})}
+ for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',...(includeNames?{name:l.text||'未命名任务'}:{})})}
+ for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',...(includeNames?{name:focusRecordTitle(l)}:{})})}
+ for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeNames?{name:p.name||'长期旅程'}:{})})}
+ for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeNames?{name:b.name||'行为记录'}:{})})}
  // Timed energy events are independently recorded activities. A behavior projection is not an extra activity.
  // Point events and calibration have no duration; do not infer a category from behavior tags.
- for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event'})}
+ for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event',...(includeNames?{name:l.text||'能量事件'}:{})})}
  return {rows,missing,logs}
 }
 function reflectElements(from,to){let {rows,missing,logs}=reflectActivityRows(from,to),values=Array.from({length:8},(_,cat)=>({cat,minutes:0,xp:0,tasks:0,activities:0}));for(const r of rows){let v=values[r.cat];v.minutes+=r.minutes;v.activities++;if(r.source==='task')v.tasks++}for(const l of logs)if(Number.isFinite(l.xp)&&l.xp>0)values[reflectCat(l.cat)].xp+=l.xp;return {values,missing,totalMinutes:values.reduce((s,x)=>s+x.minutes,0),totalXP:values.reduce((s,x)=>s+x.xp,0),totalTasks:values.reduce((s,x)=>s+x.tasks,0)}}
@@ -306,7 +306,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const comparison='<p class="report-comparison">'+(validCompare?'较同期 '+reportDateRange(r.previous):r.days!==r.previousDays?'周期天数不同，暂不比较总量':'对照期无可比较记录')+'</p>';
  const bars='<div class="journal-card review-elements"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+(total?'<div class="review-share-track">'+c.values.filter(v=>v[metric]>0).map(v=>'<i data-element="'+v.cat+'" style="width:'+v[metric]/total*100+'%"></i>').join('')+'</div>':'<p class="muted">暂无该指标记录。</p>')+c.values.filter(v=>v.cat<7||v[metric]>0||prev.values[v.cat][metric]>0).map(v=>'<div class="review-element-line"><span><i style="background:'+(reflectColors[v.cat]||'#a0a0a0')+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?jf(v[metric]/total*100)+'%':'—')+'</small><small>'+(validCompare?reviewDelta(metric==='minutes'?v[metric]/60:v[metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],metric==='minutes'?' h':metric==='xp'?' XP':' 项'):'—')+'</small></div>').join('')+'<small>占比仅基于已记录数据，不代表全天或生活平衡。</small></div>';
  const energy='<div class="journal-card review-energy"><h3>能量与节律</h3><div class="reflect-summary review-overview"><div><small>平均起始</small><strong>'+(r.energy.initial===null?'—':r.energy.initial+' EP')+'</strong></div><div><small>平均记录剩余</small><strong>'+(r.energy.end===null?'—':r.energy.end+' EP')+'</strong></div></div>'+(r.energy.known?reflectEnergyChart({rows:r.daily}):'<p class="muted">暂无已保存的每日能量预算。</p>')+'<div class="reflect-legend"><span>● 起始能量</span><span>● 记录剩余</span></div><div class="reflect-summary review-main-summary"><div><small>活动恢复</small><strong class="ep-positive">'+reviewEnergyText(r.energy.recovery)+'</strong></div><div><small>活动消耗</small><strong class="ep-negative">'+reviewEnergyText(-r.energy.drain)+'</strong></div><div><small>曾超支</small><strong>'+r.energy.overdraw+' / '+r.energy.known+' 天</strong></div></div><div class="statline"><span>状态校准 · '+r.energy.calibrationCount+' 次</span><strong>'+reviewEnergyText(r.energy.calibration)+'</strong></div></div>';
- const insights='<div class="journal-card"><h3>'+(r.mode==='month'?'本月发现':r.mode==='lastmonth'?'上月发现':r.mode==='lastweek'?'上周发现':'本周发现')+'</h3>'+deepReviewInsightMarkup(r)+'</div>';
+ const insights='<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+deepReviewInsightMarkup(r)+'</div>';
  const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal()">查看人生手记 ›</button></details>';
  const go=t=>"periodReview('"+r.mode+"','"+metric+"','"+t+"')";
  const kind=r.mode.endsWith('month')?'month':'week',note=deepReviewGet(kind,p.from);
@@ -369,17 +369,82 @@ function deepReviewPriorMarkup(kind,start){
  const n=deepReviewPrior(kind,start);
  return '<details class="journal-card atlas-calibration"><summary><strong>'+(kind==='week'?'上周':'上月')+'想做出的改变</strong></summary>'+(n?.change.trim()?'<p class="deep-review-text">'+esc(n.change)+'</p><small>来自'+(n.saved?'已保存复盘':'草稿')+' · '+esc(n.start)+'，仅供回顾，不自动添加任务。</small>':'<p class="muted">上一周期还没有记录改变。</p>')+'</details>';
 }
-function deepReviewInsightMarkup(r){
- const c=r.current,p=r.prior,rows=[],compare=r.days===r.previousDays&&p.totalMinutes>0&&c.totalMinutes>0;
+/* Living mirror: observations, not scores. Only compare recorded values. */
+function livingActivityRows(p){
+ return reflectActivityRows(p.from,p.to,true).rows;
+}
+function livingActivitySummary(rows,cat){
+ const rs=rows.filter(r=>r.cat===cat&&r.minutes>0);
+ return {minutes:rs.reduce((n,r)=>n+r.minutes,0),days:[...new Set(rs.map(r=>r.day))].sort()};
+}
+function livingActivityChanges(current,prior,cat){
+ const group=rows=>{const m=new Map();for(const r of rows){if(r.cat!==cat||r.minutes<=0)continue;const name=String(r.name||'未命名活动').trim()||'未命名活动',key=normalizeTaskName(name);const g=m.get(key)||{name,minutes:0};g.minutes+=r.minutes;m.set(key,g)}return m};
+ const now=group(current),before=group(prior);
+ return [...now].filter(([k])=>before.has(k)).map(([k,v])=>({name:v.name,now:v.minutes,before:before.get(k).minutes})).filter(v=>v.now!==v.before).sort((a,b)=>Math.abs(b.now-b.before)-Math.abs(a.now-a.before)).slice(0,3);
+}
+function livingObservation(kind,title,body,evidence,note){
+ return {kind,title,body,evidence,note};
+}
+function livingMinutes(n){return jf(n)+' 分钟'}
+function livingResonance(p,today=date()){
+ // Retrospective 30-day window ending at the selected period; never look ahead.
+ const end=jfrom(Math.min(jord(p.to),jord(today)-1)),from=jfrom(jord(end)-29),byDay=new Map();
+ for(const r of livingActivityRows({from,to:end})){
+  if(r.cat>=7||!Number.isFinite(r.minutes)||r.minutes<=0)continue;
+  if(!byDay.has(r.day))byDay.set(r.day,Array(7).fill(null));
+  const a=byDay.get(r.day);a[r.cat]=(a[r.cat]||0)+r.minutes;
+ }
+ // Preselect same-element-pair comparisons only within days recording both.
+ // Weekday/weekend split reduces one obvious source of confounding.
+ const candidates=[];
+ for(let a=0;a<7;a++)for(let b=a+1;b<7;b++)for(const weekend of [false,true]){
+  const pairs=[...byDay].filter(([day,v])=>v[a]!==null&&v[b]!==null&&([0,6].includes(new Date(day+'T12:00:00').getDay())===weekend)).map(([day,v])=>({day,x:v[a],y:v[b]})).sort((u,v)=>u.x-v.x||u.day.localeCompare(v.day));
+  if(pairs.length<10)continue;
+  const mid=Math.floor(pairs.length/2),lo=pairs.slice(0,mid),hi=pairs.slice(mid);
+  if(lo[lo.length-1].x>=hi[0].x)continue;
+  const low=patternMean(lo.map(v=>v.y)),high=patternMean(hi.map(v=>v.y)),delta=high-low;
+  if(Math.abs(delta)<15||Math.abs(delta)/Math.max(low,high)<.25)continue;
+  candidates.push({a,b,weekend,lo,hi,low,high,delta,from,end});
+ }
+ // At most one exploratory example; no inference of causality or generality.
+ return candidates.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||b.lo.length+b.hi.length-a.lo.length-a.hi.length||a.a-b.a||a.b-b.b)[0]||null;
+}
+function livingReviewObservations(r,today=date()){
+ const current=livingActivityRows(r.p),prior=livingActivityRows(r.previous),out=[];
+ const compare=r.days===r.previousDays&&current.some(x=>x.minutes>0)&&prior.some(x=>x.minutes>0);
  if(compare){
-  const diff=c.values.map((v,i)=>({cat:v.cat,minutes:v.minutes-p.values[i].minutes})),up=diff.filter(v=>v.minutes>0).sort((a,b)=>b.minutes-a.minutes)[0],down=diff.filter(v=>v.minutes<0).sort((a,b)=>a.minutes-b.minutes)[0];
-  rows.push(['时间投入',[up?'较同期增加最多的是 '+reflectName(up.cat)+'（+'+jf(up.minutes/60)+'h）':'',down?'减少最多的是 '+reflectName(down.cat)+'（−'+jf(-down.minutes/60)+'h）':''].filter(Boolean).join('；')||'各元素记录时长与同期一致。']);
- }else rows.push(['时间投入','尚无等长同期的有效时长记录，暂不判断变化。']);
- const reliable=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').filter(g=>g.count>=patternMinimum),rec=reliable.filter(g=>g.average>0).sort((a,b)=>b.average-a.average)[0],drain=reliable.filter(g=>g.average<0).sort((a,b)=>a.average-b.average)[0];
- rows.push(['主观能量变化',[rec?rec.name+' 单次平均恢复 '+reviewEnergyText(rec.average)+'（'+rec.count+'次）':'',drain?drain.name+' 单次平均消耗 '+reviewEnergyText(drain.average)+'（'+drain.count+'次）':''].filter(Boolean).join('；')||'尚无至少3次的非持平主观反馈样本，继续观察。']);
- const journeys=(state.journeys||[]).filter(j=>j.records.some(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0)),xp=c.values.filter(v=>v.cat<7&&v.xp>0).sort((a,b)=>b.xp-a.xp)[0];
- rows.push(['成长轨迹',(journeys.length?'有 '+journeys.length+' 个旅程记录了正完成量。':'暂无旅程完成量进展记录。')+(xp?' '+reflectName(xp.cat)+' 获得的经验最多（'+xp.xp+' XP）。':'')]);
- return '<div class="deep-review-insights">'+rows.map(([label,value])=>'<div><strong>'+label+'</strong><p>'+esc(value)+'</p></div>').join('')+'</div>';
+  const cats=Array.from({length:7},(_,cat)=>({cat,now:livingActivitySummary(current,cat),before:livingActivitySummary(prior,cat)})).filter(x=>x.now.minutes>0&&x.before.minutes>0);
+  const changes=cats.filter(x=>Math.abs(x.now.minutes-x.before.minutes)>=30).sort((a,b)=>Math.abs(b.now.minutes-b.before.minutes)-Math.abs(a.now.minutes-a.before.minutes));
+  if(changes.length){
+   const x=changes[0],delta=x.now.minutes-x.before.minutes,y=changes.find(v=>(v.now.minutes-v.before.minutes)*delta<0),show=[x,...(y?[y]:[])];
+   const label=v=>reflectName(v.cat)+'记录'+(v.now.minutes>v.before.minutes?'增加':'减少');
+   out.push(livingObservation('生活结构',show.map(label).join('，'),show.map(v=>{const acts=livingActivityChanges(current,prior,v.cat);return reflectName(v.cat)+'记录时长比前一同期'+(v.now.minutes>v.before.minutes?'多':'少')+livingMinutes(Math.abs(v.now.minutes-v.before.minutes))+(acts.length?'（如 '+acts[0].name+' '+(acts[0].now>acts[0].before?'增加':'减少')+livingMinutes(Math.abs(acts[0].now-acts[0].before))+'）':'')}).join('；')+'。',show.flatMap(v=>[reflectName(v.cat)+'：'+livingMinutes(v.before.minutes)+' → '+livingMinutes(v.now.minutes),...livingActivityChanges(current,prior,v.cat).map(a=>a.name+'：'+livingMinutes(a.before)+' → '+livingMinutes(a.now)),...v.now.days.map(day=>day+' · '+reflectName(v.cat)+' '+livingMinutes(current.filter(a=>a.cat===v.cat&&a.day===day).reduce((n,a)=>n+a.minutes,0)))]),'本期变化 · 等长日历周期，仅比较两期均有正时长的元素；不代表真实总投入或相互挤压。'));
+  }
+  const frequency=rows=>{const m=new Map();for(const r of rows){if(r.cat>=7||r.minutes<=0)continue;const name=String(r.name||'未命名活动'),key=JSON.stringify([r.cat,normalizeTaskName(name)]),g=m.get(key)||{name,cat:r.cat,days:new Set()};g.days.add(r.day);m.set(key,g)}return m};
+  const now=frequency(current),before=frequency(prior),freq=[...now].filter(([k,v])=>before.has(k)&&v.days.size>before.get(k).days.size).map(([k,v])=>({name:v.name,now:[...v.days].sort(),before:[...before.get(k).days].sort()})).sort((a,b)=>(b.now.length-b.before.length)-(a.now.length-a.before.length))[0];
+  if(freq)out.push(livingObservation('自然生长',freq.name+'在记录中出现得更频繁','本期有 '+freq.now.length+' 天记录了这项活动，前一同期为 '+freq.before.length+' 天。',[...freq.now.map(d=>'本期 · '+d),...freq.before.map(d=>'前期 · '+d)],'本期变化 · 没有记录不等于没有活动；不是经验或成长评分。'));
+ }
+ const reliable=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').filter(g=>g.count>=3&&g.average!==0&&Math.max(g.recovery,g.drain)>=Math.ceil(g.count*2/3)).sort((a,b)=>Math.abs(b.average)-Math.abs(a.average)||b.count-a.count);
+ const e=reliable[0];
+ if(e){
+  const positive=e.average>0,count=positive?e.recovery:e.drain;
+  out.push(livingObservation('能量节律',e.name+'的记录多为能量'+(positive?'恢复':'消耗'),'本期 '+e.count+' 次主动反馈中，'+count+' 次为'+(positive?'恢复':'消耗')+'，平均每次 '+reviewEnergyText(e.average)+'。',e.samples.map(s=>s.day+' · '+s.name+' · '+reviewEnergyText(s.energy)),'初步观察 · 主观反馈，不是医学测量；消耗不等于负面体验。'));
+ }
+ const z=livingResonance(r.p,today);
+ if(z){
+  const a=reflectName(z.a),b=reflectName(z.b),dayType=z.weekend?'周末':'周一至周五';
+  out.push(livingObservation('元素共鸣',a+'与'+b+'的记录时长呈'+(z.delta>0?'同向':'反向')+'变化','近30天的'+dayType+'中，在两种元素都留有正时长记录的日期，'+a+'记录较多的一组，'+b+'平均为 '+livingMinutes(z.high)+'；较少组为 '+livingMinutes(z.low)+'。',[z.from+' — '+z.end,'较多组 · '+z.hi.length+' 天',...z.hi.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y)),'较少组 · '+z.lo.length+' 天',...z.lo.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y))],'探索性关联 · 每组至少5天，仅比较双侧有记录日；多组筛选、记录偏差与其他因素均可能影响结果，不代表因果。'));
+ }
+ if(!out.some(o=>o.kind==='自然生长')){
+  const js=(state.journeys||[]).filter(j=>j.records.some(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0));
+  if(js.length)out.push(livingObservation('自然生长','有 '+js.length+' 项长期旅程留下进展','本期记录了实际完成量，不以经验值衡量成长。',js.flatMap(j=>j.records.filter(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0).map(n=>n.day+' · '+j.name+' · '+jf(n.quantity))),'本期事实 · 仅展示已记录的进展。'));
+ }
+ return out.slice(0,4);
+}
+function deepReviewInsightMarkup(r){
+ const rows=livingReviewObservations(r);
+ const block=o=>'<div class="living-observation"><small class="muted">'+esc(o.kind)+'</small><strong style="display:block;margin:4px 0">'+esc(o.title)+'</strong><p>'+esc(o.body)+'</p><details class="atlas-calibration"><summary><small>查看观察依据</small></summary>'+o.evidence.map(t=>'<div class="statline"><small>'+esc(t)+'</small></div>').join('')+'<p><small class="muted">'+esc(o.note)+'</small></p></details></div>';
+ return '<div class="deep-review-insights">'+(rows.length?rows.map(block).join(''):'<p class="muted">这一段生活暂时没有足够的可比较记录。无需补录，按自己的节奏生活即可。</p>')+(!rows.some(o=>o.kind==='元素共鸣')?'<details class="atlas-calibration"><summary><small>元素共鸣 · 持续观察</small></summary><p class="muted">近30天尚未出现满足比较条件的元素组合。只分析两个元素均有正时长记录、每组至少5天的日期；不要求额外记录。</p></details>':'')+'</div>';
 }
 function deepReviewMonthlyMarkup(r){
  if(!r.mode.endsWith('month'))return '';
