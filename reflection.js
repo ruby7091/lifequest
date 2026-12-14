@@ -217,10 +217,14 @@ function imprintCloud(r){
 }
 function imprintCompareMarkup(r){
  const a=r.current,b=r.prior,terms=[...new Set([...a.ranked.slice(0,8).map(w=>w.term),...b.ranked.slice(0,8).map(w=>w.term)])];
- if(!a.rows.length||!b.rows.length)return '<p class="muted">其中一期没有手记，暂不比较关键词。未记录不代表没有相关经历。</p>';
  const max=Math.max(1,...terms.flatMap(term=>[a.byTerm.get(term)?.length||0,b.byTerm.get(term)?.length||0]));
- const bar=(term,n,prior)=>'<button type="button" class="ghost imprint-bar-row'+(prior?' prior':'')+'" '+(n?'onclick="'+imprintAction('imprintDetail',r.mode,term,prior,30,'compare')+'"':'disabled')+' aria-label="'+esc(term+' '+(prior?'前期':'本期')+' '+n+' 篇')+'"><span class="imprint-track"><i style="width:'+(n/max*100)+'%"></i></span><small>'+n+'</small></button>';
- return '<div class="imprint-compare-head"><span><small>前期 · '+esc(reportDateRange(r.previous))+'</small><strong>'+b.rows.length+' 篇</strong></span><div class="imprint-legend"><small><i></i>前期</small><small><i></i>本期</small></div></div>'+(terms.length?terms.map(term=>'<div class="imprint-compare-row"><strong>'+esc(term)+'</strong><div>'+bar(term,b.byTerm.get(term)?.length||0,true)+bar(term,a.byTerm.get(term)?.length||0,false)+'</div></div>').join(''):'<p class="muted">两期尚无可比较的关键词。</p>')+'<p class="imprint-hint">按手记篇数比较，并非情绪次数；两期记录量与天数可能不同。</p>';
+ const bar=(term,index,prior)=>{
+  const known=index.rows.length>0,n=index.byTerm.get(term)?.length||0,label=prior?'前期':'本期';
+  return '<button type="button" class="ghost imprint-bar-row'+(prior?' prior':'')+(!known?' missing':'')+'" '+(known&&n?'onclick="'+imprintAction('imprintDetail',r.mode,term,prior,30,'compare')+'"':'disabled')+' aria-label="'+esc(term+' '+label+' '+(known?n+' 篇':'暂无手记'))+'"><span class="imprint-track">'+(known?'<i style="width:'+(n/max*100)+'%"></i>':'')+'</span><small>'+(known?n:'—')+'</small></button>';
+ };
+ const head='<div class="imprint-compare-head"><span><small>前期 · '+esc(reportDateRange(r.previous))+'</small><strong>'+b.rows.length+' 篇</strong></span><div class="imprint-legend"><small><i></i>前期</small><small><i></i>本期</small></div></div>';
+ const notice=!a.rows.length&&!b.rows.length?'两期暂无手记，暂不比较关键词。':!b.rows.length?'前期暂无手记，先展示本期印记。':!a.rows.length?'本期暂无手记，先展示前期印记。':'';
+ return head+(notice?'<p class="imprint-hint imprint-compare-notice">'+notice+'</p>':'')+(terms.length?terms.map(term=>'<div class="imprint-compare-row"><strong>'+esc(term)+'</strong><div>'+bar(term,b,true)+bar(term,a,false)+'</div></div>').join(''):a.rows.length||b.rows.length?'<p class="muted">已有手记，但尚未提取到关键词。</p>':'')+(terms.length?'<p class="imprint-hint">'+(notice?'— 表示无手记记录，不等于没有相关经历。':'')+'按手记篇数比较，并非情绪次数；两期记录量与天数可能不同。</p>':'');
 }
 const imprintTabs=[['imprints','印记'],['compare','对照'],['notes','手记']];
 function imprintEntryMarkup(mode,origin,metric='minutes'){
