@@ -4152,7 +4152,7 @@ test('journal imprints count each literal term once per note, support Chinese an
 test('journal imprints support six periods, include old notes, and do not modify state or journal filters',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'old',day:jfrom(jord(date())-400),title:'旧记',note:'独处',tags:[]}];lifeQuery='保留搜索';lifeFilter='task';");
  const before=a.json('state');a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
- assert.match(h,/心灵印记/);assert.match(h,/关键词云/);assert.match(h,/周期对照/);assert.match(h,/去年/);
+ assert.match(h,/心灵印记/);assert.match(h,/关键词云/);assert.match(h,/对照/);assert.match(h,/去年/);
  a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/阅读 阅读 creativity/);
  a.run("imprintBack()");assert.equal(a.run('lifeQuery'),'保留搜索');assert.equal(a.run('lifeFilter'),'task');
  assert.deepEqual(a.json('state'),before);
@@ -4166,4 +4166,15 @@ test('journal imprints escape rendered text, retain English contractions and tol
  assert.ok(!r.includes('"'));assert.match(r,/&#39;/);
  assert.match(a.run("imprintCloud(imprintData('month','2026-12-14',[]))"),/暂未提取/);
  assert.match(a.run("imprintCompareMarkup(imprintData('month','2026-12-14',[]))"),/暂不比较/);
+});
+
+test('imprints tabs display separate content, retain navigation and avoid duplicated keyword counts',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'prior',day:reviewPrevious(reflectPeriod('month',date()),'month').from,title:'旧记',note:'阅读',tags:[]}];");
+ a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
+ assert.match(h,/imprint-cloud/);assert.match(h,/imprint-tabs/);assert.doesNotMatch(h,/imprint-compare-row/);assert.doesNotMatch(h,/journal-list/);assert.doesNotMatch(h,/<small>1<\/small>/);
+ assert.match(h,/1 篇 · [\d,]+ 字符/);
+ a.run("imprintReport('month','compare')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-compare-row/);assert.doesNotMatch(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
+ a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回对照/);
+ a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);
+ a.run("imprintReport('year','notes')");assert.match(a.run("el('modal').innerHTML"),/journal-list/);
 });
