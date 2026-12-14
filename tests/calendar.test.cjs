@@ -2904,7 +2904,7 @@ test('report headers and period segments match compact design without altering o
  a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/<option value="lastweek" selected>上周/);
  a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
  for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
- a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);
+ a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/JOURNEY REFLECTION/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.report-segments\{display:grid;grid-template-columns:repeat\(var\(--report-columns\),minmax\(0,1fr\)\)/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -4152,7 +4152,7 @@ test('journal imprints count each literal term once per note, support Chinese an
 test('journal imprints support six periods, include old notes, and do not modify state or journal filters',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'old',day:jfrom(jord(date())-400),title:'旧记',note:'独处',tags:[]}];lifeQuery='保留搜索';lifeFilter='task';");
  const before=a.json('state');a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
- assert.match(h,/心灵印记/);assert.match(h,/关键词云/);assert.match(h,/对照/);assert.match(h,/去年/);
+ assert.match(h,/人生手记/);assert.match(h,/关键词云/);assert.match(h,/对照/);assert.match(h,/去年/);
  a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/阅读 阅读 creativity/);
  a.run("imprintBack()");assert.equal(a.run('lifeQuery'),'保留搜索');assert.equal(a.run('lifeFilter'),'task');
  assert.deepEqual(a.json('state'),before);
@@ -4175,8 +4175,12 @@ test('imprints tabs display separate content, retain navigation and avoid duplic
  assert.match(h,/1 篇 · [\d,]+ 字符/);
  a.run("imprintReport('month','compare')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-compare-row/);assert.doesNotMatch(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
  a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回对照/);
- a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);
- a.run("imprintReport('year','notes')");assert.match(a.run("el('modal').innerHTML"),/journal-list/);
+ assert.deepEqual(a.json("imprintTabs.map(x=>x[1])"),['印记','对照','手记']);
+ a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);assert.equal(a.run('lifeJournalPeriod'),'month');assert.equal(a.run('lifeFiltered().length'),1);
+ a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.match(h,/返回印记/);
+ a.run("imprintReport('year','compare')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/journal-list/);
+ a.run("lifeJournal()");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
+ a.run("lifeJournal('all','all')");assert.equal(a.run('lifeFiltered().length'),2);
 });
 
 test('imprint stopwords remove conversational fragments without suppressing meaningful negative or positive themes',()=>{
@@ -4190,10 +4194,17 @@ test('imprint stopwords remove conversational fragments without suppressing mean
  assert.equal(a.run("imprintTerms('今天都不焦虑，也没有疲惫。阅读阅读。').has('都不')"),false);
  assert.equal(a.run("imprintTerms('今天都不焦虑，也没有疲惫。阅读阅读。').has('焦虑')"),true);
 });
-test('imprint entry is consistent in both journal and review and retains selected review period',()=>{
+test('journal opens imprints directly without a nested entry and review retains selected period',()=>{
  const a=app();a.run("lifeJournal()");let h=a.run("el('modal').innerHTML");
- assert.match(h,/class="ghost imprint-entry"/);assert.match(h,/imprint-entry-icon/);assert.equal((h.match(/>心灵印记</g)||[]).length,1);
+ assert.match(h,/人生手记/);assert.match(h,/imprint-tabs/);assert.doesNotMatch(h,/class="ghost imprint-entry"/);assert.ok(h.indexOf('>印记<')<h.indexOf('>对照<')&&h.indexOf('>对照<')<h.indexOf('>手记<'));
  a.run("periodReview('lastmonth','minutes','overview')");h=a.run("el('modal').innerHTML");assert.match(h,/class="ghost imprint-entry"/);assert.equal((h.match(/>心灵印记</g)||[]).length,1);
  assert.ok(h.indexOf('七境投入')<h.indexOf('>心灵印记<'));
  a.run("imprintOpen('lastmonth','review','minutes');imprintBack()");assert.match(a.run("el('modal').innerHTML"),/旅程复盘/);
+});
+
+test('circular imprints layout is deterministic, horizontal, in bounds, non-overlapping and keeps all 15 terms',()=>{
+ const a=app();a.run("var circleWords=['生命感','自由','独处','阅读','馄饨','探索','好吃','接纳','成长','平静','创造','散步','心流','陪伴','well-being'].map((term,i)=>({term,count:15-i}));");
+ const v=a.json('imprintCloudLayout(circleWords)');assert.equal(v.length,15);assert.deepEqual(v,a.json('imprintCloudLayout(circleWords)'));assert.equal(v[0].x,160);assert.equal(v[0].y,160);
+ for(const [i,w] of v.entries()){assert.ok((Math.abs(w.x-160)+w.width/2)**2+(Math.abs(w.y-160)+w.height/2)**2<=150**2);for(const q of v.slice(0,i))assert.ok(Math.abs(w.x-q.x)>=(w.width+q.width)/2||Math.abs(w.y-q.y)>=(w.height+q.height)/2);}
+ assert.equal(a.run('imprintCloudLayout([]).length'),0);
 });

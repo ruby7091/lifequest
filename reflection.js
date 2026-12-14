@@ -82,16 +82,19 @@ function lifeCard(e){
 }
 function lifeEnergyEdit(id){energyEventForm(id,true)}
 function lifeDailyNoteSave(day,note){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d||typeof note!=='string'||note.length>1000)return false;d.journeyNote=note;save();return true}
-function lifeDailyNoteEdit(day){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d)return;modal('编辑旅程随记','<p>'+esc(journalDateLabel(day))+'</p><form id="life-daily-note"><textarea name="note" rows="6" maxlength="1000" style="width:100%">'+esc(d.journeyNote||'')+'</textarea><button class="primary full" type="submit">保存随记</button><button class="ghost full" type="button" onclick="lifeJournal()">返回手记</button></form>','journal-sheet');el('life-daily-note').onsubmit=e=>{e.preventDefault();if(lifeDailyNoteSave(day,e.target.elements.note.value)){lifeJournal();toast('旅程随记已保存。')}else toast('请检查随记长度。')}}
-let lifeFilter='all',lifeQuery='',lifeJournalTag='',lifeJournalLimit=200;
-function lifeJournalSelectTag(tag){const n=libraryTagNames([tag])[0]||'';lifeJournalTag=taskTagKey(lifeJournalTag)===taskTagKey(n)?'':n;lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal()}
-function lifeJournalClearTag(){lifeJournalTag='';lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal()}
-function lifeJournalMore(){lifeJournalLimit+=200;lifeJournal()}
-function lifeFiltered(){let q=normalizeTaskName(lifeQuery),key=taskTagKey(lifeJournalTag);return lifeEntries().filter(e=>(lifeFilter==='all'||e.kind===lifeFilter||e.also===lifeFilter)&&(!key||libraryTagNames(e.tags).some(n=>taskTagKey(n)===key))&&[e.title,e.note,e.day,lifeSourceLabel(e),lifeKindLabel(e.kind),e.journeyKind==='daily'?'今日随记':'',reflectName(e.cat),...libraryTagNames(e.tags)].some(v=>normalizeTaskName(v).includes(q)))}
-function lifeJournal(filter=lifeFilter){
- const next=lifeKinds.some(x=>x[0]===filter)?filter:'all';if(next!==lifeFilter)lifeJournalLimit=200;lifeFilter=next;let rows=lifeFiltered();
+function lifeDailyNoteEdit(day){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d)return;modal('编辑旅程随记','<p>'+esc(journalDateLabel(day))+'</p><form id="life-daily-note"><textarea name="note" rows="6" maxlength="1000" style="width:100%">'+esc(d.journeyNote||'')+'</textarea><button class="primary full" type="submit">保存随记</button><button class="ghost full" type="button" onclick="lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-daily-note').onsubmit=e=>{e.preventDefault();if(lifeDailyNoteSave(day,e.target.elements.note.value)){lifeJournal(lifeFilter,lifeJournalPeriod);toast('旅程随记已保存。')}else toast('请检查随记长度。')}}
+let lifeFilter='all',lifeQuery='',lifeJournalTag='',lifeJournalLimit=200,lifeJournalPeriod='all';
+function lifeJournalSelectTag(tag){const n=libraryTagNames([tag])[0]||'';lifeJournalTag=taskTagKey(lifeJournalTag)===taskTagKey(n)?'':n;lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal(lifeFilter,lifeJournalPeriod)}
+function lifeJournalClearTag(){lifeJournalTag='';lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal(lifeFilter,lifeJournalPeriod)}
+function lifeJournalMore(){lifeJournalLimit+=200;lifeJournal(lifeFilter,lifeJournalPeriod)}
+function lifeFiltered(){let q=normalizeTaskName(lifeQuery),key=taskTagKey(lifeJournalTag),p=lifeJournalPeriod==='all'?null:imprintBounds(lifeJournalPeriod).p;return lifeEntries().filter(e=>(!p||reflectIn(e.day,p.from,p.to))&&(lifeFilter==='all'||e.kind===lifeFilter||e.also===lifeFilter)&&(!key||libraryTagNames(e.tags).some(n=>taskTagKey(n)===key))&&[e.title,e.note,e.day,lifeSourceLabel(e),lifeKindLabel(e.kind),e.journeyKind==='daily'?'今日随记':'',reflectName(e.cat),...libraryTagNames(e.tags)].some(v=>normalizeTaskName(v).includes(q)))}
+function lifeJournal(filter,mode='all'){
+ if(filter===undefined){imprintOpen('month');return}
+ const next=lifeKinds.some(x=>x[0]===filter)?filter:'all',period=imprintPeriods.some(x=>x[0]===mode)?mode:'all';if(next!==lifeFilter||period!==lifeJournalPeriod)lifeJournalLimit=200;lifeFilter=next;lifeJournalPeriod=period;let rows=lifeFiltered();
  const active=lifeJournalTag?'<div class="focus-active-filter"><button type="button" class="focus-active-tag" onclick="lifeJournalClearTag()" aria-label="取消标签筛选">#'+esc(lifeJournalTag)+' <span aria-hidden="true">×</span></button><button type="button" class="ghost" onclick="lifeJournalClearTag()">清除筛选</button></div>':'';
- modal('人生手记',imprintEntryMarkup('month','journal')+journalSearch('life-search',lifeQuery,'搜索手记、标签、日期')+reflectTabs(lifeKinds,lifeFilter,v=>"lifeJournal('"+v+"')",'life-journal-tabs')+active+'<div class="journal-toolbar flex between"><small>'+rows.length+' 条手记</small><button class="journal-action" onclick="exportLifeJournal()">'+journalIcon('export')+' 导出当前筛选</button></div><div class="journal-list">'+journalGroups(rows.slice(0,lifeJournalLimit),e=>e.day,lifeCard)+'</div>'+(!rows.length?'<p class="journal-empty">'+(lifeJournalTag||lifeQuery?'没有匹配的手记。':'暂无手记。完成活动并记录感受后，手记会自动汇集。')+'</p>':'')+(rows.length>lifeJournalLimit?'<button type="button" class="ghost full focus-archive-more" onclick="lifeJournalMore()">加载更多 · 已显示 '+lifeJournalLimit+'/'+rows.length+' 条</button>':''),'journal-sheet');el('life-search').onsubmit=e=>{e.preventDefault();lifeQuery=jtxt(new FormData(e.target).get('q'),200);lifeJournalLimit=200;lifeJournal()};
+ const tabs=reflectTabs(imprintTabs,'notes',v=>imprintAction('imprintReport',period==='all'?'month':period,v),'imprint-tabs');
+ const select='<div class="review-period-toolbar imprint-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="lifeJournal(lifeFilter,this.value)">'+[['all','全部时间'],...imprintPeriods].map(([v,n])=>'<option value="'+v+'" '+(v===period?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+ (period==='all'?'全部时间':esc(reportDateRange(imprintBounds(period).p)))+'</strong></div></div>';
+ modal('人生手记',select+tabs+journalSearch('life-search',lifeQuery,'搜索手记、标签、日期')+reflectTabs(lifeKinds,lifeFilter,v=>imprintAction('lifeJournal',v,period),'life-journal-tabs')+active+'<div class="journal-toolbar flex between"><small>'+rows.length+' 条手记</small><button class="journal-action" onclick="exportLifeJournal()">'+journalIcon('export')+' 导出当前筛选</button></div><div class="journal-list">'+journalGroups(rows.slice(0,lifeJournalLimit),e=>e.day,lifeCard)+'</div>'+(!rows.length?'<p class="journal-empty">'+(lifeJournalTag||lifeQuery?'没有匹配的手记。':'暂无手记。完成活动并记录感受后，手记会自动汇集。')+'</p>':'')+(rows.length>lifeJournalLimit?'<button type="button" class="ghost full focus-archive-more" onclick="lifeJournalMore()">加载更多 · 已显示 '+lifeJournalLimit+'/'+rows.length+' 条</button>':'')+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'journal-sheet');el('life-search').onsubmit=e=>{e.preventDefault();lifeQuery=jtxt(new FormData(e.target).get('q'),200);lifeJournalLimit=200;lifeJournal(lifeFilter,lifeJournalPeriod)};
 }
 
 /* Local journal word index: document frequency, not sentiment. */
@@ -138,10 +141,42 @@ function imprintData(mode='month',today=date(),entries=lifeEntries()){
  return {...bounds,current,prior};
 }
 function imprintAction(fn,...args){return esc(fn+'('+args.map(a=>JSON.stringify(a)).join(',')+')')}
+/* Deterministic circular packing. Measured/estimated boxes never overlap;
+ * the virtual viewBox scales with the viewport, without DOM reflow or randomness. */
+function imprintCloudLayout(ranked){
+ const words=ranked.slice(0,15),max=words[0]?.count||1,cx=160,cy=160,radius=150;
+ if(!words.length)return [];
+ let context=null;try{context=document.createElement('canvas').getContext('2d')}catch{}
+ const measure=(term,size)=>{
+  if(context){context.font='550 '+size+'px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';return Math.ceil(context.measureText(term).width)+8}
+  return Math.ceil(Array.from(term).reduce((n,c)=>n+(/[\p{Script=Han}]/u.test(c)?1:0.83),0)*size)+8;
+ };
+ const candidates=[];for(let y=-144;y<=144;y+=4)for(let x=-144;x<=144;x+=4){if(x*x+y*y<radius*radius)candidates.push({x:cx+x,y:cy+y,d:x*x+y*y,a:Math.atan2(y,x)})}
+ candidates.sort((a,b)=>a.d-b.d||a.a-b.a);
+ for(const scale of [1,.93,.86,.79,.72,.65,.58,.51,.44,.37,.30]){
+  const placed=[];
+  for(const [i,w] of words.entries()){
+   let size=Math.max(7,Math.round((16+19*Math.sqrt(w.count/max))*scale));
+   while(size>7&&measure(w.term,size)>270)size--;
+   const width=measure(w.term,size),height=Math.ceil(size*1.28)+6;
+   const spot=candidates.find(c=>{
+    if((Math.abs(c.x-cx)+width/2)**2+(Math.abs(c.y-cy)+height/2)**2>radius*radius)return false;
+    return placed.every(v=>Math.abs(c.x-v.x)>=(width+v.width)/2+2||Math.abs(c.y-v.y)>=(height+v.height)/2+2);
+   });
+   if(!spot)break;
+   placed.push({...w,i,size,width,height,x:spot.x,y:spot.y});
+  }
+  if(placed.length===words.length)return placed;
+ }
+ // Extremely long words still remain accessible via a readable, centered list.
+ return words.map((w,i)=>({...w,i,size:12,width:Math.min(300,measure(w.term,12)),height:18,x:160,y:25+i*19}));
+}
 function imprintCloud(r){
- const max=r.current.ranked[0]?.count||1;
- const words=r.current.ranked.slice(0,15).map((w,i)=>'<button type="button" class="ghost imprint-word" style="--imprint-size:'+Math.round(14+16*Math.sqrt(w.count/max))+'px;--imprint-tone:'+['var(--green)','var(--ink)','var(--muted)'][i%3]+'" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="'+imprintAction('imprintDetail',r.mode,w.term,false,30,'imprints')+'">'+esc(w.term)+'</button>').join('');
- return words?'<div class="imprint-cloud">'+words+'</div><p class="imprint-hint">点击词语，重温相关手记</p>':'<p class="muted imprint-hint">暂未提取到关键词。无需补录。</p>';
+ const layout=imprintCloudLayout(r.current.ranked);
+ if(!layout.length)return '<p class="muted imprint-hint">暂未提取到关键词。无需补录。</p>';
+ const minY=Math.min(...layout.map(w=>w.y-w.height/2)),maxY=Math.max(...layout.map(w=>w.y+w.height/2)),height=Math.max(104,Math.ceil(maxY-minY+24)),top=(minY+maxY-height)/2;
+ const words=layout.map(w=>{const action=imprintAction('imprintDetail',r.mode,w.term,false,30,'imprints'),tone=['var(--green)','var(--ink)','var(--muted)'][w.i%3];return '<g class="imprint-word" role="button" tabindex="0" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="'+action+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.dispatchEvent(new MouseEvent(\'click\',{bubbles:true}));}"><rect x="'+(w.x-w.width/2)+'" y="'+(w.y-w.height/2)+'" width="'+w.width+'" height="'+w.height+'" rx="5" fill="transparent"/><text x="'+w.x+'" y="'+w.y+'" font-size="'+w.size+'" font-weight="550" text-anchor="middle" dominant-baseline="central" fill="'+tone+'">'+esc(w.term)+'</text></g>'}).join('');
+ return '<div class="imprint-cloud"><svg class="imprint-cloud-svg" viewBox="0 '+top+' 320 '+height+'" role="group" aria-label="关键词云" xmlns="http://www.w3.org/2000/svg">'+words+'</svg></div><p class="imprint-hint">点击词语，重温相关手记</p>';
 }
 function imprintCompareMarkup(r){
  const a=r.current,b=r.prior,terms=[...new Set([...a.ranked.slice(0,8).map(w=>w.term),...b.ranked.slice(0,8).map(w=>w.term)])];
@@ -158,30 +193,29 @@ let imprintReturn=null;
 function imprintOpen(mode='month',origin='journal',metric='minutes'){
  imprintReturn=origin==='review'?{mode,metric}:null;imprintReport(mode);
 }
-function imprintBack(){if(imprintReturn){const {mode,metric}=imprintReturn;imprintReturn=null;periodReview(mode,metric,'overview')}else lifeJournal()}
-function imprintReport(mode='month',tab='imprints',limit=30){
+function imprintBack(){if(imprintReturn){const {mode,metric}=imprintReturn;imprintReturn=null;periodReview(mode,metric,'overview')}else lifeJournal(lifeFilter,lifeJournalPeriod)}
+function imprintReport(mode='month',tab='imprints'){
+ if(tab==='notes'){lifeJournal(lifeFilter,mode);return}
  if(!imprintTabs.some(x=>x[0]===tab))tab='imprints';
  const r=imprintData(mode),rows=r.current.rows,total=rows.length;
- limit=Math.max(30,Math.floor(Number(limit)||30));
  const chars=rows.reduce((n,row)=>n+Array.from(row.note.replace(/\s/gu,'')).length,0);
  const select='<div class="review-period-toolbar imprint-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="imprintReport(this.value,\''+tab+'\')">'+imprintPeriods.map(([v,n])=>'<option value="'+v+'" '+(v===r.mode?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+esc(reportDateRange(r.p))+'</strong><small>'+total+' 篇 · '+chars.toLocaleString('zh-CN')+' 字符</small></div></div>';
  const tabs=reflectTabs(imprintTabs,tab,v=>imprintAction('imprintReport',r.mode,v),'imprint-tabs');
- const notes=()=>'<div class="journal-list">'+journalGroups(rows.slice(0,limit),e=>e.day,lifeCard)+'</div>'+(!total?'<p class="muted imprint-hint">本期暂无手记。</p>':'')+(total>limit?'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',r.mode,'notes',limit+30)+'">加载更多 · '+limit+'/'+total+'</button>':'');
- const content=tab==='compare'?imprintCompareMarkup(r):tab==='notes'?notes():imprintCloud(r);
+ const content=tab==='compare'?imprintCompareMarkup(r):imprintCloud(r);
  const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云按包含该词的手记篇数决定字号；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
- modal('心灵印记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+'<button class="ghost full" type="button" onclick="imprintBack()">返回 ›</button>','review-report-sheet');
+ modal('人生手记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'journal-sheet');
 }
 function imprintDetail(mode,term,prior=false,limit=30,tab=prior?'compare':'imprints'){
- if(!imprintTabs.some(x=>x[0]===tab))tab='imprints';
+ if(tab!=='compare')tab='imprints';
  const r=imprintData(mode),index=prior?r.prior:r.current,p=prior?r.previous:r.p,rows=index.byTerm.get(term)||[];
  limit=Math.max(30,Math.floor(Number(limit)||30));
  const heading='<div class="imprint-detail-heading"><h3>'+esc(term)+'</h3><small>'+esc(reportDateRange(p))+' · '+rows.length+' 篇相关手记</small></div>';
  const more=rows.length>limit?'<button class="ghost full" type="button" onclick="'+imprintAction('imprintDetail',r.mode,term,prior,limit+30,tab)+'">加载更多 · '+limit+'/'+rows.length+'</button>':'';
- modal('心灵印记',heading+'<div class="journal-list">'+journalGroups(rows.slice(0,limit),e=>e.day,lifeCard)+'</div>'+more+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',r.mode,tab)+'">返回'+(tab==='compare'?'对照':'印记')+'</button>','journal-sheet');
+ modal('人生手记',heading+'<div class="journal-list">'+journalGroups(rows.slice(0,limit),e=>e.day,lifeCard)+'</div>'+more+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',r.mode,tab)+'">返回'+(tab==='compare'?'对照':'印记')+'</button>','journal-sheet');
 }
 function lifeSaveNote(id,data){let old=id?state.lifeNotes.find(n=>n.id===id):null;if(id&&!old)return false;let day=data.day,note=String(data.note||'').trim(),title=String(data.title||'').trim().slice(0,100)||'随笔',tags=canonicalTags(data.tags||[]),cat=data.cat===null||data.cat===''?null:Number(data.cat);if(!Number.isFinite(jord(day))||day>date()||!note||note.length>10000||tags.length>12||tags.join('，').length>300||cat!==null&&(!Number.isInteger(cat)||cat<0||cat>6))return false;rememberTags(tags,old?.tags);let v={day,title,note,tags,cat,time:old?old.time:day===date()?Date.now():null};if(old)Object.assign(old,v);else state.lifeNotes.push({id:uid(),...v});save();return true}
-function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+'<button class="primary full">保存随笔</button>'+(id?'<button class="ghost full" type="button" onclick="lifeDeleteNote(\''+id+'\')">删除随笔</button>':'')+'<button class="ghost full" type="button" onclick="lifeJournal()">返回手记</button></form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){lifeJournal();toast('随笔已保存。')}else toast('请检查日期与正文。')}}
-function lifeDeleteNote(id){if(!confirm('删除这篇随笔？'))return;state.lifeNotes=state.lifeNotes.filter(n=>n.id!==id);save();lifeJournal()}
+function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+'<button class="primary full">保存随笔</button>'+(id?'<button class="ghost full" type="button" onclick="lifeDeleteNote(\''+id+'\')">删除随笔</button>':'')+'<button class="ghost full" type="button" onclick="lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){lifeJournal(lifeFilter,lifeJournalPeriod);toast('随笔已保存。')}else toast('请检查日期与正文。')}}
+function lifeDeleteNote(id){if(!confirm('删除这篇随笔？'))return;state.lifeNotes=state.lifeNotes.filter(n=>n.id!==id);save();lifeJournal(lifeFilter,lifeJournalPeriod)}
 function lifeRhythmEdit(day){let d=state.rhythm.days[day];if(!d||!Number.isFinite(jord(day)))return;modal('编辑身心感受','<p>'+esc(day)+'</p><form id="life-rhythm"><textarea name="note" rows="5" maxlength="300" style="width:100%">'+esc(d.notes||'')+'</textarea><button class="primary full">保存感受</button></form>');el('life-rhythm').onsubmit=e=>{e.preventDefault();d.notes=jtxt(e.target.elements.note.value,300);d.stateRecordedAt=Date.now();save();lifeJournal()}}
 function lifeMarkdown(rows=lifeFiltered()){return '# 七境 · 人生手记\n\n'+rows.map(e=>'## '+e.day+' · '+e.title+'\n\n来源：'+lifeSourceLabel(e)+(e.also?' / 专注':'')+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?' · '+state.cats[e.cat]:'')+'\n\n'+(libraryTagNames(e.tags).length?'标签：'+libraryTagNames(e.tags).map(n=>'#'+n).join(' ')+'\n\n':'')+e.note+'\n\n').join('')}
 function exportLifeJournal(){let u=URL.createObjectURL(new Blob([lifeMarkdown()],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='lifequest-journal-'+date()+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
@@ -393,7 +427,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const bars='<div class="journal-card review-elements"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+(total?'<div class="review-share-track">'+c.values.filter(v=>v[metric]>0).map(v=>'<i data-element="'+v.cat+'" style="width:'+v[metric]/total*100+'%"></i>').join('')+'</div>':'<p class="muted">暂无该指标记录。</p>')+c.values.filter(v=>v.cat<7||v[metric]>0||prev.values[v.cat][metric]>0).map(v=>'<div class="review-element-line"><span><i style="background:'+(reflectColors[v.cat]||'#a0a0a0')+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?jf(v[metric]/total*100)+'%':'—')+'</small><small>'+(validCompare?reviewDelta(metric==='minutes'?v[metric]/60:v[metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],metric==='minutes'?' h':metric==='xp'?' XP':' 项'):'—')+'</small></div>').join('')+'<small>占比仅基于已记录数据，不代表全天或生活平衡。</small></div>';
  const energy='<div class="journal-card review-energy"><h3>能量与节律</h3><div class="reflect-summary review-overview"><div><small>平均起始</small><strong>'+(r.energy.initial===null?'—':r.energy.initial+' EP')+'</strong></div><div><small>平均记录剩余</small><strong>'+(r.energy.end===null?'—':r.energy.end+' EP')+'</strong></div></div>'+(r.energy.known?reflectEnergyChart({rows:r.daily}):'<p class="muted">暂无已保存的每日能量预算。</p>')+'<div class="reflect-legend"><span>● 起始能量</span><span>● 记录剩余</span></div><div class="reflect-summary review-main-summary"><div><small>活动恢复</small><strong class="ep-positive">'+reviewEnergyText(r.energy.recovery)+'</strong></div><div><small>活动消耗</small><strong class="ep-negative">'+reviewEnergyText(-r.energy.drain)+'</strong></div><div><small>曾超支</small><strong>'+r.energy.overdraw+' / '+r.energy.known+' 天</strong></div></div><div class="statline"><span>状态校准 · '+r.energy.calibrationCount+' 次</span><strong>'+reviewEnergyText(r.energy.calibration)+'</strong></div></div>';
  const insights='<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+deepReviewInsightMarkup(r)+'</div>';
- const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal()">查看人生手记 ›</button></details>';
+ const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal(\'all\')">查看人生手记 ›</button></details>';
  const go=t=>"periodReview('"+r.mode+"','"+metric+"','"+t+"')";
  const kind=r.mode.endsWith('month')?'month':'week',note=deepReviewGet(kind,p.from);
  const sorted=c.values.filter(v=>v.minutes>0).slice().sort((a,b)=>b.minutes-a.minutes),share=c.totalMinutes?'<div class="review-share-track">'+c.values.filter(v=>v.minutes>0).map(v=>'<i data-element="'+v.cat+'" style="width:'+v.minutes/c.totalMinutes*100+'%"></i>').join('')+'</div><small>主要投入：'+sorted.slice(0,3).map(v=>esc(reflectName(v.cat))).join(' · ')+'</small>':'<small>暂无明确时长记录。</small>';
