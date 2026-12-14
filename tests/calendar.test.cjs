@@ -4153,7 +4153,7 @@ test('journal imprints support six periods, include old notes, and do not modify
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'old',day:jfrom(jord(date())-400),title:'旧记',note:'独处',tags:[]}];lifeQuery='保留搜索';lifeFilter='task';");
  const before=a.json('state');a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
  assert.match(h,/人生手记/);assert.match(h,/关键词云/);assert.match(h,/对照/);assert.match(h,/去年/);
- a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/阅读 阅读 creativity/);
+ a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/<mark class="imprint-marker">阅读<\/mark> <mark class="imprint-marker">阅读<\/mark> creativity/);
  a.run("imprintBack()");assert.equal(a.run('lifeQuery'),'保留搜索');assert.equal(a.run('lifeFilter'),'task');
  assert.deepEqual(a.json('state'),before);
  assert.equal(a.run("imprintBounds('year','2026-12-14').p.from"),'2026-01-01');
@@ -4177,7 +4177,7 @@ test('imprints tabs display separate content, retain navigation and avoid duplic
  a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回对照/);
  assert.deepEqual(a.json("imprintTabs.map(x=>x[1])"),['印记','对照','手记']);
  a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);assert.equal(a.run('lifeJournalPeriod'),'month');assert.equal(a.run('lifeFiltered().length'),1);
- a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.match(h,/返回印记/);
+ a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/<mark class="imprint-marker">阅读<\/mark> <mark class="imprint-marker">阅读<\/mark> creativity/);assert.match(h,/返回印记/);
  a.run("imprintReport('year','compare')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/journal-list/);
  a.run("lifeJournal()");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
  a.run("lifeJournal('all','all')");assert.equal(a.run('lifeFiltered().length'),2);
@@ -4207,4 +4207,33 @@ test('circular imprints layout is deterministic, horizontal, in bounds, non-over
  const v=a.json('imprintCloudLayout(circleWords)');assert.equal(v.length,15);assert.deepEqual(v,a.json('imprintCloudLayout(circleWords)'));assert.equal(v[0].x,160);assert.equal(v[0].y,160);
  for(const [i,w] of v.entries()){assert.ok((Math.abs(w.x-160)+w.width/2)**2+(Math.abs(w.y-160)+w.height/2)**2<=150**2);for(const q of v.slice(0,i))assert.ok(Math.abs(w.x-q.x)>=(w.width+q.width)/2||Math.abs(w.y-q.y)>=(w.height+q.height)/2);}
  assert.equal(a.run('imprintCloudLayout([]).length'),0);
+});
+
+
+test('imprint marker uses exact shared spans, avoids overlapping Chinese phrases, and preserves line breaks',()=>{
+ const a=app(),raw='🌱越来越享受独处。\n\n孤独处境；独处！自我接纳，接纳。';
+ a.run('var markerRaw='+JSON.stringify(raw));
+ const spans=a.json("imprintSpans(markerRaw).filter(x=>x.term==='独处')");assert.equal(spans.length,2);assert.deepEqual(spans.map(x=>raw.slice(x.start,x.end)),['独处','独处']);assert.equal(spans[0].start,raw.indexOf('独处'));assert.equal(spans[1].start,raw.lastIndexOf('独处'));
+ assert.equal(a.run("imprintHighlightedNote(markerRaw,'独处')"),'🌱越来越享受<mark class="imprint-marker">独处</mark>。\n\n孤独处境；<mark class="imprint-marker">独处</mark>！自我接纳，接纳。');
+ assert.equal(a.run("imprintHighlightedNote('自我接纳，接纳。','接纳')"),'自我接纳，<mark class="imprint-marker">接纳</mark>。');
+ assert.equal(a.run("imprintHighlightedNote('孤独处境','独处')"),'孤独处境');
+ assert.equal(a.run("imprintTerms('孤独处境').has('独处')"),false);
+ assert.equal(a.run("imprintHighlightedNote('独\\n处','独处')"),'独\n处');
+});
+test('imprint marker preserves original casing and normalization, avoids partial words, and escapes all original text',()=>{
+ const a=app();
+ assert.equal(a.run("imprintHighlightedNote('Read bread reading READ Ｒｅａｄ read2 reread <read> & read','read')"),'<mark class="imprint-marker">Read</mark> bread reading <mark class="imprint-marker">READ</mark> <mark class="imprint-marker">Ｒｅａｄ</mark> read2 reread &lt;<mark class="imprint-marker">read</mark>&gt; &amp; <mark class="imprint-marker">read</mark>');
+ assert.equal(a.run("imprintHighlightedNote('well-being and wellbeing','well-being')"),'<mark class="imprint-marker">well-being</mark> and wellbeing');
+ assert.equal(a.run("imprintHighlightedNote('cafe\\u0301 cafe','cafe')"),'cafe\u0301 <mark class="imprint-marker">cafe</mark>');
+ assert.equal(a.run("imprintHighlightedNote('😀 ﬁne fine','fine')"),'😀 <mark class="imprint-marker">ﬁne</mark> <mark class="imprint-marker">fine</mark>');
+ assert.equal(a.run("imprintHighlightedNote('<img src=x onerror=alert(1)>','独处')"),'&lt;img src=x onerror=alert(1)&gt;');
+});
+test('marker appears only in keyword detail, both periods; plain notes and state stay unchanged',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'独处。\\n\\n独处。',tags:[]},{id:'prior',day:reviewPrevious(reflectPeriod('month',date()),'month').from,title:'旧记',note:'独处',tags:[]}];");
+ const before=a.json('state');
+ a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,2);assert.match(h,/<\/mark>。\n\n<mark/);
+ a.run("imprintDetail('month','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,1);assert.match(h,/返回对照/);
+ a.run("lifeJournal('all','all')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/imprint-marker/);assert.match(h,/独处。\n\n独处。/);assert.doesNotMatch(a.run('lifeMarkdown()'),/imprint-marker/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-note\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);assert.match(css,/\.journal-note \.imprint-marker\{[^}]*display:inline[^}]*var\(--accent-border\)[^}]*-webkit-box-decoration-break:clone;box-decoration-break:clone/);
+ assert.deepEqual(a.json('state'),before);
 });
