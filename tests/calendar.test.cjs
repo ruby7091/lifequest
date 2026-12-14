@@ -4254,8 +4254,8 @@ test('imprint comparison keeps current or previous recorded terms visible and di
 test('keyword detail has one visible top return control preserving source period and tab',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'独处',tags:[]}];");
  a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");
- assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
+ assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('imprint-detail-heading')&&h.indexOf('imprint-detail-heading')<h.indexOf('imprint-detail-back'));assert.match(h,/<span>印记<\/span><\/button>/);assert.match(h,/aria-label="返回印记"/);assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
  a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
  assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:flex-end/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:space-between/);assert.doesNotMatch(css.match(/\.imprint-detail-nav\{[^}]*\}/)[0],/border-bottom/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
 });
