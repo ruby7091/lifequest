@@ -9,13 +9,13 @@ function reflectMinutes(v){return Number.isFinite(v)&&v>0?v:0}
 function reflectActivityRows(from,to){
  let logs=state.log.filter(l=>reflectIn(l.date,from,to)),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
- for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task'})}
- for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus'})}
- for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey'})}
- for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity'})}
+ for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',name:l.text||'未命名任务'})}
+ for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',name:focusRecordTitle(l)})}
+ for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',name:p.name||'长期旅程'})}
+ for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',name:b.name||'行为记录'})}
  // Timed energy events are independently recorded activities. A behavior projection is not an extra activity.
  // Point events and calibration have no duration; do not infer a category from behavior tags.
- for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event'})}
+ for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event',name:l.text||'能量事件'})}
  return {rows,missing,logs}
 }
 function reflectElements(from,to){let {rows,missing,logs}=reflectActivityRows(from,to),values=Array.from({length:8},(_,cat)=>({cat,minutes:0,xp:0,tasks:0,activities:0}));for(const r of rows){let v=values[r.cat];v.minutes+=r.minutes;v.activities++;if(r.source==='task')v.tasks++}for(const l of logs)if(Number.isFinite(l.xp)&&l.xp>0)values[reflectCat(l.cat)].xp+=l.xp;return {values,missing,totalMinutes:values.reduce((s,x)=>s+x.minutes,0),totalXP:values.reduce((s,x)=>s+x.xp,0),totalTasks:values.reduce((s,x)=>s+x.tasks,0)}}
@@ -377,6 +377,11 @@ function livingActivitySummary(rows,cat){
  const rs=rows.filter(r=>r.cat===cat&&r.minutes>0);
  return {minutes:rs.reduce((n,r)=>n+r.minutes,0),days:[...new Set(rs.map(r=>r.day))].sort()};
 }
+function livingActivityChanges(current,prior,cat){
+ const group=rows=>{const m=new Map();for(const r of rows){if(r.cat!==cat||r.minutes<=0)continue;const name=String(r.name||'未命名活动').trim()||'未命名活动',key=normalizeTaskName(name);const g=m.get(key)||{name,minutes:0};g.minutes+=r.minutes;m.set(key,g)}return m};
+ const now=group(current),before=group(prior);
+ return [...now].filter(([k])=>before.has(k)).map(([k,v])=>({name:v.name,now:v.minutes,before:before.get(k).minutes})).filter(v=>v.now!==v.before).sort((a,b)=>Math.abs(b.now-b.before)-Math.abs(a.now-a.before)).slice(0,3);
+}
 function livingObservation(kind,title,body,evidence,note){
  return {kind,title,body,evidence,note};
 }
@@ -413,10 +418,11 @@ function livingReviewObservations(r,today=date()){
   if(changes.length){
    const x=changes[0],delta=x.now.minutes-x.before.minutes,y=changes.find(v=>(v.now.minutes-v.before.minutes)*delta<0),show=[x,...(y?[y]:[])];
    const label=v=>reflectName(v.cat)+'记录'+(v.now.minutes>v.before.minutes?'增加':'减少');
-   out.push(livingObservation('生活结构',show.map(label).join('，'),show.map(v=>reflectName(v.cat)+'记录时长比前一同期'+(v.now.minutes>v.before.minutes?'多':'少')+livingMinutes(Math.abs(v.now.minutes-v.before.minutes))).join('；')+'。',show.flatMap(v=>[reflectName(v.cat)+'：'+livingMinutes(v.before.minutes)+' → '+livingMinutes(v.now.minutes),...v.now.days.map(day=>day+' · '+reflectName(v.cat)+' '+livingMinutes(current.filter(a=>a.cat===v.cat&&a.day===day).reduce((n,a)=>n+a.minutes,0)))]),'本期变化 · 等长日历周期，仅比较两期均有正时长的元素；不代表真实总投入或相互挤压。'));
+   out.push(livingObservation('生活结构',show.map(label).join('，'),show.map(v=>{const acts=livingActivityChanges(current,prior,v.cat);return reflectName(v.cat)+'记录时长比前一同期'+(v.now.minutes>v.before.minutes?'多':'少')+livingMinutes(Math.abs(v.now.minutes-v.before.minutes))+(acts.length?'（如 '+acts[0].name+' '+(acts[0].now>acts[0].before?'增加':'减少')+livingMinutes(Math.abs(acts[0].now-acts[0].before))+'）':'')}).join('；')+'。',show.flatMap(v=>[reflectName(v.cat)+'：'+livingMinutes(v.before.minutes)+' → '+livingMinutes(v.now.minutes),...livingActivityChanges(current,prior,v.cat).map(a=>a.name+'：'+livingMinutes(a.before)+' → '+livingMinutes(a.now)),...v.now.days.map(day=>day+' · '+reflectName(v.cat)+' '+livingMinutes(current.filter(a=>a.cat===v.cat&&a.day===day).reduce((n,a)=>n+a.minutes,0)))]),'本期变化 · 等长日历周期，仅比较两期均有正时长的元素；不代表真实总投入或相互挤压。'));
   }
-  const freq=cats.filter(x=>x.now.days.length>x.before.days.length).sort((a,b)=>(b.now.days.length-b.before.days.length)-(a.now.days.length-a.before.days.length))[0];
-  if(freq)out.push(livingObservation('自然生长',reflectName(freq.cat)+'在记录中出现得更频繁','本期有 '+freq.now.days.length+' 天记录了该元素的正时长活动，前一同期为 '+freq.before.days.length+' 天。',[...freq.now.days.map(d=>'本期 · '+d),...freq.before.days.map(d=>'前期 · '+d)],'本期变化 · 没有记录不等于没有活动；不是经验或成长评分。'));
+  const frequency=rows=>{const m=new Map();for(const r of rows){if(r.cat>=7||r.minutes<=0)continue;const name=String(r.name||'未命名活动'),key=JSON.stringify([r.cat,normalizeTaskName(name)]),g=m.get(key)||{name,cat:r.cat,days:new Set()};g.days.add(r.day);m.set(key,g)}return m};
+  const now=frequency(current),before=frequency(prior),freq=[...now].filter(([k,v])=>before.has(k)&&v.days.size>before.get(k).days.size).map(([k,v])=>({name:v.name,now:[...v.days].sort(),before:[...before.get(k).days].sort()})).sort((a,b)=>(b.now.length-b.before.length)-(a.now.length-a.before.length))[0];
+  if(freq)out.push(livingObservation('自然生长',freq.name+'在记录中出现得更频繁','本期有 '+freq.now.length+' 天记录了这项活动，前一同期为 '+freq.before.length+' 天。',[...freq.now.map(d=>'本期 · '+d),...freq.before.map(d=>'前期 · '+d)],'本期变化 · 没有记录不等于没有活动；不是经验或成长评分。'));
  }
  const reliable=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').filter(g=>g.count>=3&&g.average!==0&&Math.max(g.recovery,g.drain)>=Math.ceil(g.count*2/3)).sort((a,b)=>Math.abs(b.average)-Math.abs(a.average)||b.count-a.count);
  const e=reliable[0];
@@ -426,7 +432,7 @@ function livingReviewObservations(r,today=date()){
  }
  const z=livingResonance(r.p,today);
  if(z){
-  const a=reflectName(z.a),b=reflectName(z.b),dayType=z.weekend?'周末':'工作日历中的周一至周五';
+  const a=reflectName(z.a),b=reflectName(z.b),dayType=z.weekend?'周末':'周一至周五';
   out.push(livingObservation('元素共鸣',a+'与'+b+'的记录时长呈'+(z.delta>0?'同向':'反向')+'变化','近30天的'+dayType+'中，在两种元素都留有正时长记录的日期，'+a+'记录较多的一组，'+b+'平均为 '+livingMinutes(z.high)+'；较少组为 '+livingMinutes(z.low)+'。',[z.from+' — '+z.end,'较多组 · '+z.hi.length+' 天',...z.hi.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y)),'较少组 · '+z.lo.length+' 天',...z.lo.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y))],'探索性关联 · 每组至少5天，仅比较双侧有记录日；多组筛选、记录偏差与其他因素均可能影响结果，不代表因果。'));
  }
  if(!out.some(o=>o.kind==='自然生长')){
