@@ -141,10 +141,42 @@ function imprintData(mode='month',today=date(),entries=lifeEntries()){
  return {...bounds,current,prior};
 }
 function imprintAction(fn,...args){return esc(fn+'('+args.map(a=>JSON.stringify(a)).join(',')+')')}
+/* Deterministic circular packing. Measured/estimated boxes never overlap;
+ * the virtual viewBox scales with the viewport, without DOM reflow or randomness. */
+function imprintCloudLayout(ranked){
+ const words=ranked.slice(0,15),max=words[0]?.count||1,cx=160,cy=160,radius=150;
+ if(!words.length)return [];
+ let context=null;try{context=document.createElement('canvas').getContext('2d')}catch{}
+ const measure=(term,size)=>{
+  if(context){context.font='550 '+size+'px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';return Math.ceil(context.measureText(term).width)+8}
+  return Math.ceil(Array.from(term).reduce((n,c)=>n+(/[\p{Script=Han}]/u.test(c)?1:0.83),0)*size)+8;
+ };
+ const candidates=[];for(let y=-144;y<=144;y+=4)for(let x=-144;x<=144;x+=4){if(x*x+y*y<radius*radius)candidates.push({x:cx+x,y:cy+y,d:x*x+y*y,a:Math.atan2(y,x)})}
+ candidates.sort((a,b)=>a.d-b.d||a.a-b.a);
+ for(const scale of [1,.93,.86,.79,.72,.65,.58,.51,.44,.37,.30]){
+  const placed=[];
+  for(const [i,w] of words.entries()){
+   let size=Math.max(7,Math.round((16+19*Math.sqrt(w.count/max))*scale));
+   while(size>7&&measure(w.term,size)>270)size--;
+   const width=measure(w.term,size),height=Math.ceil(size*1.28)+6;
+   const spot=candidates.find(c=>{
+    if((Math.abs(c.x-cx)+width/2)**2+(Math.abs(c.y-cy)+height/2)**2>radius*radius)return false;
+    return placed.every(v=>Math.abs(c.x-v.x)>=(width+v.width)/2+2||Math.abs(c.y-v.y)>=(height+v.height)/2+2);
+   });
+   if(!spot)break;
+   placed.push({...w,i,size,width,height,x:spot.x,y:spot.y});
+  }
+  if(placed.length===words.length)return placed;
+ }
+ // Extremely long words still remain accessible via a readable, centered list.
+ return words.map((w,i)=>({...w,i,size:12,width:Math.min(300,measure(w.term,12)),height:18,x:160,y:25+i*19}));
+}
 function imprintCloud(r){
- const max=r.current.ranked[0]?.count||1;
- const words=r.current.ranked.slice(0,15).map((w,i)=>'<button type="button" class="ghost imprint-word" style="--imprint-size:'+Math.round(14+16*Math.sqrt(w.count/max))+'px;--imprint-tone:'+['var(--green)','var(--ink)','var(--muted)'][i%3]+'" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="'+imprintAction('imprintDetail',r.mode,w.term,false,30,'imprints')+'">'+esc(w.term)+'</button>').join('');
- return words?'<div class="imprint-cloud">'+words+'</div><p class="imprint-hint">点击词语，重温相关手记</p>':'<p class="muted imprint-hint">暂未提取到关键词。无需补录。</p>';
+ const layout=imprintCloudLayout(r.current.ranked);
+ if(!layout.length)return '<p class="muted imprint-hint">暂未提取到关键词。无需补录。</p>';
+ const minY=Math.min(...layout.map(w=>w.y-w.height/2)),maxY=Math.max(...layout.map(w=>w.y+w.height/2)),height=Math.max(104,Math.ceil(maxY-minY+24)),top=(minY+maxY-height)/2;
+ const words=layout.map(w=>{const action=imprintAction('imprintDetail',r.mode,w.term,false,30,'imprints'),tone=['var(--green)','var(--ink)','var(--muted)'][w.i%3];return '<g class="imprint-word" role="button" tabindex="0" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="'+action+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.dispatchEvent(new MouseEvent(\'click\',{bubbles:true}));}"><rect x="'+(w.x-w.width/2)+'" y="'+(w.y-w.height/2)+'" width="'+w.width+'" height="'+w.height+'" rx="5" fill="transparent"/><text x="'+w.x+'" y="'+w.y+'" font-size="'+w.size+'" font-weight="550" text-anchor="middle" dominant-baseline="central" fill="'+tone+'">'+esc(w.term)+'</text></g>'}).join('');
+ return '<div class="imprint-cloud"><svg class="imprint-cloud-svg" viewBox="0 '+top+' 320 '+height+'" role="group" aria-label="关键词云" xmlns="http://www.w3.org/2000/svg">'+words+'</svg></div><p class="imprint-hint">点击词语，重温相关手记</p>';
 }
 function imprintCompareMarkup(r){
  const a=r.current,b=r.prior,terms=[...new Set([...a.ranked.slice(0,8).map(w=>w.term),...b.ranked.slice(0,8).map(w=>w.term)])];
