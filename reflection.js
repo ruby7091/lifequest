@@ -2,20 +2,44 @@
 'use strict';
 const reflectColors=['#b49a60','#78916e','#6f9bab','#bd826c','#a38b70','#51485f','#72998f'];
 function reflectCat(n){return Number.isInteger(n)&&n>=0&&n<7?n:7}
-function reflectName(i){return reflectCat(i)===7?'未归属':state.cats[i]}
+function reflectName(i){return reflectCat(i)===7?'未分类':state.cats[i]}
 function reflectPeriod(mode='week',today=date()){let n=jord(today),w=jord(bweek(today)),month=today.slice(0,7)+'-01';if(mode==='lastweek')return {from:jfrom(w-7),to:jfrom(w-1),label:'上周'};if(mode==='month')return {from:month,to:today,label:'本月'};if(mode==='lastmonth'){let end=jfrom(jord(month)-1);return {from:end.slice(0,7)+'-01',to:end,label:'上月'}}return {from:jfrom(w),to:jfrom(n),label:'本周'}}
 function reflectIn(day,from,to){return typeof day==='string'&&day>=from&&day<=to&&Number.isFinite(jord(day))}
 function reflectMinutes(v){return Number.isFinite(v)&&v>0?v:0}
-function reflectActivityRows(from,to,includeNames=false){
+// Only recorded, demonstrably contiguous intervals can be used for overlap accounting.
+function reflectActualRange(l){
+ let p=l.type==='task'?recordedActual(l):l.type==='focus'&&Number.isFinite(l.sessionStartedAt)&&Number.isFinite(l.sessionEndedAt)?{start:l.sessionStartedAt,end:l.sessionEndedAt}:null;
+ if(!p||!reflectMinutes(l.minutes)||date(p.start)!==l.date||Math.floor(p.end/60000)-Math.floor(p.start/60000)!==l.minutes)return null;
+ return [Math.floor(p.start/60000),Math.floor(p.end/60000)];
+}
+function reflectActivityRows(from,to,includeNames=false,includePoints=false){
  let logs=state.log.filter(l=>reflectIn(l.date,from,to)),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
+ const add=(cat,day,minutes,source,name,record,range=null)=>{const row={cat:reflectCat(cat),day,minutes,source,rawMinutes:minutes,range,recordTime:Number.isFinite(record?.time)?record.time:null,id:record?.id||'',...(includeNames?{name}: {})};rows.push(row);return row};
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
- for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',...(includeNames?{name:l.text||'未命名任务'}:{})})}
- for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',...(includeNames?{name:focusRecordTitle(l)}:{})})}
- for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeNames?{name:p.name||'长期旅程'}:{})})}
- for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeNames?{name:b.name||'行为记录'}:{})})}
- // Timed energy events are independently recorded activities. A behavior projection is not an extra activity.
- // Point events and calibration have no duration; do not infer a category from behavior tags.
- for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event',...(includeNames?{name:l.text||'能量事件'}:{})})}
+ for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;let range=reflectActualRange(l);if(!range&&!l.minutes&&linked.length===1)range=reflectActualRange(linked[0]);add(l.cat,l.date,mins,'task',l.text||'未命名任务',l,range)}
+ for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;add(l.cat,l.date,mins,'focus',focusRecordTitle(l),l,reflectActualRange(l))}
+ for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;add(p.cat,r.day,mins,'journey',p.name||'长期旅程',r)}
+ for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;add(b.cat,e.day,mins,'activity',b.name||'行为记录',e)}
+ const timed=new Map(),events=new Map();
+ for(const row of rows)if(row.range){if(!timed.has(row.day))timed.set(row.day,[]);timed.get(row.day).push(row)}
+ for(const l of logs)if(l.type==='energy_event'){
+  let mins=reflectMinutes(energyEventDuration(l));
+  if(!mins){if(includePoints)add(l.cat,l.date,0,'energy_event',l.text||'能量事件',l);continue}
+  const row=add(l.cat,l.date,mins,'energy_event',l.text||'能量事件',l,[Math.floor(energyEventStart(l)/60000),Math.floor(l.time/60000)]);
+  row.minutes=0;if(!events.has(row.day))events.set(row.day,[]);events.get(row.day).push(row);
+ }
+ // Split only energy-covered intervals. Classified events supersede one known
+ // overlapping parent; unclassified events add only uncovered time. Existing
+ // independent activity overlaps and records without reliable timestamps stay unchanged.
+ for(const [day,ev] of events){
+  const base=timed.get(day)||[],all=[...base,...ev],bounds=[...new Set(all.flatMap(r=>r.range))].sort((a,b)=>a-b);
+  ev.sort((a,b)=>(a.cat===7)-(b.cat===7)||a.range[0]-b.range[0]||a.range[1]-b.range[1]||a.id.localeCompare(b.id));
+  for(let i=1;i<bounds.length;i++){let a=bounds[i-1],b=bounds[i],m=b-a;const covers=r=>r.range[0]<=a&&r.range[1]>=b;
+   const winner=ev.find(covers);if(!winner)continue;
+   const parent=base.find(r=>covers(r)&&r.minutes>=m);
+   if(parent){if(winner.cat!==7){parent.minutes-=m;winner.minutes+=m}}else winner.minutes+=m;
+  }
+ }
  return {rows,missing,logs}
 }
 function reflectElements(from,to){let {rows,missing,logs}=reflectActivityRows(from,to),values=Array.from({length:8},(_,cat)=>({cat,minutes:0,xp:0,tasks:0,activities:0}));for(const r of rows){let v=values[r.cat];v.minutes+=r.minutes;v.activities++;if(r.source==='task')v.tasks++}for(const l of logs)if(Number.isFinite(l.xp)&&l.xp>0)values[reflectCat(l.cat)].xp+=l.xp;return {values,missing,totalMinutes:values.reduce((s,x)=>s+x.minutes,0),totalXP:values.reduce((s,x)=>s+x.xp,0),totalTasks:values.reduce((s,x)=>s+x.tasks,0)}}
