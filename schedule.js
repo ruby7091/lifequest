@@ -469,6 +469,7 @@ function energyEventFixedPeriodBlocked(day,start,end,old=null){
 }
 function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,startTime=undefined,note=undefined,behaviorIds=undefined,linkedJourneyId=undefined,linkedJourneyQuantity=undefined,element=undefined){
  name=String(name??'').trim();let value=energyEventFeelingValue(feeling,energy);
+ if(element!==undefined&&element!==null&&element!==''&&(!['string','number'].includes(typeof element)||!Number.isInteger(Number(element))||Number(element)<0||Number(element)>6||String(element).trim()===''))return false;
  if(!/^[a-z0-9]+$/.test(id||'')||!validPlanDay(day)||day>date()||!name||name.length>100||value===null)return false;
  const old=state.log.find(l=>l.id===id);
  if(old&&(old.type!=='energy_event'||old.date!==day)||!old&&day!==date())return false;
@@ -482,7 +483,7 @@ function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,start
  if(!state.rhythm.days[day])state.rhythm.days[day]={...dayRecord()};
  const v={id,text:name,type:'energy_event',date:day,time,recordedAt:old?.recordedAt??old?.time??Date.now(),energy:value,energyFeeling:feeling,energyStartedAt:started,energyNote:energyEventNote(note===undefined?old?.energyNote:note),coins:0,xp:0};
  if(behaviorIds!==undefined)v.behaviorIds=energyEventBehaviorIds(behaviorIds,old);if(link)Object.assign(v,link)
- if(element!==undefined){if(element===''||element===null)v.cat=null;else{const cat=Number(element);if(!Number.isInteger(cat)||cat<0||cat>6)return false;v.cat=cat}}
+ if(element!==undefined)v.cat=element===''||element===null?null:Number(element);
  if(old)Object.assign(old,v);else {state.log.unshift(v);nameSuggestionRestore('energy',name)}
  return save();
 }
