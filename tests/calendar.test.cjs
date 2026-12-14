@@ -3782,7 +3782,7 @@ test('unified energy atlas exposes three sibling tabs, front-loads findings and 
 test('journey review tabs isolate panels, preserve period and metric, and retain independent records',()=>{
  const a=app(),before=a.json('state');
  a.run("periodReview('week')");let h=a.run("el('modal').innerHTML");
- for(const label of ['总览','投入','节律','复盘','本周发现','本期复盘'])assert.ok(h.includes(label),label);
+ for(const label of ['总览','投入','节律','复盘','生活发现','本期复盘'])assert.ok(h.includes(label),label);
  assert.doesNotMatch(h,/id="deep-review-form"|id="vitality-goals-form"|review-element-line|review-energy"/);
  a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/七元素活跃度/);assert.match(h,/vitality-goals-form/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*effort[^"]*\)/);assert.match(h,/<option value="lastweek" >上周/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/reviewDailyReport\('week','xp'\)/);
  a.run("reviewDailyReport('week','xp')");h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('week','xp','effort'\)/);
@@ -4106,4 +4106,31 @@ test('focus ring grows proportionally and note remains a compact lower entry',()
  const a=app();a.run("focusDraft('保留灵感')");const v=a.run('focusView()');
  assert.ok(v.indexOf('id="focus-reward-line"')<v.indexOf('专注随手记')&&v.indexOf('专注随手记')<v.indexOf('class="focus-stats"'));
  assert.match(v,/class="focus-note-fold">/);assert.match(v,/已有草稿/);assert.match(v,/保留灵感/);assert.match(v,/自动保存/);
+});
+
+test('living mirror compares only observed activities, gives readable evidence and does not mutate records',()=>{
+ const a=app();
+ a.run("state.log=[];state.journeys=[];state.behaviors=[];for(const [d,m] of [['2026-12-01',30],['2026-12-07',50],['2026-12-08',60]])state.log.push({type:'task',date:d,text:'阅读<随记>',minutes:m,cat:4});");
+ const before=a.json('state'),rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
+ assert.ok(rows.some(x=>x.kind==='生活结构'&&x.body.includes('阅读<随记>')));
+ assert.ok(rows.some(x=>x.kind==='自然生长'&&x.title.includes('阅读<随记>')));
+ assert.match(a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))"),/阅读&lt;随记&gt;/);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log=state.log.filter(x=>x.date>='2026-12-07')");
+ assert.ok(!a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')").some(x=>x.kind==='生活结构'||x.kind==='自然生长'));
+});
+test('elemental resonance excludes unknown, future and current days and requires five paired records per group',()=>{
+ const a=app();
+ a.run("state.log=[];state.journeys=[];state.behaviors=[];var ds=['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11'];ds.forEach((d,i)=>{state.log.push({type:'task',date:d,text:'A',minutes:i<5?20:90,cat:0},{type:'task',date:d,text:'B',minutes:i<5?90:20,cat:4})});state.log.push({type:'task',date:'2026-12-12',text:'unpaired',minutes:999,cat:0},{type:'task',date:'2026-12-14',text:'today',minutes:999,cat:0},{type:'task',date:'2026-12-14',text:'today',minutes:999,cat:4});");
+ const before=a.json('state'),r=a.json("livingResonance({to:'2026-12-14'},'2026-12-14')");
+ assert.equal(r.a,0);assert.equal(r.b,4);assert.equal(r.lo.length,5);assert.equal(r.hi.length,5);assert.equal(r.delta,-70);
+ assert.ok(r.lo.concat(r.hi).every(x=>x.day<'2026-12-14'));
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log=state.log.filter(x=>!(x.date==='2026-12-11'&&x.cat===4))");
+ assert.equal(a.run("livingResonance({to:'2026-12-14'},'2026-12-14')"),null);
+});
+test('living energy observations use subjective samples and include zero and mixed feedback honestly',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [4,5,0].entries())state.log.push({type:'energy_event',id:'lv'+i,date:'2026-12-08',text:'散步',cat:3,energy});");
+ const rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
+ const e=rows.find(x=>x.kind==='能量节律');assert.ok(e);assert.match(e.body,/3 次主动反馈中，2 次/);assert.equal(e.evidence.length,3);
 });
