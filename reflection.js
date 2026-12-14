@@ -6,16 +6,16 @@ function reflectName(i){return reflectCat(i)===7?'未归属':state.cats[i]}
 function reflectPeriod(mode='week',today=date()){let n=jord(today),w=jord(bweek(today)),month=today.slice(0,7)+'-01';if(mode==='lastweek')return {from:jfrom(w-7),to:jfrom(w-1),label:'上周'};if(mode==='month')return {from:month,to:today,label:'本月'};if(mode==='lastmonth'){let end=jfrom(jord(month)-1);return {from:end.slice(0,7)+'-01',to:end,label:'上月'}}return {from:jfrom(w),to:jfrom(n),label:'本周'}}
 function reflectIn(day,from,to){return typeof day==='string'&&day>=from&&day<=to&&Number.isFinite(jord(day))}
 function reflectMinutes(v){return Number.isFinite(v)&&v>0?v:0}
-function reflectActivityRows(from,to){
+function reflectActivityRows(from,to,includeNames=false){
  let logs=state.log.filter(l=>reflectIn(l.date,from,to)),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
- for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',name:l.text||'未命名任务'})}
- for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',name:focusRecordTitle(l)})}
- for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',name:p.name||'长期旅程'})}
- for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',name:b.name||'行为记录'})}
+ for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',...(includeNames?{name:l.text||'未命名任务'}:{})})}
+ for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',...(includeNames?{name:focusRecordTitle(l)}:{})})}
+ for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeNames?{name:p.name||'长期旅程'}:{})})}
+ for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeNames?{name:b.name||'行为记录'}:{})})}
  // Timed energy events are independently recorded activities. A behavior projection is not an extra activity.
  // Point events and calibration have no duration; do not infer a category from behavior tags.
- for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event',name:l.text||'能量事件'})}
+ for(const l of logs)if(l.type==='energy_event'){let mins=reflectMinutes(energyEventDuration(l));if(mins)rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'energy_event',...(includeNames?{name:l.text||'能量事件'}:{})})}
  return {rows,missing,logs}
 }
 function reflectElements(from,to){let {rows,missing,logs}=reflectActivityRows(from,to),values=Array.from({length:8},(_,cat)=>({cat,minutes:0,xp:0,tasks:0,activities:0}));for(const r of rows){let v=values[r.cat];v.minutes+=r.minutes;v.activities++;if(r.source==='task')v.tasks++}for(const l of logs)if(Number.isFinite(l.xp)&&l.xp>0)values[reflectCat(l.cat)].xp+=l.xp;return {values,missing,totalMinutes:values.reduce((s,x)=>s+x.minutes,0),totalXP:values.reduce((s,x)=>s+x.xp,0),totalTasks:values.reduce((s,x)=>s+x.tasks,0)}}
@@ -371,7 +371,7 @@ function deepReviewPriorMarkup(kind,start){
 }
 /* Living mirror: observations, not scores. Only compare recorded values. */
 function livingActivityRows(p){
- return reflectActivityRows(p.from,p.to).rows;
+ return reflectActivityRows(p.from,p.to,true).rows;
 }
 function livingActivitySummary(rows,cat){
  const rs=rows.filter(r=>r.cat===cat&&r.minutes>0);
