@@ -4175,8 +4175,11 @@ test('imprints tabs display separate content, retain navigation and avoid duplic
  assert.match(h,/1 篇 · [\d,]+ 字符/);
  a.run("imprintReport('month','compare')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-compare-row/);assert.doesNotMatch(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
  a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回对照/);
- a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);
- a.run("imprintReport('year','notes')");assert.match(a.run("el('modal').innerHTML"),/journal-list/);
+ assert.equal(a.run('imprintTabs.length'),2);
+ a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list|>手记<|imprint-compare-row/);
+ a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.match(h,/返回印记/);
+ a.run("imprintReport('year','compare')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/journal-list|>手记</);
+ a.run("lifeJournal()");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);
 });
 
 test('imprint stopwords remove conversational fragments without suppressing meaningful negative or positive themes',()=>{
