@@ -4543,3 +4543,17 @@ test('journey weekly original links return to the same scope and recalculate a r
  assert.match(a.run("journeyWeekMarkup(p)"),/本周暂无记录/);
  assert.doesNotMatch(a.run("journeyWeekMarkup(p)"),/journey-week-open/);
 });
+
+test('timeline energy symbols share the circle center and independent focus uses centered artwork',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const markers=a.json("[1,-1,0].map(energy=>agendaEnergyMarker({id:'sample',date:date(),time:Date.now(),text:'能量',energy},LifeCalendar.bounds(),null))");
+ for(const [i,tone] of ['recover','drain','neutral'].entries()){
+  assert.match(markers[i],new RegExp('agenda-energy-event energy-'+tone));
+  assert.match(markers[i],/<span class="agenda-energy-node" aria-hidden="true"><\/span>/);
+ }
+ assert.match(css,/\.agenda-energy-node\{display:grid;grid-template:1fr \/ 1fr;place-items:center/);
+ assert.match(css,/\.agenda-energy-node::before,\.energy-recover \.agenda-energy-node::after\{[^}]*grid-area:1 \/ 1/);
+ assert.match(css,/\.energy-neutral \.agenda-energy-node::before\{width:3px;height:3px;border-radius:50%\}/);
+ assert.match(a.run("agendaRecordedActivityIcon({source:'focus'})"),/viewBox="0 -5 64 64"/);
+ assert.match(a.run('timelineSproutIcon()'),/viewBox="0 0 64 64"/);
+});
