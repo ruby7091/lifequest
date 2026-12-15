@@ -2878,7 +2878,7 @@ test('atlas source filters distinguish feedback, configured focus estimate and u
  assert.equal(a.run("reviewEnergyAtlas(day,day,'subjective').reduce((s,g)=>s+g.count,0)"),2);
  assert.equal(a.run("reviewEnergyAtlas(day,day,'estimate')[0].total"),-2);
  assert.equal(a.run("reviewEnergyAtlas(day,day,'other')[0].total"),-4);
- const before=a.json('state');a.run("energyAtlas('month','all','total','subjective')");assert.match(a.run("el('modal').innerHTML"),/累计变化/);assert.deepEqual(a.json('state'),before);
+ const before=a.json('state');a.run("energyAtlas('month','all','total','subjective')");assert.match(a.run("el('modal').innerHTML"),/净合计/);assert.deepEqual(a.json('state'),before);
 });
 test('journey review shows recorded-only daily trends, energy calibration separately and retained writing',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};var day=date();state.rhythm.days[day]={initial:30,cap:50,adjust:0};energyCalibrationPut('cal',day,20);state.log.unshift({type:'task',date:day,text:'阅读',cat:1,minutes:30,energy:-2,xp:5,coins:0})");
@@ -2889,8 +2889,8 @@ test('journey review shows recorded-only daily trends, energy calibration separa
 test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
  const a=app();a.run("var d=date();state.log=[];state.behaviors=[];state.journeys=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'r'+i,date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'n'+i,date:d,text:'工作',energy:-8,time:Date.now()})}state.log.push({type:'energy_calibration',date:d,id:'c',energy:-3,time:Date.now()})");
  const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");
- for(const label of ['近7天','近30天','活动能量分布','仍在观察的活动','分向累计','手动能量事件 6 次'])assert.ok(html.includes(label),label);
- assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
+ for(const label of ['近7天','近30天','活动能量分布','恢复精力','消耗精力','更多统计','分向累计','手动能量事件 6 次'])assert.ok(html.includes(label),label);
+ assert.match(html,/平均每次<\/small><strong class="ep-positive">\+4 EP/);assert.match(html,/平均每次<\/small><strong class="ep-negative">[-−]8 EP/);
  a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
  a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);a.run("periodReview('week','minutes','effort')");html=a.run("el('modal').innerHTML");assert.match(html,/element-donut/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
 });
@@ -2922,7 +2922,7 @@ test('energy event suggestions keep multi-character and exact matches during Chi
 
 test('atlas shows first activity sample immediately and distinguishes empty filters from low samples',()=>{
  const a=app();a.run("var d=date();state.log=[{type:'energy_event',id:'walk',date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'work',date:d,text:'备课',energy:-8,time:Date.now()}];state.behaviors=[]");
- const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");assert.match(html,/class="atlas-pending"/);assert.match(html,/散步/);assert.match(html,/备课/);assert.match(html,/样本不足/);assert.doesNotMatch(html,/当前周期与筛选下暂无活动能量记录/);assert.match(html,/width:25%;background:#78916e/);assert.match(html,/width:50%;background:#bd826c/);
+ const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");assert.match(html,/>仍在观察的活动</);assert.match(html,/散步/);assert.match(html,/备课/);assert.match(html,/样本不足/);assert.doesNotMatch(html,/当前周期与筛选下暂无活动能量记录/);assert.match(html,/\+4 EP/);assert.match(html,/[-−]8 EP/);
  a.run("energyAtlas('30days','recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/散步/);assert.doesNotMatch(html,/备课/);
  a.run("energyAtlas('30days','drain')");html=a.run("el('modal').innerHTML");assert.match(html,/备课/);assert.doesNotMatch(html,/散步/);
  a.run("energyAtlas('30days','all','per30')");html=a.run("el('modal').innerHTML");assert.match(html,/没有明确的持续时长/);assert.doesNotMatch(html,/当前周期与筛选下暂无活动能量记录/);
@@ -3631,7 +3631,7 @@ test('energy ranking merges names across elements, keeps directional counts, tot
  assert.equal(r.drain,18);assert.equal(r.recovery,9);assert.equal(r.sources.length,2);
  const drain=a.json("energyActivityRank(reflectEnergy(7),'drain')");assert.equal(drain.length,1);assert.equal(drain[0].name,'文1');assert.equal(drain[0].total,18);assert.equal(drain[0].count,2);assert.equal(drain[0].average,9);
  const recovery=a.json("energyActivityRank(reflectEnergy(7),'recovery')");assert.deepEqual(recovery.map(s=>[s.name,s.total,s.count,s.average]),[['午饭',6,2,3],['文1',3,1,3]]);
- a.run("energyReport(30,'recovery')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/energy-rank-recovery/);assert.match(html,/onclick="energyReport\(7,'recovery'\)"/);a.run("atlasDirectionRanking('30days','all','average','all','recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/energy-rank-recovery/);assert.match(html,/单次平均 \+3 EP/);
+ a.run("energyReport(30,'recovery')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/energy-rank-recovery/);assert.match(html,/onclick="energyReport\(7,'recovery'\)"/);a.run("atlasDirectionRanking('30days','all','average','all','recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/data-tone="recovery"><h3>累计恢复/);assert.doesNotMatch(html,/data-tone="drain"/);assert.match(html,/单次平均 \+3 EP/);
  a.run("energyActivityAll(30,'recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/单次平均 \+3 EP/);assert.match(html,/2 次/);assert.match(html,/onclick="energyReport\(30,'recovery'\)"/);assert.deepEqual(a.json('state'),before);
 });
 test('energy ranking defaults to five activities, complete view includes all and empty state is explicit',()=>{
@@ -3766,11 +3766,11 @@ test('behavior analysis sibling tabs preserve independent periods and object, le
  a.run("behaviorDetails('sample')");v=a.run("el('modal').innerHTML");assert.match(v,/记录明细/);assert.doesNotMatch(v,/behavior-analysis-tabs/);
 });
 
-test('unified energy atlas exposes three sibling tabs, front-loads findings and preserves independent periods',()=>{
+test('unified energy atlas exposes three sibling tabs, folds statistics and preserves independent periods',()=>{
  const a=app(),before=a.json('state');
  assert.doesNotMatch(a.run('reflectionLinks()'),/历史能量分析/);
  a.run("energyAtlas('7days','all','total','subjective')");let html=a.run("el('modal').innerHTML");
- assert.doesNotMatch(html,/>能量发现</);assert.match(html,/活动能量分布/);assert.match(html,/<details class="atlas-pending">/);assert.doesNotMatch(html,/状态校准/);
+ assert.doesNotMatch(html,/>能量发现</);assert.match(html,/活动能量分布/);assert.match(html,/<details class="journal-card atlas-more" ontoggle=/);assert.doesNotMatch(html,/状态校准/);
  for(const label of ['活动图谱','能量趋势','节律规律'])assert.ok(html.includes(label),label);
  a.run('energyReport(30)');html=a.run("el('modal').innerHTML");assert.match(html,/状态校准/);assert.doesNotMatch(html,/主要能量活动/);
  a.run('rhythmPatternReport(60)');html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/>节律发现</);assert.match(html,/每周能量节律/);
@@ -3804,7 +3804,7 @@ test('energy findings appear only for meaningful within-activity contrasts and e
  a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.log=[];state.behaviors=[];for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'fr'+i,date:d,text:'阅读<笔记>',energy:4,time:at('09:00')},{type:'energy_event',id:'fd'+i,date:d,text:'阅读<笔记>',energy:-2,time:at('19:00')})}");
  const before=a.json('state');a.run("energyAtlas('30days')");const h=a.run("el('modal').innerHTML");
  assert.match(h,/阅读&lt;笔记&gt; · 时段差异/);assert.match(h,/上午 \+4 EP（3 次），晚上 -2 EP（3 次）|上午 \+4 EP（3 次），晚上 −2 EP（3 次）/);
- assert.ok(h.indexOf('能量发现')<h.indexOf('活动能量分布'));assert.deepEqual(a.json('state'),before);
+ assert.ok(h.indexOf('活动能量分布')<h.indexOf('更多统计')&&h.indexOf('更多统计')<h.indexOf('能量发现'));assert.deepEqual(a.json('state'),before);
  a.run("state.log.pop();energyAtlas('30days')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/>能量发现</);
 });
 
@@ -4626,5 +4626,29 @@ test('experience and completed-task summaries appear inline and retain the eleme
  assert.match(tasks,/data-trace-detail="0:备课"><summary>[\s\S]*?>2 次<[\s\S]*?占本元素任务数 66.67%/);
  assert.match(tasks,/data-trace-detail="0:批改"><summary>[\s\S]*?>1 次<[\s\S]*?占本元素任务数 33.33%/);
  assert.doesNotMatch(tasks,/行为周度结算|10 XP/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('simple activity atlas surfaces average feedback while folding detailed statistics and preserving the chosen metric',()=>{
+ const a=app();
+ a.run("var d=date();state.log=[];state.behaviors=[];for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'walk'+i,date:d,text:'散步',energy:2},{type:'energy_event',id:'course'+i,date:d,text:'上课',energy:-4})}state.log.push({type:'energy_event',id:'words',date:d,text:'背单词',energy:0});energyAtlas('30days')");
+ const before=a.json('state');let html=a.run("el('modal').innerHTML");
+ const more=html.indexOf('<details class="journal-card atlas-more"');
+ assert.ok(more>0);
+ const main=html.slice(0,more),stats=html.slice(more);
+ assert.match(main,/恢复精力/);assert.match(main,/消耗精力/);
+ assert.match(main,/记录 3 次[\s\S]*?平均每次[\s\S]*?\+2 EP/);
+ assert.doesNotMatch(main,/背单词|统计方式|分向累计|记录概况/);
+ assert.match(stats,/^<details class="journal-card atlas-more" ontoggle=/);
+ assert.match(stats,/记录概况[\s\S]*?3 种活动 · 7 条记录/);
+ assert.match(stats,/背单词[\s\S]*?记录 1 次 · 样本不足/);
+ a.run("atlasRememberMore({isConnected:true,open:true});energyAtlas('30days','all','total','subjective')");
+ html=a.run("el('modal').innerHTML");
+ assert.match(html,/<details class="journal-card atlas-more" open ontoggle=/);
+ assert.match(html,/净合计<\/small><strong class="ep-positive">\+6 EP/);
+ a.run("energyTabOpen('overview');energyTabOpen('activity')");
+ html=a.run("el('modal').innerHTML");
+ assert.match(html,/<details class="journal-card atlas-more" open ontoggle=/);
+ assert.match(html,/净合计<\/small><strong class="ep-positive">\+6 EP/);
  assert.deepEqual(a.json('state'),before);
 });
