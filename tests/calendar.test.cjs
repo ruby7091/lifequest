@@ -4557,3 +4557,35 @@ test('timeline energy symbols share the circle center and independent focus uses
  assert.match(a.run("agendaRecordedActivityIcon({source:'focus'})"),/viewBox="0 -5 64 64"/);
  assert.match(a.run('timelineSproutIcon()'),/viewBox="0 0 64 64"/);
 });
+
+test('element investment groups same-name activities, uses element totals and retains original activity rules',()=>{
+ const a=app();
+ a.run("var day=date(),old=addPlanDays(bweek(day),-1),at=h=>+new Date(day+'T'+h+':00');state.journeys=[];state.log=[{id:'prep',type:'task',taskId:'prept',date:day,text:'备课',minutes:60,cat:0},{id:'prepf',type:'focus',taskId:'prept',date:day,focusTitle:'备课',minutes:60,cat:0},{id:'extra',type:'energy_event',date:day,text:' 备课 ',energy:0,energyStartedAt:at('10:00'),time:at('10:30'),cat:0},{id:'feedback',type:'energy_event',date:day,text:'备课',energy:1,energyStartedAt:at('10:00'),time:at('10:30'),energyFeedbackOnly:true,cat:0},{id:'other',type:'task',date:day,text:'别的元素',minutes:40,cat:1},{id:'last',type:'task',date:old,text:'上周活动',minutes:90,cat:0}];state.behaviors=[{...bdefault(),id:'marking',name:'批改',cat:0,entries:[{id:'marked',day,count:1,minutes:30,note:'',energy:null}]}];recordTraceInvestment('week','minutes',0)");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");
+ assert.equal(a.run('reflectElements(bweek(day),day).values[0].minutes'),120);
+ assert.match(html,/本期投入<\/span><strong>2h<\/strong>/);
+ assert.match(html,/data-trace-detail="备课"><summary>[\s\S]*?<strong>备课<\/strong><small>2 次<\/small>[\s\S]*?1h 30m[\s\S]*?75%/);
+ assert.match(html,/data-trace-detail="批改"><summary>[\s\S]*?30m[\s\S]*?25%/);
+ assert.doesNotMatch(html,/别的元素|上周活动/);
+ assert.equal((html.match(/查看原记录/g)||[]).length,3);
+ assert.deepEqual(a.json('state'),before);
+ a.run("recordTraceInvestment('week','minutes',null,day)");
+ assert.doesNotMatch(a.run("el('modal').innerHTML"),/review-activity-group/);
+ a.run("recordTraceInvestment('week','tasks',0)");
+ assert.doesNotMatch(a.run("el('modal').innerHTML"),/review-activity-group/);
+});
+test('element investment restores the same activity after an edit changes the sort order',()=>{
+ const a=app();
+ a.run("var day=date();state.journeys=[];state.behaviors=[];state.log=[{id:'prep',type:'task',date:day,text:'备课',minutes:60,cat:0},{id:'grading',type:'task',date:day,text:'批改',minutes:30,cat:0}];recordTraceInvestment('week','minutes',0)");
+ let html=a.run("el('modal').innerHTML");
+ assert.ok(html.indexOf('data-trace-detail="备课"')<html.indexOf('data-trace-detail="批改"'));
+ const source=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
+ a.run("var oldSheet={scrollTop:75,querySelectorAll:()=>[{dataset:{traceDetail:'备课'},open:true},{dataset:{traceDetail:'批改'},open:false}]};el('modal').querySelector=()=>oldSheet");
+ assert.equal(a.run('recordTraceInvoke('+source+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/任务详情/);
+ a.run("state.log[0].minutes=15;var nodes=[{dataset:{traceDetail:'批改'},open:false},{dataset:{traceDetail:'备课'},open:false}],newSheet={scrollTop:0,querySelectorAll:()=>nodes};el('modal').querySelector=()=>newSheet;closeModal()");
+ html=a.run("el('modal').innerHTML");
+ assert.ok(html.indexOf('data-trace-detail="批改"')<html.indexOf('data-trace-detail="备课"'));
+ assert.match(html,/本期投入<\/span><strong>45m<\/strong>/);
+ assert.deepEqual(a.json('[nodes[0].open,nodes[1].open,newSheet.scrollTop]'),[false,true,75]);
+});

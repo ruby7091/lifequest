@@ -16,13 +16,24 @@ function recordTracePrune(html){const keep=new Set([...html.matchAll(/recordTrac
 function recordTraceActive(){return recordTraceStack.length>0}
 function recordTraceInvoke(n){
  const a=recordTraceActions.get(n);if(!a)return false;
- const sheet=el('modal').querySelector?.('.sheet'),open=[...(sheet?.querySelectorAll?.('details')||[])].map(d=>d.open);
- recordTraceStack.push({back:a.back,backLabel:a.backLabel,scroll:sheet?.scrollTop||0,open});
+ const sheet=el('modal').querySelector?.('.sheet'),details=[...(sheet?.querySelectorAll?.('details')||[])];
+ const open=details.map(d=>d.open);
+ const openByKey=new Map(details.filter(d=>d.dataset?.traceDetail).map(d=>[d.dataset.traceDetail,d.open]));
+ recordTraceStack.push({back:a.back,backLabel:a.backLabel,scroll:sheet?.scrollTop||0,open,openByKey});
  a.open();return true;
 }
 function recordTraceBack(){
  const a=recordTraceStack.pop();if(!a)return false;
- a.back();const sheet=el('modal').querySelector?.('.sheet');if(sheet){[...(sheet.querySelectorAll?.('details')||[])].forEach((d,i)=>{if(i<a.open.length)d.open=a.open[i]});sheet.scrollTop=a.scroll}return true;
+ a.back();
+ const sheet=el('modal').querySelector?.('.sheet');
+ if(sheet){
+  [...(sheet.querySelectorAll?.('details')||[])].forEach((d,i)=>{
+   const wasOpen=d.dataset?.traceDetail?a.openByKey.get(d.dataset.traceDetail):a.open[i];
+   if(typeof wasOpen==='boolean')d.open=wasOpen;
+  });
+  sheet.scrollTop=a.scroll;
+ }
+ return true;
 }
 function recordTraceHeader(){return recordTraceActive()?'<button type="button" class="ghost trace-back" onclick="closeModal()">‹ '+esc(recordTraceStack.at(-1).backLabel)+'</button>':''}
 function recordTraceRef(type,id,parent=''){return typeof id==='string'&&(/^[a-z0-9]+$/i.test(id)||(['rhythm','daily'].includes(type)&&validPlanDay(id)))&&(!parent||/^[a-z0-9]+$/i.test(parent))?{type,id,parent}:null}
@@ -50,9 +61,12 @@ function recordTraceView(ref){
  modal('行为原记录','<div class="journal-card"><h3>'+esc(b.name)+'</h3><small>'+esc(e.day)+'</small><p>'+e.count+' 次 · '+e.minutes+' 分钟 · '+e.quantity+' '+esc(b.unit)+'</p>'+(Number.isFinite(e.energy)?'<p>'+reviewEnergyText(e.energy)+'</p>':'')+(e.note?'<p>'+esc(e.note)+'</p>':'')+behaviorJourneyCaption(e)+'</div>'+(locked?'<p class="muted">该周已结算，原记录保持锁定。</p>':'<button class="ghost full" type="button" onclick="behaviorRecordForm(\''+b.id+'\',\''+e.id+'\')">编辑行为记录</button><button class="danger full" type="button" onclick="recordTraceRemoveBehavior(\''+b.id+'\',\''+e.id+'\')">撤销该记录</button>'),'journal-sheet');
 }
 function recordTraceRemoveBehavior(id,eid){if(confirm('撤销该次行为记录？')&&behaviorRemove(id,eid)){closeModal();render();toast('已撤销行为记录。')}}
-function recordTraceRows(title,rows,back){
+function recordTraceRowsMarkup(rows,back){
  const sorted=rows.slice().sort((a,b)=>b.day.localeCompare(a.day));
- modal(title,sorted.length?'<div class="journal-list">'+sorted.map(r=>'<div class="journal-card trace-row"><div class="flex between"><strong>'+esc(r.name||'未命名记录')+'</strong><strong>'+esc(r.value)+'</strong></div><small>'+esc(r.day)+' · '+esc(r.label)+'</small>'+recordTraceOriginal(r.ref,back)+'</div>').join('')+'</div>':'<p class="muted">当前条件下暂无记录。</p>','journal-sheet');
+ return sorted.length?'<div class="journal-list">'+sorted.map(r=>'<div class="journal-card trace-row"><div class="flex between"><strong>'+esc(r.name||'未命名记录')+'</strong><strong>'+esc(r.value)+'</strong></div><small>'+esc(r.day)+' · '+esc(r.label)+'</small>'+recordTraceOriginal(r.ref,back)+'</div>').join('')+'</div>':'<p class="muted">当前条件下暂无记录。</p>';
+}
+function recordTraceRows(title,rows,back){
+ modal(title,recordTraceRowsMarkup(rows,back),'journal-sheet');
 }
 function recordTraceLogRef(l){return ['behavior_activity','behavior'].includes(l.type)?recordTraceRef('behavior',l.behaviorEntryId,l.behaviorId):recordTraceRef(l.type,l.id)}
 function recordTraceInvestment(mode,metric,cat=null,day=null){
@@ -60,8 +74,12 @@ function recordTraceInvestment(mode,metric,cat=null,day=null){
  let rows;
  if(metric==='xp')rows=state.log.filter(l=>reflectIn(l.date,from,to)&&Number.isFinite(l.xp)&&l.xp>0&&(cat===null||reflectCat(l.cat)===cat)).map(l=>({day:l.date,name:l.text,label:reviewSampleKind(l),value:jf(l.xp)+' XP',ref:recordTraceLogRef(l)}));
  else rows=reflectActivityRows(from,to,true,true).rows.filter(r=>(cat===null||r.cat===cat)&&(metric==='tasks'?r.source==='task':r.minutes>0)).map(r=>({...r,label:labels[r.source]||'活动',value:metric==='tasks'?'1 项':jf(r.minutes)+' min'}));
- const back=()=>recordTraceInvestment(mode,metric,cat,day);
- recordTraceRows(day?day+' · 记录依据':reflectName(cat)+' · 投入明细',rows,back);
+ const back=()=>recordTraceInvestment(mode,metric,cat,day),title=day?day+' · 记录依据':reflectName(cat)+' · 投入明细';
+ if(metric==='minutes'&&cat!==null&&!day){
+  modal(title,reviewInvestmentMarkup(p,rows,back),'journal-sheet');
+  return;
+ }
+ recordTraceRows(title,rows,back);
 }
 function recordTraceFocus(days,tab,metric,filters){
  focusPatternFilters={...filters};const r=patternFocus(days,filters),back=()=>recordTraceFocus(days,tab,metric,filters);
@@ -575,13 +593,35 @@ function vitalityBind(mode,metric){
 }
 
 function reviewUnassignedGroups(rows){
+ return reviewInvestmentGroups(rows.filter(r=>r.cat===7)).map(g=>({name:g.name,count:g.records.length,minutes:g.minutes}));
+}
+function reviewInvestmentGroups(rows){
  const groups=new Map();
  for(const r of rows){
-  if(r.cat!==7||!Number.isFinite(r.minutes)||r.minutes<=0)continue;
+  if(!(Number.isFinite(r.minutes)&&r.minutes>0))continue;
   const name=String(r.name||'未命名活动').trim()||'未命名活动',key=name.normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
-  const g=groups.get(key)||{name,count:0,minutes:0};g.count++;g.minutes+=r.minutes;groups.set(key,g);
+  const g=groups.get(key)||{key,name,records:[],minutes:0};
+  g.records.push(r);
+  g.minutes+=r.minutes;
+  groups.set(key,g);
  }
  return [...groups.values()].sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name,'zh-CN'));
+}
+function reviewInvestmentMarkup(p,rows,back){
+ const groups=reviewInvestmentGroups(rows),minutes=groups.reduce((sum,g)=>sum+g.minutes,0);
+ const range='<p class="report-date-range">'+reportDateRange(p)+'</p>';
+ if(!groups.length)return range+recordTraceRowsMarkup([],back);
+ const groupsMarkup=groups.map(g=>{
+  const share=jf(g.minutes/minutes*100);
+  return '<details class="review-activity-group" data-trace-detail="'+esc(g.key)+'"><summary>'+
+   '<span class="review-activity-group-name"><strong>'+esc(g.name)+'</strong><small>'+g.records.length+' 次</small></span>'+
+   '<strong class="review-activity-group-duration">'+reviewUnassignedDuration(g.minutes)+'</strong>'+
+   '<small class="review-activity-group-share" aria-label="占本元素投入 '+share+'%">'+share+'%</small>'+
+   '<span class="review-activity-group-arrow" aria-hidden="true"></span></summary>'+
+   recordTraceRowsMarkup(g.records,back)+'</details>';
+ }).join('');
+ return range+'<div class="review-activity-group-total"><span>本期投入</span><strong>'+reviewUnassignedDuration(minutes)+'</strong></div>'+
+  '<div class="review-activity-groups">'+groupsMarkup+'</div>';
 }
 function reviewUnassignedDuration(minutes){
  const h=Math.floor(minutes/60),m=minutes-h*60;return h?h+'h'+(m?' '+jf(m)+'m':''):jf(m)+'m';
