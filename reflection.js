@@ -2,9 +2,13 @@
 'use strict';
 /* Report drill-through: ephemeral navigation only, never saved to user data. */
 const recordTraceStack=[],recordTraceActions=new Map();let recordTraceSerial=0;
-function recordTraceButton(open,back,label='查看原记录',icon=''){
+function recordTraceRegister(open,back,backLabel='返回上级分析'){
  const n=++recordTraceSerial;
- recordTraceActions.set(n,{open,back});
+ recordTraceActions.set(n,{open,back,backLabel});
+ return n;
+}
+function recordTraceButton(open,back,label='查看原记录',icon=''){
+ const n=recordTraceRegister(open,back);
  if(icon)return '<button type="button" class="life-card-edit" aria-label="'+esc(label)+'" title="'+esc(label)+'" onclick="recordTraceInvoke('+n+')">'+journalIcon(icon)+'</button>';
  return '<button type="button" class="ghost trace-link" onclick="recordTraceInvoke('+n+')">'+esc(label)+' <span aria-hidden="true">›</span></button>';
 }
@@ -13,14 +17,14 @@ function recordTraceActive(){return recordTraceStack.length>0}
 function recordTraceInvoke(n){
  const a=recordTraceActions.get(n);if(!a)return false;
  const sheet=el('modal').querySelector?.('.sheet'),open=[...(sheet?.querySelectorAll?.('details')||[])].map(d=>d.open);
- recordTraceStack.push({back:a.back,scroll:sheet?.scrollTop||0,open});
+ recordTraceStack.push({back:a.back,backLabel:a.backLabel,scroll:sheet?.scrollTop||0,open});
  a.open();return true;
 }
 function recordTraceBack(){
  const a=recordTraceStack.pop();if(!a)return false;
  a.back();const sheet=el('modal').querySelector?.('.sheet');if(sheet){[...(sheet.querySelectorAll?.('details')||[])].forEach((d,i)=>{if(i<a.open.length)d.open=a.open[i]});sheet.scrollTop=a.scroll}return true;
 }
-function recordTraceHeader(){return recordTraceActive()?'<button type="button" class="ghost trace-back" onclick="closeModal()">‹ 返回上级分析</button>':''}
+function recordTraceHeader(){return recordTraceActive()?'<button type="button" class="ghost trace-back" onclick="closeModal()">‹ '+esc(recordTraceStack.at(-1).backLabel)+'</button>':''}
 function recordTraceRef(type,id,parent=''){return typeof id==='string'&&(/^[a-z0-9]+$/i.test(id)||(['rhythm','daily'].includes(type)&&validPlanDay(id)))&&(!parent||/^[a-z0-9]+$/i.test(parent))?{type,id,parent}:null}
 function recordTraceExists(ref){
  if(!ref)return false;
