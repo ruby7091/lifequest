@@ -919,16 +919,31 @@ function patternSimpleRows(rows,metric='average',unit=' min',color='#8da584'){
  const max=Math.max(1,...rows.map(r=>Math.abs(r[metric]??0))),signed=rows.some(r=>r[metric]<0);
  return rows.map(r=>{const v=r[metric],n=r.count;return '<div class="pattern-row"><div class="pattern-row-head"><div><strong>'+esc(r.label)+'</strong>'+(r.detail?'<small>'+esc(r.detail)+'</small>':'')+'</div><small>'+n+(r.unit||' 次')+(n>0&&n<patternMinimum?' · 样本少':'')+'</small><strong>'+patternValue(v,unit)+'</strong></div>'+(v===null?'':signed?'<div class="review-energy-track"><i style="left:'+(v<0?50-Math.abs(v)/max*50:50)+'%;width:'+Math.abs(v)/max*50+'%;background:'+color+'"></i></div>':'<div class="pattern-positive-track"><i style="width:'+Math.max(0,v/max*100)+'%;background:'+color+'"></i></div>')+'</div>'}).join('');
 }
+function rhythmWeekdayTable(weekdays){
+ if(!weekdays.some(x=>x.count>0))return '<p class="muted">这个周期暂无可用的能量记录。</p>';
+ const cell=(value,count)=>value===null?'<td class="muted">暂无记录</td>':
+  '<td><strong>'+patternValue(value,' EP')+'</strong><small>'+count+' 天有记录</small></td>';
+ const rows=weekdays.map(x=>'<tr><th scope="row">'+x.label+'</th>'+cell(x.initial,x.initialCount)+cell(x.end,x.endCount)+'</tr>').join('');
+ const ranked=weekdays.filter(x=>x.endCount>=patternMinimum).sort((a,b)=>a.end-b.end);
+ const low=ranked[0],next=ranked[1];
+ const insight=low&&next&&low.end<next.end?'<p class="rhythm-weekday-note">在各有至少 '+patternMinimum+' 天剩余记录的星期中，<strong>'+low.label+'平均剩余最低</strong>，为 '+patternValue(low.end,' EP')+'（'+low.endCount+' 天有记录）。</p>':'';
+ return insight+'<table class="rhythm-weekday-table"><thead><tr><th scope="col">星期</th><th scope="col">平均起始</th><th scope="col">平均记录剩余</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+  '<p class="muted rhythm-weekday-help">起始只统计你主动确认的日期。剩余按已结束日期的能量流水计算。</p>';
+}
 function rhythmPatternReport(days=30){
- days=[30,60,90].includes(days)?days:30;energyNavState.rhythm=days;const r=patternRhythm(days),eligible=r.weekdays.filter(x=>x.endCount>=patternMinimum).sort((a,b)=>a.end-b.end),observations=[];
- if(eligible.length>=2)observations.push('有足够记录的星期中，'+eligible[0].label+'平均记录剩余较低（'+patternValue(eligible[0].end,' EP')+'，'+eligible[0].endCount+' 天）。');
- if(r.difference!==null)observations.push('前一日曾超支与账面未超支两组，次日已确认起始能量平均相差 '+epText(r.difference)+' EP（'+r.cross[0].count+'/'+r.cross[1].count+' 组）。');
- const head=patternEnergyTabs('rhythm')+reportSegments([['30','近30天'],['60','近60天'],['90','近90天']],String(days),v=>'rhythmPatternReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+patternSummary([['有效记录',r.count,'天'],['平均起始',patternValue(r.initial),'EP · '+r.initialCount+'天'],['平均记录剩余',patternValue(r.end),'EP · '+r.endCount+'天']]);
- const weekly=patternSection('每周能量节律',patternRhythmChart(r.weekdays,true,true)+'<div class="pattern-week-counts">'+r.weekdays.map(x=>'<small>'+x.label+'<br>'+x.initialCount+'/'+x.endCount+'</small>').join('')+'</div><small>各星期样本数：起始 / 剩余。起始仅主动确认；剩余仅已结束日期且有预算与能量流水。</small>','星期平均');
- const cross='<small>前一日账面状态与次日已确认起始能量</small>'+patternSimpleRows(r.cross.map(x=>({...x,unit:' 组'})),'average',' EP','#a799bf')+'<div class="statline"><span>次日起始能量平均差异</span><strong>'+ (r.difference===null?'样本不足':epText(r.difference)+' EP')+'</strong></div><small>两组均至少3组才比较差异；未记录不等于未超支。</small>';
+ days=[30,60,90].includes(days)?days:30;energyNavState.rhythm=days;const r=patternRhythm(days);
+ const head=patternEnergyTabs('rhythm')+reportSegments([['30','近30天'],['60','近60天'],['90','近90天']],String(days),v=>'rhythmPatternReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+
+  patternSummary([['有效记录',r.count,'天'],['平均起始',patternValue(r.initial),r.initialCount?'EP · '+r.initialCount+' 天有记录':'暂无记录'],['平均记录剩余',patternValue(r.end),r.endCount?'EP · '+r.endCount+' 天有记录':'暂无记录']]);
+ const weekly=patternSection('每周能量节律',rhythmWeekdayTable(r.weekdays));
+ const cross='<small>前一日账面状态与次日已确认起始能量</small>'+patternSimpleRows(r.cross.map(x=>({...x,unit:' 组'})),'average',' EP','#a799bf')+
+  '<div class="statline"><span>次日起始能量平均差异</span><strong>'+(r.difference===null?'样本不足':epText(r.difference)+' EP')+'</strong></div><small>两组均至少3组才比较差异；未记录不等于未超支。</small>';
  const trend=patternRhythmChart(r.weeks,true)+'<small>自然周均值，缺失不连线；首尾周可能不完整。</small>';
- const findings='';
- modal('个人能量图谱',head+weekly+'<details class="journal-card atlas-calibration"><summary><strong>跨日能量关联</strong></summary>'+cross+'</details><details class="journal-card atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>'+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>主动确认起始需有当日确认时间；其余默认预算不计入起始均值。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。跨日比较仅相邻日期，前一日须有预算和能量流水。不同日期上限可能不同；关联不等于因果。</p></details>','atlas-report-sheet');
+ const more='<details class="journal-card atlas-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
+  '<details class="atlas-calibration"><summary><strong>每周能量对照图</strong></summary>'+patternRhythmChart(r.weekdays,true,true)+'</details>'+
+  '<details class="atlas-calibration"><summary><strong>跨日能量关联</strong></summary>'+cross+'</details>'+
+  '<details class="atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>'+
+  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>主动确认起始需有当日确认时间；其余默认预算不计入起始均值。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。跨日比较仅相邻日期，前一日须有预算和能量流水。不同日期上限可能不同；关联不等于因果。</p></details></details>';
+ modal('个人能量图谱',head+weekly+more,'atlas-report-sheet');
 }
 let focusPatternFilters={cat:'all',subject:'all',tag:'all'},focusPatternFiltersOpen=false;
 function focusPatternFilterChange(key,value,days,tab,metric){if(!['cat','subject','tag'].includes(key))return;focusPatternFilters={...focusPatternFilters,[key]:value};focusPatternReport(days,tab,metric)}

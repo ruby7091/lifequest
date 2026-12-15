@@ -4652,3 +4652,22 @@ test('simple activity atlas surfaces average feedback while folding detailed sta
  assert.match(html,/净合计<\/small><strong class="ep-positive">\+6 EP/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('rhythm report labels both weekday sample counts and folds comparison statistics',()=>{
+ const a=app();
+ a.run("var now=date(),monday=bweek(now);state.log=[];state.rhythm.days={};var add=(day,energy,confirmed)=>{state.rhythm.days[day]={initial:30,cap:50,adjust:0,...(confirmed?{checkedAt:+new Date(day+'T08:00:00')}:{})};state.log.push({id:'energy'+state.log.length,type:'energy_event',date:day,text:'活动',energy,time:+new Date(day+'T10:00:00')})};for(let i=1;i<=3;i++){add(addPlanDays(monday,-7*i),-19,i!==3);add(addPlanDays(monday,1-7*i),-10,true)}add(addPlanDays(monday,2-7),-29,false);rhythmPatternReport(30)");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");
+ const split=html.indexOf('<details class="journal-card atlas-more">');
+ assert.ok(split>0);
+ const main=html.slice(0,split),more=html.slice(split);
+ assert.match(main,/周一平均剩余最低<\/strong>，为 11 EP（3 天有记录）/);
+ assert.match(main,/<th scope="col">平均起始<\/th><th scope="col">平均记录剩余<\/th>/);
+ assert.match(main,/<th scope="row">周一<\/th><td><strong>30 EP<\/strong><small>2 天有记录<\/small><\/td><td><strong>11 EP<\/strong><small>3 天有记录/);
+ assert.match(main,/<th scope="row">周三<\/th><td class="muted">暂无记录<\/td><td><strong>1 EP<\/strong><small>1 天有记录/);
+ assert.doesNotMatch(main,/pattern-week-counts|pattern-report-chart/);
+ for(const label of ['每周能量对照图','跨日能量关联','近期节律变化'])assert.ok(more.includes(label),label);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log=[];state.rhythm.days={};rhythmPatternReport(60)");
+ assert.match(a.run("el('modal').innerHTML"),/这个周期暂无可用的能量记录/);
+ assert.doesNotMatch(a.run("el('modal').innerHTML"),/平均剩余最低/);
+});
