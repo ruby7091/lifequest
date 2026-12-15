@@ -4367,3 +4367,16 @@ test('saving focus without finishing the task preserves the existing independent
  assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run("done(state.tasks[0])"),false);assert.equal(a.run("state.log[0].notePending"),false);
  a.run("state.log[0].notePending=true;state.log[0].taskId='';focusNoteForm('focusread')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/name="completeTask"/);
 });
+
+test('energy sample drill-through uses stable identity, recomputes after edit and returns to original filter',()=>{
+ const a=app();a.run("var d=date();state.log=[{id:'source1',type:'energy_event',date:d,text:'散步',energy:4,cat:3,time:Date.now()},{id:'source2',type:'energy_event',date:d,text:'散步',energy:2,cat:3,time:Date.now()}];state.behaviors=[];energyNavState.element='3';energyAtlasDetail('30days','recovery','average','subjective',0)");
+ const before=a.json('state');let h=a.run("el('modal').innerHTML");assert.match(h,/查看原记录/);const id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);assert.match(a.run("el('modal').innerHTML"),/返回上级分析/);assert.deepEqual(a.json('state'),before);a.run("state.log.find(l=>l.id==='source1').energy=8;closeModal()");h=a.run("el('modal').innerHTML");assert.match(h,/活动能量档案/);assert.match(h,/\+5 EP/);assert.equal(a.run('energyNavState.element'),'3');assert.equal(a.run('recordTraceActive()'),false);
+});
+test('investment drill-through uses same deduplicated activity rows, supports nested return',()=>{
+ const a=app();a.run("var d=date();state.log=[{id:'task1',type:'task',taskId:'t',date:d,text:'阅读',cat:4,minutes:60,coins:0,xp:0},{id:'focus1',type:'focus',taskId:'t',date:d,focusTitle:'阅读',cat:4,minutes:60,coins:0,xp:0}];state.journeys=[];state.behaviors=[];periodReview('week','minutes','effort')");
+ const before=a.json('state');let h=a.run("el('modal').innerHTML"),id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');h=a.run("el('modal').innerHTML");assert.match(h,/投入明细/);assert.match(h,/60 min/);assert.equal((h.match(/查看原记录/g)||[]).length,1);id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');assert.match(a.run("el('modal').innerHTML"),/任务详情/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/投入明细/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/七境投入/);assert.deepEqual(a.json('state'),before);
+});
+test('legacy samples without stable ID do not guess source and neutral behavior retains identity',()=>{
+ const a=app();a.run("var d=date();state.log=[{type:'energy_event',date:d,text:'旧记录',energy:2}];state.behaviors=[{...bdefault(),id:'behavior1',name:'阅读',entries:[{id:'entry1',day:d,count:1,minutes:10,quantity:0,energy:0,note:''}]}]");
+ const samples=a.json("reviewEnergySamples(d,d)");assert.equal(samples.find(s=>s.name==='旧记录').ref,null);assert.deepEqual(samples.find(s=>s.name.includes('阅读')).ref,{type:'behavior',id:'entry1',parent:'behavior1'});
+});

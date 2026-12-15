@@ -66,7 +66,7 @@ function patternFocusRows(days=30,today=date()){
  return state.log.filter(l=>l.type==='focus'&&reflectIn(l.date,p.from,p.to)&&Number.isFinite(l.minutes)&&l.minutes>0).map(l=>{
  const clock=patternActivityTime(l),name=focusRecordTitle(l),cat=reflectCat(l.cat),tags=[...new Set([...String(l.tags||'').split(/[，,]/),...(Array.isArray(l.taskTags)?l.taskTags:[])].map(t=>String(t).trim()).filter(Boolean))];
  // Manual duration-only logs do not establish a planned target or a session time.
- return {day:l.date,name,cat,subject:JSON.stringify([cat,normalizeTaskName(name)]),tags,minutes:l.minutes,mood:l.focusMood,planned:l.source!=='manual'&&Number.isFinite(l.plannedMinutes)&&l.plannedMinutes>0?l.plannedMinutes:null,start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind};
+ return {id:l.id,day:l.date,name,cat,subject:JSON.stringify([cat,normalizeTaskName(name)]),tags,minutes:l.minutes,mood:l.focusMood,planned:l.source!=='manual'&&Number.isFinite(l.plannedMinutes)&&l.plannedMinutes>0?l.plannedMinutes:null,start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind};
  });
 }
 function patternFocus(days=30,filters={},today=date()){
@@ -79,7 +79,7 @@ function patternFocus(days=30,filters={},today=date()){
  const plans=[...new Set(rows.filter(r=>r.planned!==null).map(r=>r.planned))].sort((a,b)=>a-b).map(n=>({label:n+' min',...patternFocusStats(rows.filter(r=>r.planned===n))}));
  const buckets=[['15分钟以下',0,15],['15–29分钟',15,30],['30–44分钟',30,45],['45–59分钟',45,60],['60分钟以上',60,Infinity]].map(([label,min,max])=>({label,...patternFocusStats(rows.filter(r=>r.minutes>=min&&r.minutes<max))}));
  const objects=[...new Set(rows.map(r=>r.subject))].map(key=>({label:subjects.get(key),...patternFocusStats(rows.filter(r=>r.subject===key))})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
- return {p,days,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})),plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
+ return {p,days,rows,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})),plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
 }
 
 
