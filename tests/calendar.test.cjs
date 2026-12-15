@@ -4372,9 +4372,19 @@ test('energy sample drill-through uses stable identity, recomputes after edit an
  const a=app();a.run("var d=date();state.log=[{id:'source1',type:'energy_event',date:d,text:'散步',energy:4,cat:3,time:Date.now()},{id:'source2',type:'energy_event',date:d,text:'散步',energy:2,cat:3,time:Date.now()}];state.behaviors=[];energyNavState.element='3';energyAtlasDetail('30days','recovery','average','subjective',0)");
  const before=a.json('state');let h=a.run("el('modal').innerHTML");assert.match(h,/查看原记录/);const id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);assert.match(a.run("el('modal').innerHTML"),/返回上级分析/);assert.deepEqual(a.json('state'),before);a.run("state.log.find(l=>l.id==='source1').energy=8;closeModal()");h=a.run("el('modal').innerHTML");assert.match(h,/活动能量档案/);assert.match(h,/\+5 EP/);assert.equal(a.run('energyNavState.element'),'3');assert.equal(a.run('recordTraceActive()'),false);
 });
-test('investment drill-through uses same deduplicated activity rows, supports nested return',()=>{
- const a=app();a.run("var d=date();state.log=[{id:'task1',type:'task',taskId:'t',date:d,text:'阅读',cat:4,minutes:60,coins:0,xp:0},{id:'focus1',type:'focus',taskId:'t',date:d,focusTitle:'阅读',cat:4,minutes:60,coins:0,xp:0}];state.journeys=[];state.behaviors=[];periodReview('week','minutes','effort')");
- const before=a.json('state');let h=a.run("el('modal').innerHTML"),id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');h=a.run("el('modal').innerHTML");assert.match(h,/投入明细/);assert.match(h,/60 min/);assert.equal((h.match(/查看原记录/g)||[]).length,1);id=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);a.run('recordTraceInvoke('+id+')');assert.match(a.run("el('modal').innerHTML"),/任务详情/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/投入明细/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/七境投入/);assert.deepEqual(a.json('state'),before);
+test('inline investment activities use the same deduplicated rows and return to the selected report',()=>{
+ const a=app();
+ a.run("var d=date();state.log=[{id:'task1',type:'task',taskId:'t',date:d,text:'阅读',cat:4,minutes:60,coins:0,xp:0},{id:'focus1',type:'focus',taskId:'t',date:d,focusTitle:'阅读',cat:4,minutes:60,coins:0,xp:0}];state.journeys=[];state.behaviors=[];periodReview('month','minutes','effort')");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");
+ assert.match(html,/data-trace-detail="4:阅读"><summary>/);assert.match(html,/60 min/);
+ const detail=html.slice(html.indexOf('data-trace-detail="4:阅读"'));
+ assert.equal((detail.match(/查看原记录/g)||[]).length,1);
+ assert.equal(a.run('recordTraceInvoke('+Number(detail.match(/recordTraceInvoke\((\d+)\)/)[1])+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/任务详情/);
+ a.run('closeModal()');
+ assert.match(a.run("el('modal').innerHTML"),/periodReview\('month','minutes','effort'\)/);
+ assert.match(a.run("el('modal').innerHTML"),/data-trace-detail="4:阅读"/);
+ assert.deepEqual(a.json('state'),before);
 });
 test('legacy samples without stable ID do not guess source and neutral behavior retains identity',()=>{
  const a=app();a.run("var d=date();state.log=[{type:'energy_event',date:d,text:'旧记录',energy:2}];state.behaviors=[{...bdefault(),id:'behavior1',name:'阅读',entries:[{id:'entry1',day:d,count:1,minutes:10,quantity:0,energy:0,note:''}]}]");
@@ -4560,14 +4570,16 @@ test('timeline energy symbols share the circle center and independent focus uses
 
 test('element investment groups same-name activities, uses element totals and retains original activity rules',()=>{
  const a=app();
- a.run("var day=date(),old=addPlanDays(bweek(day),-1),at=h=>+new Date(day+'T'+h+':00');state.journeys=[];state.log=[{id:'prep',type:'task',taskId:'prept',date:day,text:'备课',minutes:60,cat:0},{id:'prepf',type:'focus',taskId:'prept',date:day,focusTitle:'备课',minutes:60,cat:0},{id:'extra',type:'energy_event',date:day,text:' 备课 ',energy:0,energyStartedAt:at('10:00'),time:at('10:30'),cat:0},{id:'feedback',type:'energy_event',date:day,text:'备课',energy:1,energyStartedAt:at('10:00'),time:at('10:30'),energyFeedbackOnly:true,cat:0},{id:'other',type:'task',date:day,text:'别的元素',minutes:40,cat:1},{id:'last',type:'task',date:old,text:'上周活动',minutes:90,cat:0}];state.behaviors=[{...bdefault(),id:'marking',name:'批改',cat:0,entries:[{id:'marked',day,count:1,minutes:30,note:'',energy:null}]}];recordTraceInvestment('week','minutes',0)");
+ a.run("var day=date(),old=addPlanDays(bweek(day),-1),at=h=>+new Date(day+'T'+h+':00');state.journeys=[];state.log=[{id:'prep',type:'task',taskId:'prept',date:day,text:'备课',minutes:60,cat:0},{id:'prepf',type:'focus',taskId:'prept',date:day,focusTitle:'备课',minutes:60,cat:0},{id:'extra',type:'energy_event',date:day,text:' 备课 ',energy:0,energyStartedAt:at('10:00'),time:at('10:30'),cat:0},{id:'feedback',type:'energy_event',date:day,text:'备课',energy:1,energyStartedAt:at('10:00'),time:at('10:30'),energyFeedbackOnly:true,cat:0},{id:'other',type:'task',date:day,text:'别的元素',minutes:40,cat:1},{id:'last',type:'task',date:old,text:'上周活动',minutes:90,cat:0}];state.behaviors=[{...bdefault(),id:'marking',name:'批改',cat:0,entries:[{id:'marked',day,count:1,minutes:30,note:'',energy:null}]}];periodReview('week','minutes','effort')");
  const before=a.json('state'),html=a.run("el('modal').innerHTML");
  assert.equal(a.run('reflectElements(bweek(day),day).values[0].minutes'),120);
- assert.match(html,/本期投入<\/span><strong>2h<\/strong>/);
- assert.match(html,/data-trace-detail="备课"><summary>[\s\S]*?<strong>备课<\/strong><small>2 次<\/small>[\s\S]*?1h 30m[\s\S]*?75%/);
- assert.match(html,/data-trace-detail="批改"><summary>[\s\S]*?30m[\s\S]*?25%/);
- assert.doesNotMatch(html,/别的元素|上周活动/);
- assert.equal((html.match(/查看原记录/g)||[]).length,3);
+ const gold=html.slice(html.indexOf('data-review-activity-element="0"'),html.indexOf('data-review-activity-element="1"'));
+ assert.match(html,/data-trace-detail="1:别的元素"/);
+ assert.match(html,/活动占比按所属元素内的已记录时长计算/);
+ assert.match(gold,/data-trace-detail="0:备课"><summary>[\s\S]*?<strong>备课<\/strong><small>2 次<\/small>[\s\S]*?1h 30m[\s\S]*?75%/);
+ assert.match(gold,/data-trace-detail="0:批改"><summary>[\s\S]*?30m[\s\S]*?25%/);
+ assert.doesNotMatch(gold,/别的元素|上周活动/);
+ assert.equal((gold.match(/查看原记录/g)||[]).length,3);
  assert.deepEqual(a.json('state'),before);
  a.run("recordTraceInvestment('week','minutes',null,day)");
  assert.doesNotMatch(a.run("el('modal').innerHTML"),/review-activity-group/);
@@ -4576,16 +4588,16 @@ test('element investment groups same-name activities, uses element totals and re
 });
 test('element investment restores the same activity after an edit changes the sort order',()=>{
  const a=app();
- a.run("var day=date();state.journeys=[];state.behaviors=[];state.log=[{id:'prep',type:'task',date:day,text:'备课',minutes:60,cat:0},{id:'grading',type:'task',date:day,text:'批改',minutes:30,cat:0}];recordTraceInvestment('week','minutes',0)");
+ a.run("var day=date();state.journeys=[];state.behaviors=[];state.log=[{id:'prep',type:'task',date:day,text:'备课',minutes:60,cat:0},{id:'grading',type:'task',date:day,text:'批改',minutes:30,cat:0}];periodReview('week','minutes','effort')");
  let html=a.run("el('modal').innerHTML");
- assert.ok(html.indexOf('data-trace-detail="备课"')<html.indexOf('data-trace-detail="批改"'));
- const source=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
- a.run("var oldSheet={scrollTop:75,querySelectorAll:()=>[{dataset:{traceDetail:'备课'},open:true},{dataset:{traceDetail:'批改'},open:false}]};el('modal').querySelector=()=>oldSheet");
+ assert.ok(html.indexOf('data-trace-detail="0:备课"')<html.indexOf('data-trace-detail="0:批改"'));
+ const source=Number(html.slice(html.indexOf('data-trace-detail="0:备课"')).match(/recordTraceInvoke\((\d+)\)/)[1]);
+ a.run("var oldSheet={scrollTop:75,querySelectorAll:()=>[{dataset:{traceDetail:'0:备课'},open:true},{dataset:{traceDetail:'0:批改'},open:false}]};el('modal').querySelector=()=>oldSheet");
  assert.equal(a.run('recordTraceInvoke('+source+')'),true);
  assert.match(a.run("el('modal').innerHTML"),/任务详情/);
- a.run("state.log[0].minutes=15;var nodes=[{dataset:{traceDetail:'批改'},open:false},{dataset:{traceDetail:'备课'},open:false}],newSheet={scrollTop:0,querySelectorAll:()=>nodes};el('modal').querySelector=()=>newSheet;closeModal()");
+ a.run("state.log[0].minutes=15;var nodes=[{dataset:{traceDetail:'0:批改'},open:false},{dataset:{traceDetail:'0:备课'},open:false}],newSheet={scrollTop:0,querySelectorAll:()=>nodes};el('modal').querySelector=()=>newSheet;closeModal()");
  html=a.run("el('modal').innerHTML");
- assert.ok(html.indexOf('data-trace-detail="批改"')<html.indexOf('data-trace-detail="备课"'));
- assert.match(html,/本期投入<\/span><strong>45m<\/strong>/);
+ assert.ok(html.indexOf('data-trace-detail="0:批改"')<html.indexOf('data-trace-detail="0:备课"'));
+ assert.match(html,/review-activity-group-duration">15m<\/strong>/);
  assert.deepEqual(a.json('[nodes[0].open,nodes[1].open,newSheet.scrollTop]'),[false,true,75]);
 });
