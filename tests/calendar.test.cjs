@@ -4346,3 +4346,24 @@ test('review energy summary links to the very same date range in the detailed at
  assert.ok(h.includes(a.run("reportDateRange(reviewPeriod('lastmonth'))")));assert.match(h,/periodReview\('lastmonth','xp','rhythm'\)/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('focus result opens existing task confirmation without silently completing or estimating EP',()=>{
+ const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',60),id:'readfocus',done:'',energyMode:'auto'}];state.log=[{id:'focusread',type:'focus',taskId:'readfocus',date:date(),minutes:55,cat:4,focusTitle:'阅读',notePending:true,coins:0,xp:0}];state.journeys=[];state.behaviors=[];var t=state.tasks[0],l=state.log[0];focusNoteForm(l.id)");
+ let h=a.run("el('modal').innerHTML");assert.match(h,/type="submit" name="completeTask" value="1">保存并完成任务/);assert.match(h,/保存记录/);
+ const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');
+ a.context.FormData=class{get(k){return k==='note'?'阅读感受':k==='mood'?'心流':null}};
+ a.run("tagEditorValue=()=>[];el('fnform').onsubmit({preventDefault(){},target:el('fnform'),submitter:{name:'completeTask'}})");
+ h=a.run("el('modal').innerHTML");assert.match(h,/完成任务/);assert.match(h,/已采用关联专注 55 分钟/);assert.match(h,/data-energy-choice="unselected"/);assert.match(h,/id="completeReward" disabled/);
+ assert.equal(a.run('l.note'),'阅读感受');assert.equal(a.run('l.focusMood'),'心流');assert.equal(a.run('l.notePending'),false);assert.equal(a.run('done(t)'),false);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);
+ a.run("closeModal()");assert.equal(a.run('done(t)'),false);assert.equal(a.run("state.log.filter(x=>x.type==='task').length"),0);
+ const restored=app(a.json('state'));assert.equal(restored.run("state.log.find(x=>x.id==='focusread').note"),'阅读感受');
+ a.run("taskCompletionForm(t.id);complete(t.id,{minutes:55,...completionEnergyResult(t,55,'-1')})");
+ assert.equal(a.run('done(t)'),true);assert.equal(a.run("state.log.filter(x=>x.type==='task').length"),1);assert.equal(a.run("state.log[0].energyFeedbackLevel"),-1);assert.equal(a.run("state.log[0].energySource"),undefined);assert.equal(a.run("reflectElements(date(),date()).totalMinutes"),55);assert.equal(a.run("reviewEnergyAtlas(date(),date(),'subjective').length"),1);
+});
+test('saving focus without finishing the task preserves the existing independent workflow',()=>{
+ const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readfocus',done:''}];state.log=[{id:'focusread',type:'focus',taskId:'readfocus',date:date(),minutes:30,cat:4,focusTitle:'阅读',notePending:true,coins:0,xp:0}];focusNoteForm('focusread')");
+ a.context.FormData=class{get(){return ''}};
+ a.run("tagEditorValue=()=>[];el('fnform').onsubmit({preventDefault(){},target:el('fnform'),submitter:{}})");
+ assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run("done(state.tasks[0])"),false);assert.equal(a.run("state.log[0].notePending"),false);
+ a.run("state.log[0].notePending=true;state.log[0].taskId='';focusNoteForm('focusread')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/name="completeTask"/);
+});
