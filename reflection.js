@@ -394,7 +394,7 @@ function reviewPrevious(p,mode){
 const atlasSources=[['all','全部来源'],['subjective','主观反馈'],['estimate','系统估算'],['other','固定或未明']];
 const atlasPeriods=[['7days','近7天'],['30days','近30天'],['alltime','全部'],...reviewPeriods];
 function atlasPeriod(mode,today=date()){const n=jord(today);if(mode==='7days'||mode==='30days')return {from:jfrom(n-(mode==='7days'?6:29)),to:today};if(mode==='alltime'){const days=[today,...state.log.map(l=>l.date),...(state.behaviors||[]).flatMap(b=>(b.entries||[]).map(e=>e.day))].filter(d=>typeof d==='string'&&Number.isFinite(jord(d))&&d<=today);return {from:days.sort()[0],to:today}}return reviewPeriod(mode,today)}
-const atlasMetrics=[['average','单次平均'],['total','累计变化'],['per30','每30分钟'],['gross','分向累计']];
+const atlasMetrics=[['average','单次平均'],['gross','分向累计'],['total','净合计'],['per30','每30分钟']];
 function reviewSampleSource(l){
  if(l.type==='energy_event'||l.type==='behavior_activity'||l.type==='behavior')return 'subjective';
  if((l.type==='task'||l.type==='focus'&&l.journeyId)&&l.energySource!=='estimate'&&l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel))return 'subjective';
@@ -442,10 +442,23 @@ function reviewEnergyText(n){return n===null?'—':epText(n)+' EP'}
 function reviewAtlasSampleCount(g,metric){return metric==='per30'?g.timedCount:g.count}
 function reviewAtlasClass(g,metric){const v=g[metric];return v===null||reviewAtlasSampleCount(g,metric)<patternMinimum?'small':v>0?'recovery':v<0?'drain':'neutral'}
 function atlasElementLabel(g){return g.cats?.length>1?'跨元素 · '+g.cats.map(reflectName).join(' / '):g.cat===7?'未归属七境':reflectName(g.cat)}
-function reviewAtlasRows(rows,metric='average',open=null,scale=null){
- if(!rows.length)return '<p class="muted">暂无符合条件的能量记录。</p>';
- const max=scale||Math.max(1,...rows.map(g=>Math.abs(g[metric]??0)));
- return rows.map(g=>{const v=g[metric],count=reviewAtlasSampleCount(g,metric),tone=v>0?'ep-positive':v<0?'ep-negative':'',sourceText=atlasSources.slice(1).filter(([k])=>g.sources[k]).map(([k,n])=>n+' '+g.sources[k]).join(' · '),label=esc(g.name),title=open?'<button class="atlas-activity-open" type="button" onclick="'+open(g)+'"><strong>'+label+'</strong><span aria-hidden="true">›</span></button>':'<strong class="grow">'+label+'</strong>';return '<div class="review-activity"><div class="atlas-row-head">'+title+'<small class="report-sample-count">'+g.count+' 次</small><strong class="'+tone+'">'+reviewEnergyText(v)+'</strong></div><small>'+esc(atlasElementLabel(g))+(metric==='per30'?' · '+g.timedCount+' 次有时长':'')+(count<patternMinimum?' · 样本不足':'')+'</small>'+(v===null?'<small>没有明确的持续时长</small>':'<div class="review-energy-track" aria-hidden="true"><i style="left:'+(v<0?50-Math.abs(v)/max*50:50)+'%;width:'+Math.abs(v)/max*50+'%;background:'+(v<0?'#bd826c':'#78916e')+'"></i></div>')+'<small>'+sourceText+'</small></div>'}).join('');
+function atlasActivityRow(g,action,value,label,note){
+ return '<button type="button" class="atlas-reading-row" onclick="'+action+'">'+
+  '<span class="atlas-reading-name"><strong>'+esc(g.name)+'</strong><small>'+esc(note)+'</small></span>'+
+  '<span class="atlas-reading-metric"><small>'+esc(label)+'</small><strong class="'+(value>0?'ep-positive':value<0?'ep-negative':'')+'">'+reviewEnergyText(value)+'</strong></span>'+
+  '<span class="atlas-reading-arrow" aria-hidden="true"></span></button>';
+}
+function reviewAtlasRows(rows,metric,detail,pending=false){
+ const label=({average:'平均每次',total:'净合计',per30:'每30分钟'})[metric];
+ return rows.map(g=>{
+  const value=g[metric],count=reviewAtlasSampleCount(g,metric);
+  const note='记录 '+g.count+' 次'+(metric==='per30'?(count?' · '+count+' 次有时长':' · 没有明确的持续时长'):'')+(pending?' · 样本不足':'');
+  return atlasActivityRow(g,detail(g),value,label,note);
+ }).join('');
+}
+function atlasActivityCard(title,tone,rows){
+ return '<section class="journal-card atlas-reading-card" data-tone="'+tone+'"><h3>'+title+'</h3>'+
+  (rows||'<p class="muted">暂无该方向记录。</p>')+'</section>';
 }
 function atlasCalibrationMarkup(p){
  const records=[...new Set(state.log.filter(l=>l.type==='energy_calibration'&&reflectIn(l.date,p.from,p.to)).map(l=>l.date))].flatMap(day=>energyLedgerOrder(day).filter(l=>l.type==='energy_calibration')).sort((a,b)=>(b.time||0)-(a.time||0)),up=epRound(records.reduce((s,l)=>s+Math.max(0,l.energy),0)),down=epRound(records.reduce((s,l)=>s+Math.min(0,l.energy),0));
@@ -469,32 +482,57 @@ function atlasActivityInsights(groups,filter,metric,source,detail,p){
  return chosen.length?'<section class="journal-card atlas-findings"><h3>能量发现</h3>'+chosen.map(x=>'<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(x.g)+'"><strong>'+esc(x.g.name)+' · '+x.kind+'差异</strong><span aria-hidden="true">›</span></button><p>'+esc(x.hi.label)+' '+reviewEnergyText(x.hi.average)+'（'+x.hi.count+' 次），'+esc(x.lo.label)+' '+reviewEnergyText(x.lo.average)+'（'+x.lo.count+' 次）。</p></div>').join('')+'<small>同一活动的初步对照 · 每组至少3次，相差至少2 EP；不代表因果。</small></section>':'';
 }
 function atlasGrossRows(groups,filter,detail){
- const directions=filter==='recovery'?['recovery']:filter==='drain'?['drain']:['recovery','drain'];
- const lists=directions.map(key=>({key,rows:groups.map(g=>{const samples=g.samples.filter(x=>key==='recovery'?x.energy>0:x.energy<0),total=epRound(samples.reduce((n,x)=>n+x.energy,0));return {g,count:samples.length,total}}).filter(x=>x.count).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total))}));
- const max=Math.max(1,...lists.flatMap(x=>x.rows.map(r=>Math.abs(r.total))));
- return lists.map(({key,rows})=>'<section class="atlas-direction-group energy-rank-'+key+'"><h4>'+(key==='recovery'?'累计恢复':'累计消耗')+'</h4>'+(rows.length?rows.map(({g,count,total})=>'<div class="review-activity"><div class="atlas-row-head"><button class="atlas-activity-open" type="button" onclick="'+detail(g)+'"><strong>'+esc(g.name)+'</strong><span aria-hidden="true">›</span></button><small>'+count+' 次</small><strong class="'+(total>0?'ep-positive':'ep-negative')+'">'+reviewEnergyText(total)+'</strong></div><div class="review-energy-track" aria-hidden="true"><i style="left:'+(total<0?50-Math.abs(total)/max*50:50)+'%;width:'+Math.abs(total)/max*50+'%;background:'+(total<0?'#bd826c':'#78916e')+'"></i></div><small>该方向单次平均 '+reviewEnergyText(epRound(total/count))+'</small></div>').join(''):'<p class="muted">暂无该方向记录。</p>')+'</section>').join('');
+ const directions=filter==='all'?['recovery','drain']:[filter];
+ return directions.map(key=>{
+  const rows=groups.map(g=>{
+   const samples=g.samples.filter(x=>key==='recovery'?x.energy>0:x.energy<0);
+   const total=epRound(samples.reduce((n,x)=>n+x.energy,0));
+   return {g,count:samples.length,total};
+  }).filter(x=>x.count).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total));
+  return atlasActivityCard(key==='recovery'?'累计恢复':'累计消耗',key,rows.map(({g,count,total})=>
+   atlasActivityRow(g,detail(g),total,'累计','记录 '+count+' 次 · 该方向单次平均 '+reviewEnergyText(epRound(total/count)))).join(''));
+ }).join('');
 }
-let atlasFiltersOpen=false;
+let atlasFiltersOpen=false,atlasMoreOpen=false;
 function atlasRememberFilters(node){if(node.isConnected)atlasFiltersOpen=node.open}
+function atlasRememberMore(node){if(node.isConnected)atlasMoreOpen=node.open}
 function energyAtlas(mode='30days',filter='all',metric='average',source='subjective'){
  mode=atlasPeriods.some(x=>x[0]===mode)?mode:'30days';filter=['all','recovery','drain','neutral','small'].includes(filter)?filter:'all';metric=atlasMetrics.some(x=>x[0]===metric)?metric:'average';source=atlasSources.some(x=>x[0]===source)?source:'subjective';
  if(metric==='gross'&&!['all','recovery','drain'].includes(filter))filter='all';
  energyNavState.activity=[mode,filter,metric,source];
  const p=atlasPeriod(mode),groups=reviewEnergyAtlas(p.from,p.to,source,energyNavState.element),baseMetric=metric==='gross'?'average':metric,stable=groups.filter(g=>reviewAtlasClass(g,baseMetric)!=='small'),small=groups.filter(g=>reviewAtlasClass(g,baseMetric)==='small');
- const recovery=stable.filter(g=>g[baseMetric]>0).sort((a,b)=>b[baseMetric]-a[baseMetric]),drain=stable.filter(g=>g[baseMetric]<0).sort((a,b)=>a[baseMetric]-b[baseMetric]),neutral=stable.filter(g=>g[baseMetric]===0),events=groups.reduce((sum,g)=>sum+g.samples.filter(x=>x.kind==='手动能量事件').length,0),samples=groups.reduce((sum,g)=>sum+g.count,0),scale=Math.max(1,...groups.map(g=>Math.abs(g[baseMetric]??0)));
+ const recovery=stable.filter(g=>g[baseMetric]>0).sort((a,b)=>b[baseMetric]-a[baseMetric]),drain=stable.filter(g=>g[baseMetric]<0).sort((a,b)=>a[baseMetric]-b[baseMetric]),neutral=stable.filter(g=>g[baseMetric]===0),events=groups.reduce((sum,g)=>sum+g.samples.filter(x=>x.kind==='手动能量事件').length,0),samples=groups.reduce((sum,g)=>sum+g.count,0);
  const pending=small.filter(g=>filter==='all'||filter==='small'||(g[baseMetric]!==null&&(filter==='recovery'?g[baseMetric]>0:filter==='drain'?g[baseMetric]<0:filter==='neutral'&&g[baseMetric]===0)));
  const call=(m,f,k,s)=>"energyAtlas('"+m+"','"+f+"','"+k+"','"+s+"')",detail=g=>"energyAtlasDetail('"+mode+"','"+filter+"','"+metric+"','"+source+"',"+groups.indexOf(g)+")";
- const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动正负 EP 相抵后的净变化，受记录次数影响。':'仅按有明确时长的记录折算，时间点事件不计入。';
+ const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
  const tabs=atlasPeriods.slice(0,3).concat(reviewPeriods.some(x=>x[0]===mode)?[[mode,reviewPeriods.find(x=>x[0]===mode)[1]]]:[]);
- const controls='<details class="atlas-filter-fold" '+(atlasFiltersOpen?'open ':'')+'ontoggle="atlasRememberFilters(this)"><summary><span>'+esc(atlasSources.find(x=>x[0]===source)[1])+' · '+esc(energyNavState.element==='all'?'全部元素':reflectName(Number(energyNavState.element)))+'</span><strong>筛选 ›</strong></summary><div class="atlas-controls"><label class="atlas-source-label">数据来源<select onchange="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',this.value)">'+atlasSources.map(([k,n])=>'<option value="'+k+'" '+(source===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+atlasElementSelect()+'</div></details>';
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
- const section=(rows,label)=>rows.length?'<section class="atlas-direction-group"><h4>'+label+'</h4>'+reviewAtlasRows(rows,baseMetric,detail,scale)+'</section>':'';
- const regular=(filter==='all'||filter==='recovery'?section(recovery,'恢复能量'):'')+(filter==='all'||filter==='drain'?section(drain,'消耗能量'):'')+(filter==='all'||filter==='neutral'?section(neutral,'能量持平'):'');
- const low=metric==='gross'?'':'<details class="atlas-pending"><summary>仍在观察的活动 <small>'+pending.length+' 种</small></summary>'+(pending.length?reviewAtlasRows(pending,baseMetric,detail,scale):'<small>暂无待积累活动。</small>')+'<small>少于3次记录，暂不总结规律。</small></details>';
- const axis='<div class="atlas-axis"><small class="ep-negative">消耗</small><small>0</small><small class="ep-positive">恢复</small></div>';
- const chart='<section class="journal-card atlas-section"><h3>活动能量分布</h3>'+reportSegments(atlasMetrics,metric,v=>call(mode,filter,v,source),'report-metrics')+controls+reportSegments(directionTabs,filter,v=>call(mode,v,metric,source),'report-filters')+'<small>'+info+'</small>'+axis+(metric==='gross'?atlasGrossRows(groups,filter,detail):(regular||pending.length?regular:'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>')+low)+'</section>';
- const summary='<details class="journal-card atlas-calibration"><summary><strong>记录概况</strong><span>'+groups.length+' 种活动 · '+samples+' 条记录</span></summary><div class="reflect-summary atlas-summary"><div><small>活动种类</small><strong>'+groups.length+'</strong></div><div><small>能量记录</small><strong>'+samples+'</strong></div><div><small>'+(metric==='per30'?'已有3次时长记录':'已有3次记录')+'</small><strong>'+stable.length+'</strong></div></div><p class="atlas-event-count">手动能量事件 '+events+' 次（含时间线能量调整）</p></details>';
- modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+'<p class="report-date-range">'+reportDateRange(p)+'</p>'+atlasActivityInsights(groups,filter,metric,source,detail,p)+chart+summary+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；所有统计方式均使用当前来源与元素筛选。明确0 EP计入，缺失EP不计。能量是原始变化，不扣除上限溢出。系统估算与固定旧值不等于真实反馈。每30分钟的观察门槛仅计有时长记录。少量记录不代表稳定规律。</p></details><button class="ghost full" onclick="periodReview(\''+(reviewPeriods.some(x=>x[0]===mode)?mode:'week')+'\')">返回旅程复盘</button>','atlas-report-sheet');
+ const directionLabel=filter==='all'?'':' · '+(directionTabs.find(x=>x[0]===filter)?.[1]||'样本不足');
+ const controls='<details class="atlas-filter-fold" '+(atlasFiltersOpen?'open ':'')+'ontoggle="atlasRememberFilters(this)">'+
+  '<summary><span>'+esc(atlasSources.find(x=>x[0]===source)[1])+' · '+esc(energyNavState.element==='all'?'全部元素':reflectName(Number(energyNavState.element)))+directionLabel+'</span><strong>筛选 ›</strong></summary>'+
+  '<div class="atlas-controls"><label class="atlas-source-label">数据来源<select onchange="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',this.value)">'+atlasSources.map(([k,n])=>'<option value="'+k+'" '+(source===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+atlasElementSelect()+'</div>'+
+  reportSegments(directionTabs,filter,v=>call(mode,v,metric,source),'report-filters')+'</details>';
+ const section=(rows,label,tone)=>rows.length?atlasActivityCard(label,tone,reviewAtlasRows(rows,baseMetric,detail)):'';
+ const regular=(filter==='all'||filter==='recovery'?section(recovery,'恢复精力','recovery'):'')+
+  (filter==='all'||filter==='drain'?section(drain,'消耗精力','drain'):'')+
+  (filter==='all'||filter==='neutral'?section(neutral,'能量持平','neutral'):'');
+ const pendingRows=metric!=='gross'&&pending.length?reviewAtlasRows(pending,baseMetric,detail,true):'';
+ const cards=metric==='gross'?atlasGrossRows(groups,filter,detail):regular||
+  (pendingRows?atlasActivityCard('仍在观察的活动','neutral',pendingRows):'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>');
+ const summary='<div class="atlas-more-summary"><h4>记录概况</h4><small>'+groups.length+' 种活动 · '+samples+' 条记录</small></div>'+
+  '<p class="atlas-event-count">至少有 3 次'+(baseMetric==='per30'?'时长':'')+'记录的活动 '+stable.length+' 种 · 手动能量事件 '+events+' 次</p>';
+ const active=metric==='average'?'':'<small>'+atlasMetrics.find(x=>x[0]===metric)[1]+'</small>';
+ const more='<details class="journal-card atlas-more" '+(atlasMoreOpen?'open ':'')+'ontoggle="atlasRememberMore(this)">'+
+  '<summary><strong>更多统计</strong>'+active+'<span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
+  '<h4>统计方式</h4>'+reportSegments(atlasMetrics,metric,v=>call(mode,filter,v,source),'report-metrics')+
+  '<p class="muted atlas-method">'+info+'</p>'+summary+
+  (regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
+  atlasActivityInsights(groups,filter,metric,source,detail,p)+
+  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；当前来源与元素筛选应用于所有统计方式。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次记录才按平均或净变化分类，按每 30 分钟折算时仅计有时长的记录。</p></details></details>';
+ modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+
+  '<p class="report-date-range">'+reportDateRange(p)+'</p>'+controls+
+  '<div class="atlas-reading-list" aria-label="活动能量分布">'+cards+'</div>'+more+
+  '<button class="ghost full" onclick="periodReview(\''+(reviewPeriods.some(x=>x[0]===mode)?mode:'week')+'\')">返回旅程复盘</button>','atlas-report-sheet');
 }
 function atlasHistoryChart(samples){
  const rows=samples.slice(0,30).reverse(),max=Math.max(1,...rows.map(l=>Math.abs(l.energy))),step=280/Math.max(1,rows.length),w=Math.min(22,step*.62),average=rows.reduce((s,l)=>s+l.energy,0)/Math.max(1,rows.length);
