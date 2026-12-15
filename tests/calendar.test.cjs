@@ -4509,3 +4509,37 @@ test('imprint original save returns to the prior comparison term with updated ma
  a.run("el('life-daily-note').onsubmit({preventDefault(){},target:{elements:{note:{value:'继续独处。'}}}})");
  assert.match(a.run("el('modal').innerHTML"),/返回印记/);assert.match(a.run("el('modal').innerHTML"),/继续<mark class="imprint-marker">独处/);
 });
+
+test('journey weekly summary uses original linked quantities and durations once, excluding last week and future records',()=>{
+ const a=app();
+ a.run("var day=date(),prior=addPlanDays(bweek(day),-1),future=addPlanDays(day,1),p={...journeyDefault('英文阅读'),id:'book',unit:'页',total:300,baseline:110,start:prior,records:[{id:'old',day:prior,minutes:75,quantity:4},{id:'future',day:future,minutes:80,quantity:5},{id:'rf',day,minutes:60,quantity:10,focusId:'focusnew'}]};state.journeys=[p];state.log=[{id:'tasknew',type:'task',date:day,text:'英文阅读',minutes:45,linkedJourneyId:'book',linkedJourneyMode:'quantity',linkedJourneyQuantity:8},{id:'focusnew',type:'focus',date:day,minutes:60,journeyId:'book'}];state.behaviors=[{...bdefault(),id:'reading',name:'午间阅读'}];behaviorAdd('reading',{minutes:30,linkedJourneyId:'book',linkedJourneyQuantity:6})");
+ assert.deepEqual(a.json("((w)=>[w.minutes,w.quantity,w.days,w.rows.length])(journeyWeek(p))"),[135,24,1,3]);
+ const card=a.run("journeyProjectSummary(p,jforecast(p),46)");
+ assert.match(card,/本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
+ assert.match(card,/event.preventDefault\(\);event.stopPropagation\(\);journeyHistory\(&quot;book&quot;,&quot;week&quot;\)/);
+ a.run("journeyHistory('book','week')");
+ const week=a.run("el('modal').innerHTML");
+ assert.match(week,/英文阅读 · 本周记录/);assert.match(week,/午间阅读/);assert.match(week,/完成任务/);
+ assert.match(week,/有记录 1 天/);assert.doesNotMatch(week,/75 分钟|80 分钟/);
+ a.run("journeyHistory('book')");
+ assert.match(a.run("el('modal').innerHTML"),/学习记录/);
+ assert.match(a.run("el('modal').innerHTML"),/75 分钟/);
+});
+test('journey weekly original links return to the same scope and recalculate a revised behavior',()=>{
+ const a=app();
+ a.run("var day=date(),p={...journeyDefault('运动'),id:'sports',goalType:'ongoing',goalMinutes:80};state.journeys=[p];state.log=[];state.behaviors=[{...bdefault(),id:'activity',name:'散步'}];behaviorAdd('activity',{minutes:45,linkedJourneyId:'sports'});journeyHistory('sports','week')");
+ let html=a.run("el('modal').innerHTML");
+ assert.match(html,/45 分钟/);assert.match(html,/有记录 1 天/);
+ const id=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+id+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/行为原记录/);
+ assert.match(a.run("el('modal').innerHTML"),/返回本周记录/);
+ const edited=a.run("behaviorSaveEntry('activity',state.behaviors[0].entries[0].id,{minutes:65})");
+ assert.equal(edited,true);
+ a.run("closeModal()");
+ html=a.run("el('modal').innerHTML");
+ assert.match(html,/运动 · 本周记录/);assert.match(html,/1 小时 5 分钟/);
+ a.run("behaviorRemove('activity',state.behaviors[0].entries[0].id)");
+ assert.match(a.run("journeyWeekMarkup(p)"),/本周暂无记录/);
+ assert.doesNotMatch(a.run("journeyWeekMarkup(p)"),/journey-week-open/);
+});
