@@ -40,6 +40,7 @@ function recordTraceRef(type,id,parent=''){return typeof id==='string'&&(/^[a-z0
 function recordTraceExists(ref){
  if(!ref)return false;
  if(ref.type==='personal')return state.lifeNotes.some(n=>n.id===ref.id);
+ if(ref.type==='xp')return state.log.some(l=>l.id===ref.id&&Number.isFinite(l.xp)&&l.xp>0);
  if(ref.type==='rhythm'||ref.type==='daily')return Object.hasOwn(state.rhythm.days,ref.id);
  if(ref.type==='journey')return !!jproject(ref.parent)?.records.some(r=>r.id===ref.id&&!r.focusId);
  if(ref.type==='behavior')return !!behaviorById(ref.parent)?.entries.some(e=>e.id===ref.id);
@@ -51,6 +52,11 @@ function recordTraceOriginal(ref,back,label='查看原记录',icon=''){
 function recordTraceView(ref){
  if(!recordTraceExists(ref)){modal('原始记录','<p class="muted">这条原记录已不存在或无法定位。</p>');return}
  if(ref.type==='personal')return lifeNoteForm(ref.id);
+ if(ref.type==='xp'){
+  const l=state.log.find(x=>x.id===ref.id&&Number.isFinite(x.xp)&&x.xp>0);
+  modal('经验原记录','<div class="journal-card"><h3>'+esc(l.text||'经验记录')+'</h3><small>'+esc(journalDateLabel(l.date))+' · '+esc(reflectName(l.cat))+'</small><p>+'+jf(l.xp)+' XP</p></div>','journal-sheet');
+  return;
+ }
  if(ref.type==='rhythm')return lifeRhythmEdit(ref.id);
  if(ref.type==='daily')return lifeDailyNoteEdit(ref.id);
  if(ref.type==='task')return completionDetail(ref.id);
@@ -69,15 +75,20 @@ function recordTraceRows(title,rows,back){
  modal(title,recordTraceRowsMarkup(rows,back),'journal-sheet');
 }
 function recordTraceLogRef(l){return ['behavior_activity','behavior'].includes(l.type)?recordTraceRef('behavior',l.behaviorEntryId,l.behaviorId):recordTraceRef(l.type,l.id)}
-function recordTraceActivityRow(row,metric='minutes'){
- const labels={task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量实践'};
- return {...row,label:labels[row.source]||'活动',value:metric==='tasks'?'1 项':jf(row.minutes)+' min'};
+function recordTraceInvestmentRows(from,to,metric){
+ if(metric==='xp')return state.log.filter(l=>reflectIn(l.date,from,to)&&Number.isFinite(l.xp)&&l.xp>0).map(l=>{
+  const ref=recordTraceLogRef(l);
+  const name=l.type==='focus'?focusRecordTitle(l):l.text;
+  return {day:l.date,cat:reflectCat(l.cat),name,label:l.type==='behavior_week'?'行为周结算':reviewSampleKind(l),amount:l.xp,value:jf(l.xp)+' XP',ref:recordTraceExists(ref)?ref:recordTraceRef('xp',l.id)};
+ });
+ const tasks=metric==='tasks',labels={task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量实践'};
+ return reflectActivityRows(from,to,true,true).rows
+  .filter(r=>tasks?r.source==='task':r.minutes>0)
+  .map(r=>({...r,label:labels[r.source]||'活动',amount:tasks?1:r.minutes,value:tasks?'1 项':jf(r.minutes)+' min'}));
 }
 function recordTraceInvestment(mode,metric,cat=null,day=null){
  const p=reviewPeriod(mode),from=day||p.from,to=day||p.to;
- let rows;
- if(metric==='xp')rows=state.log.filter(l=>reflectIn(l.date,from,to)&&Number.isFinite(l.xp)&&l.xp>0&&(cat===null||reflectCat(l.cat)===cat)).map(l=>({day:l.date,name:l.text,label:reviewSampleKind(l),value:jf(l.xp)+' XP',ref:recordTraceLogRef(l)}));
- else rows=reflectActivityRows(from,to,true,true).rows.filter(r=>(cat===null||r.cat===cat)&&(metric==='tasks'?r.source==='task':r.minutes>0)).map(r=>recordTraceActivityRow(r,metric));
+ const rows=recordTraceInvestmentRows(from,to,metric).filter(r=>cat===null||r.cat===cat);
  const back=()=>recordTraceInvestment(mode,metric,cat,day),title=day?day+' · 记录依据':reflectName(cat)+' · 投入明细';
  recordTraceRows(title,rows,back);
 }
@@ -595,25 +606,26 @@ function vitalityBind(mode,metric){
 function reviewInvestmentGroups(rows){
  const groups=new Map();
  for(const r of rows){
-  if(!(Number.isFinite(r.minutes)&&r.minutes>0))continue;
+  if(!(Number.isFinite(r.amount)&&r.amount>0))continue;
   const name=String(r.name||'未命名活动').trim()||'未命名活动',key=name.normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
-  const g=groups.get(key)||{key,name,records:[],minutes:0};
+  const g=groups.get(key)||{key,name,records:[],amount:0};
   g.records.push(r);
-  g.minutes+=r.minutes;
+  g.amount+=r.amount;
   groups.set(key,g);
  }
- return [...groups.values()].sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name,'zh-CN'));
+ return [...groups.values()].sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name,'zh-CN'));
 }
-function reviewInvestmentMarkup(cat,rows,back){
+function reviewInvestmentMarkup(cat,rows,metric,back){
  const groups=reviewInvestmentGroups(rows);
  if(!groups.length)return '';
- const minutes=groups.reduce((sum,g)=>sum+g.minutes,0);
+ const total=groups.reduce((sum,g)=>sum+g.amount,0),shareLabel={minutes:'时长',xp:'经验',tasks:'任务数'}[metric];
  const groupsMarkup=groups.map(g=>{
-  const share=jf(g.minutes/minutes*100);
+  const share=jf(g.amount/total*100),value=metric==='minutes'?reviewActivityDuration(g.amount):jf(g.amount)+(metric==='xp'?' XP':' 次');
+  const count=metric==='tasks'?'':'<small>'+g.records.length+(metric==='xp'?' 笔':' 次')+'</small>';
   return '<details class="review-activity-group" data-trace-detail="'+esc(cat+':'+g.key)+'"><summary>'+
-   '<span class="review-activity-group-name"><strong>'+esc(g.name)+'</strong><small>'+g.records.length+' 次</small></span>'+
-   '<strong class="review-activity-group-duration">'+reviewActivityDuration(g.minutes)+'</strong>'+
-   '<small class="review-activity-group-share" aria-label="占本元素投入 '+share+'%">'+share+'%</small>'+
+   '<span class="review-activity-group-name"><strong>'+esc(g.name)+'</strong>'+count+'</span>'+
+   '<strong class="review-activity-group-duration">'+value+'</strong>'+
+   '<small class="review-activity-group-share" aria-label="占本元素'+shareLabel+' '+share+'%">'+share+'%</small>'+
    '<span class="review-activity-group-arrow" aria-hidden="true"></span></summary>'+
    recordTraceRowsMarkup(g.records,back)+'</details>';
  }).join('');
@@ -628,19 +640,16 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const r=reviewData(mode),p=r.p,c=r.current,prev=r.prior,top=c.values.filter(v=>v.minutes>0).sort((a,b)=>b.minutes-a.minutes)[0],total=c.values.reduce((s,v)=>s+v[metric],0),max=Math.max(1,...c.values.map(v=>v[metric])),validCompare=r.days===r.previousDays&&(prev.totalMinutes>0||prev.totalTasks>0||prev.totalXP>0),compare=(a,b,u)=>validCompare?'<small class="report-delta">'+reviewDelta(a,b,u)+'</small>':'';
  const summary='<div class="reflect-summary review-overview review-main-summary report-top-summary"><div><small>已记录投入</small><strong>'+jf(c.totalMinutes/60)+' h</strong>'+compare(c.totalMinutes/60,prev.totalMinutes/60,' h')+'</div><div><small>完成任务</small><strong>'+c.totalTasks+' 项</strong>'+compare(c.totalTasks,prev.totalTasks,' 项')+'</div><div><small>专注时长</small><strong>'+jf(r.focusMinutes/60)+' h</strong>'+compare(r.focusMinutes/60,r.priorFocusMinutes/60,' h')+'</div></div>';
  const comparison='<p class="report-comparison">'+(validCompare?'较同期 '+reportDateRange(r.previous):r.days!==r.previousDays?'周期天数不同，暂不比较总量':'对照期无可比较记录')+'</p>';
- const elementActivities=tab==='effort'&&metric==='minutes'?Array.from({length:8},()=>[]):null;
- if(elementActivities)for(const row of reflectActivityRows(p.from,p.to,true,true).rows){
-  if(row.minutes>0)elementActivities[row.cat].push(recordTraceActivityRow(row));
- }
+ const elementActivities=tab==='effort'?Array.from({length:8},()=>[]):null;
+ if(elementActivities)for(const row of recordTraceInvestmentRows(p.from,p.to,metric))elementActivities[row.cat].push(row);
  const back=()=>periodReview(r.mode,metric,'effort');
  const visible=c.values.filter(v=>v[metric]>0||validCompare&&prev.values[v.cat][metric]>0),zeros=c.values.filter(v=>v.cat<7&&!visible.includes(v)),unit=metric==='minutes'?' h':metric==='xp'?' XP':' 项';
  const elementRows=visible.map(v=>{
   const summary='<span><i data-element="'+v.cat+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?jf(v[metric]/total*100)+'%':'—')+'</small>'+(validCompare?'<small>'+reviewDelta(metric==='minutes'?v[metric]/60:prev.values[v.cat][metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],unit)+'</small>':'');
   const line='<div class="review-element-line">'+summary+'</div>';
-  if(elementActivities)return line+reviewInvestmentMarkup(v.cat,elementActivities[v.cat],back);
-  return line+(tab==='effort'&&v[metric]>0?'<div class="trace-element-entry">'+recordTraceButton(()=>recordTraceInvestment(r.mode,metric,v.cat),back,'查看明细')+'</div>':'');
+  return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back):'');
  }).join('');
- const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+elementDonut(c.values,metric,metric==='minutes'?'已记录投入':metric==='xp'?'获得经验':'完成任务',reflectMetricValue(total,metric),'review-element')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+(zeros.length?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?'活动占比按所属元素内的已记录时长计算。':'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
+ const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+elementDonut(c.values,metric,metric==='minutes'?'已记录投入':metric==='xp'?'获得经验':'完成任务',reflectMetricValue(total,metric),'review-element')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+(zeros.length?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
  const energy='<div class="journal-card review-energy"><h3>能量与节律</h3><div class="reflect-summary review-overview"><div><small>平均起始</small><strong>'+(r.energy.initial===null?'—':r.energy.initial+' EP')+'</strong></div><div><small>平均记录剩余</small><strong>'+(r.energy.end===null?'—':r.energy.end+' EP')+'</strong></div></div><div class="reflect-summary review-main-summary"><div><small>活动恢复</small><strong class="ep-positive">'+reviewEnergyText(r.energy.recovery)+'</strong></div><div><small>活动消耗</small><strong class="ep-negative">'+reviewEnergyText(-r.energy.drain)+'</strong></div><div><small>曾超支</small><strong>'+r.energy.overdraw+' / '+r.energy.known+' 天</strong></div></div><div class="statline"><span>状态校准 · '+r.energy.calibrationCount+' 次</span><strong>'+reviewEnergyText(r.energy.calibration)+'</strong></div><button class="ghost full" onclick="energyReportForReview(\''+r.mode+'\',\''+metric+'\')">查看本期能量趋势 ›</button></div>';
  const observations=tab==='overview'||tab==='effort'?livingReviewObservations(r):[],insightBody=deepReviewInsightMarkup(r,observations.filter(o=>o.kind!=='生活结构'),()=>periodReview(r.mode,metric,tab)),insights=insightBody?'<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+insightBody+'</div>':'',structure=tab==='effort'&&metric==='minutes'?deepReviewInsightMarkup(r,observations.filter(o=>o.kind==='生活结构'),()=>periodReview(r.mode,metric,tab)):'';
  const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal(\'all\')">查看人生手记 ›</button></details>';
