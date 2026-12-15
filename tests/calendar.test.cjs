@@ -1715,7 +1715,7 @@ test('period review compares equal elapsed calendar days and avoids short-month 
 });
 test('energy atlas includes explicit zero, excludes absent EP and rewards, normalizes only timed samples',()=>{
  const a=app();a.run("state.log=[{type:'task',date:'2026-12-09',text:'阅读',cat:1,energy:4,minutes:60},{type:'task',date:'2026-12-08',text:'阅读',cat:1,energy:0,minutes:30},{type:'task',date:'2026-12-07',text:'阅读',cat:1,energy:-2,minutes:0},{type:'task',date:'2026-12-07',text:'阅读',cat:1,minutes:30},{type:'behavior_week',date:'2026-12-07',text:'阅读',cat:1,energy:9,minutes:30},{type:'task',date:'2026-12-07',text:'阅读',cat:2,energy:-3,minutes:30},{type:'task',date:'2026-11-30',text:'阅读',cat:1,energy:10,minutes:30}]");
- const rows=a.json("reviewEnergyAtlas('2026-12-07','2026-12-10')");assert.equal(rows.length,2);assert.equal(rows[0].count,3);assert.equal(rows[0].total,2);assert.equal(rows[0].timedCount,2);assert.equal(rows[0].timedMinutes,90);assert.equal(rows[0].per30,a.run('epRound(4*30/90)'));assert.equal(rows[0].neutral,1);assert.equal(rows[1].count,1);
+ const rows=a.json("reviewEnergyAtlas('2026-12-07','2026-12-10')");assert.equal(rows.length,1);assert.equal(rows[0].count,4);assert.equal(rows[0].total,-1);assert.equal(rows[0].timedMinutes,120);assert.equal(rows[0].neutral,1);const filtered=a.json("reviewEnergyAtlas('2026-12-07','2026-12-10','all','1')");assert.equal(filtered[0].count,3);assert.equal(filtered[0].total,2);assert.equal(filtered[0].timedCount,2);assert.equal(filtered[0].per30,a.run('epRound(4*30/90)'));
 });
 test('period reports use existing deduplication, preserve state, and offer existing journal editor',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.lifeNotes=[];var d=date();state.log=[{id:'task1',type:'task',date:d,taskId:'t',text:'备课',cat:0,minutes:60,energy:-3,xp:12},{id:'focus1',type:'focus',date:d,taskId:'t',focusTitle:'备课',cat:0,minutes:25,xp:0}];");
@@ -1955,7 +1955,7 @@ test('energy history date uses compact inline date selector with native date inp
  assert.match(html,/<div class="energy-history-date-row"><span id="energy-history-date-label">记录日期<\/span><label class="energy-history-date-control">/);
  assert.match(html,/aria-hidden="true">2020-01-01<\/span>/);
  assert.match(html,/type="date" aria-labelledby="energy-history-date-label" value="2020-01-01" max="[^"]+" onchange="if\(this.value\)energyEventHistory\(this.value\)"/);
- assert.match(html,/记录今日能量/);
+ assert.match(html,/补录这一天的能量事件/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.energy-history-date-row\{display:grid;grid-template-columns:max-content minmax\(0,1fr\)/);
  assert.match(css,/\.energy-history-date-control\{[^}]*height:44px;min-height:44px/);
@@ -3467,23 +3467,22 @@ test('fixed energy groups reject overlapping schedules, crossing intervals and e
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*background:transparent;box-shadow:none/);
 });
 
-test('fixed schedule uses point anchors but allows periods ending outside fixed schedules',()=>{
+test('fixed schedules permit real intervals without changing calendar layout anchors',()=>{
  const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];state.rhythm.days[day]={initial:30,cap:50,adjust:0};state.journeys=[{...journeyDefault('阅读'),id:'read',unit:'分钟',total:1000}];var fixed={start:at('14:20'),end:at('17:20'),cat:0,fixed:true,foldKey:'course',html:'COURSE'},oldAgenda=agendaDayData;agendaDayData=()=>({timed:[fixed],flex:[],allDay:[]})");
  try{
   assert.equal(a.run("energyEventFixedAt(day,at('14:20'))"),true);assert.equal(a.run("energyEventFixedAt(day,at('17:20'))"),false);
-  const before=a.json('state');
-  for(const [start,end] of [['15:00','15:20'],['14:00','14:30'],['14:00','14:20']])assert.equal(a.run("energyEventPut('bad',day,'休息',2,'custom','"+end+"','"+start+"')"),false);
-  assert.deepEqual(a.json('state'),before);
+  assert.equal(a.run("energyEventPut('inside',day,'休息',2,'custom','15:20','15:00')"),true);
+  assert.equal(a.run("energyEventDuration(state.log[0])"),20);assert.match(a.run("agendaTimelineRows([fixed],LifeCalendar.bounds(),true,at('18:00'))"),/15:00 – 15:20/);a.run("state.log=[]");
   assert.equal(a.run("energyEventPut('point',day,'课间休息',2,'custom','15:20',null,'',[],'read')"),true);
   assert.equal(a.run("energyEventDuration(state.log[0])"),null);assert.equal(a.run("reflectElements(day,day).totalMinutes"),0);assert.equal(a.run("journeyDailyMinutes(state.journeys[0])"),0);assert.equal(a.run("reviewEnergyAtlas(day,day).find(g=>g.name==='课间休息').timedMinutes"),0);assert.equal(a.run('energyToday().raw'),32);
-  a.run("energyEventForm('point')");assert.match(a.run("el('modal').innerHTML"),/id="energy-event-mode-toggle" aria-expanded="false" hidden/);
+  a.run("energyEventForm('point')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/id="energy-event-mode-toggle"[^>]*hidden/);
   assert.equal(a.run("energyEventPut('outside',day,'阅读',2,'custom','18:00','17:20','',[],'read')"),true);
   assert.equal(a.run('journeyDailyMinutes(state.journeys[0])'),40);assert.equal(a.run('reflectElements(day,day).totalMinutes'),40);
   a.run("energyEventForm('outside')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/id="energy-event-mode-toggle"[^>]*hidden/);
   a.run("state.log.push({id:'legacy',type:'energy_event',date:day,time:at('16:00'),energyStartedAt:at('15:30'),energy:3,text:'旧记录',energyFeeling:'custom'})");
   assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00','15:30')"),true);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),30);
-  assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00','15:40')"),false);
+  assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00','15:40')"),true);assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),20);
   assert.equal(a.run("energyEventPut('legacy',day,'旧记录',4,'custom','16:00',null)"),true);
   assert.equal(a.run("energyEventDuration(state.log.find(l=>l.id==='legacy'))"),null);
   // A record finishing after class, or crossing an entire fixed interval, keeps its actual duration.
@@ -3507,7 +3506,7 @@ test('fixed schedule uses point anchors but allows periods ending outside fixed 
 
 test('energy form submission uses captured day and id even when submitted controls do not expose a dataset',()=>{
  const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.log=[];state.tasks=[];var fixed={start:at('14:20'),end:at('17:20'),cat:0,fixed:true,foldKey:'course',html:'COURSE'},oldAgenda=agendaDayData;agendaDayData=()=>({timed:[fixed],flex:[],allDay:[]});energyEventForm();var form=el('energy-event-form'),submit=(mode,start,end)=>form.onsubmit({preventDefault(){},target:{elements:{event:{value:'课间休息'},feeling:{value:'light-recovery'},amount:{value:''},eventTime:{value:end},eventMode:{value:mode},eventStart:{value:start}}}})");
- try{const before=a.json('state');a.run("submit('period','15:00','15:20')");assert.deepEqual(a.json('state'),before);a.run("submit('point','','15:20')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('energyEventDuration(state.log[0])'),null);assert.equal(a.run('state.log[0].energy'),2);
+ try{a.run("submit('period','15:00','15:20')");assert.equal(a.run('energyEventDuration(state.log[0])'),20);a.run("energyEventForm(state.log[0].id);form=el('energy-event-form');submit('point','','15:20')");assert.equal(a.run('state.log.length'),1);assert.equal(a.run('energyEventDuration(state.log[0])'),null);assert.equal(a.run('state.log[0].energy'),a.run("nonlinearEnergy(2,20)"));
  a.run("energyEventForm();form=el('energy-event-form');submit('period','17:06','17:20')");
  assert.equal(a.run('state.log.length'),2);assert.equal(a.run('energyEventDuration(state.log[0])'),14);
  a.run("var formFields={eventMode:{value:'period'},eventStart:{value:'17:00'},eventTime:{value:'17:30'}},formSave={disabled:true},formMock={dataset:{day,id:'new'},elements:formFields,querySelector(s){return s==='.energy-event-save'?formSave:null}};energyEventRefreshDuration(formMock)");
@@ -4258,4 +4257,28 @@ test('keyword detail has one visible top return control preserving source period
  a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
  assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:space-between/);assert.doesNotMatch(css.match(/\.imprint-detail-nav\{[^}]*\}/)[0],/border-bottom/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
+});
+
+test('V0.33.8 historical backfill and calibrated anchors stay coherent across reports',()=>{
+ const a=app();a.run("var d=date(),oldNow=Date.now,at=h=>+new Date(d+'T'+h+':00');Date.now=()=>at('18:00');state.log=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};var yesterday=addPlanDays(d,-1);delete state.rhythm.days[yesterday]");
+ try{
+  assert.equal(a.run("energyEventPut('earlier',yesterday,'阅读',-3,'custom','12:00','11:00','笔记',undefined,undefined,undefined,4)"),true);
+  assert.equal(a.run("reflectEnergyDay(yesterday).known"),false);assert.equal(a.run("reflectElements(yesterday,yesterday).totalMinutes"),60);assert.equal(a.run("lifeEntries().find(e=>e.id==='earlier').cat"),4);
+  assert.equal(a.run("energyEventPut('first',d,'工作',-10,'custom','10:00')"),true);
+  assert.equal(a.run("energyCalibrationPut('anchor',d,15)"),true);
+  assert.equal(a.run("energyEventPut('backfill',d,'通勤',-5,'custom','09:00')"),true);
+  assert.equal(a.run("energyToday().raw"),15);assert.equal(a.run("reflectEnergyDay(d).raw"),15);assert.equal(a.run("energyLedgerOrder(d).find(l=>l.id==='anchor').energy"),0);assert.equal(a.run("state.log.find(l=>l.id==='anchor').energy"),-5);
+  assert.equal(a.run("energyLedgerSummary().calibration"),0);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('V0.33.8 explicit supplemental feedback excludes duplicate duration, journey and behavior projection; reestimate is opt-in',()=>{
+ const a=app();a.run("var d=date(),oldNow=Date.now;Date.now=()=>+new Date(d+'T18:00:00');state.log=[];state.journeys=[];state.behaviors=[];state.tasks=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0}");
+ try{
+  assert.equal(a.run("energyEventPut('a',d,'阅读',0,'heavy-drain','12:00','09:00','',undefined,undefined,undefined,4)"),true);
+  assert.equal(a.run("reflectElements(d,d).totalMinutes"),180);
+  assert.equal(a.run("energyEventPut('a',d,'阅读',0,'heavy-drain','12:00','10:00','',undefined,undefined,undefined,4,true,true)"),true);
+  assert.equal(a.run("state.log[0].energy"),a.run("nonlinearEnergy(-5,120)"));assert.equal(a.run("energyEventDuration(state.log[0])"),120);assert.equal(a.run("reflectElements(d,d).totalMinutes"),0);assert.equal(a.run("blCandidates().length"),0);
+  assert.equal(a.run("reviewEnergyAtlas(d,d,'subjective')[0].count"),1);
+  assert.equal(a.run("vitalityData({from:d,to:d}).rows[4].active"),0);
+ }finally{a.run('Date.now=oldNow')}
 });

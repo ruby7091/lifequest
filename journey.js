@@ -73,14 +73,14 @@ function journeyEventSync(input){const f=input?.form,e=f?.elements?.linkedJourne
 function journeyLinkSpec(id,quantity,day,old='',mode=null){if(!id)return {linkedJourneyId:'',linkedJourneyQuantity:null,linkedJourneyMode:''};const p=journeyLinkProject(id,day,old);if(!p)return null;const unit=mode&&id===old&&['minute','hour','quantity'].includes(mode)?mode:journeyLinkUnit(p),q=quantity==null||quantity===''?0:Number(quantity);if(!Number.isFinite(q)||q<0||q>100000)return null;return {linkedJourneyId:p.id,linkedJourneyQuantity:unit==='quantity'?jround(q):null,linkedJourneyMode:unit}}
 function journeyLinkOverlap(id,day,start,end,exclude=''){
  if(!id||!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return false;
- return state.log.some(l=>{if(l.id===exclude||l.date!==day)return false;let a,b;if(l.type==='energy_event'&&l.linkedJourneyId===id){a=energyEventStart(l);b=l.time}else if(l.type==='task'&&l.linkedJourneyId===id){const p=recordedActual(l);a=p?.start;b=p?.end}else if(l.type==='focus'&&l.journeyId===id&&l.source!=='manual'&&!(Number.isFinite(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes)){a=l.sessionStartedAt;b=l.sessionEndedAt}return Number.isFinite(a)&&Number.isFinite(b)&&start<b&&a<end});
+ return state.log.some(l=>{if(l.id===exclude||l.date!==day||l.energyFeedbackOnly)return false;let a,b;if(l.type==='energy_event'&&l.linkedJourneyId===id){a=energyEventStart(l);b=l.time}else if(l.type==='task'&&l.linkedJourneyId===id){const p=recordedActual(l);a=p?.start;b=p?.end}else if(l.type==='focus'&&l.journeyId===id&&l.source!=='manual'&&!(Number.isFinite(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes)){a=l.sessionStartedAt;b=l.sessionEndedAt}return Number.isFinite(a)&&Number.isFinite(b)&&start<b&&a<end});
 }
 function journeyLinkConfirmOverlap(id,day,start,end,exclude=''){return !journeyLinkOverlap(id,day,start,end,exclude)||confirm('该时间段与同一旅程的另一条活动记录重叠。若是同一次活动，请取消并修改原记录；若确实是独立记录，可确认继续。')}
 function journeyRecords(p,logs=state?.log||[]){
  if(!Array.isArray(logs))logs=state?.log||[];
  const own=journeyTimeGoal(p)?(p.records||[]).map(r=>({...r,quantity:journeyTimeQuantity(p,r.minutes)})):(p.records||[]),seen=new Set(),rows=[];
  let remaining=Math.max(0,p.total-p.baseline-own.reduce((sum,r)=>sum+r.quantity,0));
- const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&l.linkedJourneyId===p.id&&jid(l.id)&&validPlanDay(l.date)&&l.date>=p.start&&l.date<=date()).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
+ const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&!l.energyFeedbackOnly&&l.linkedJourneyId===p.id&&jid(l.id)&&validPlanDay(l.date)&&l.date>=p.start&&l.date<=date()).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
  for(const l of linked){if(seen.has(l.id))continue;seen.add(l.id);let minutes=l.type==='energy_event'?energyEventDuration(l)||0:Math.max(0,Number(l.minutes)||0);if(l.type==='task'&&!minutes&&l.taskId)minutes=logs.filter(f=>f.type==='focus'&&f.taskId===l.taskId&&f.date===l.date).reduce((sum,f)=>sum+Math.max(0,Number(f.minutes)||0),0);
  if(l.type==='energy_event'&&!minutes)continue;
  const q=l.linkedJourneyMode==='minute'?minutes:l.linkedJourneyMode==='hour'?minutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
