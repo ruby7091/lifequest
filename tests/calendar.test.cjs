@@ -4671,3 +4671,45 @@ test('rhythm report labels both weekday sample counts and folds comparison stati
  assert.match(a.run("el('modal').innerHTML"),/这个周期暂无可用的能量记录/);
  assert.doesNotMatch(a.run("el('modal').innerHTML"),/平均剩余最低/);
 });
+
+test('activity energy profile keeps three recent entries visible and traces older entries from more statistics',()=>{
+ const a=app();
+ a.run("var d=date();state.behaviors=[];state.log=Array.from({length:5},(_,i)=>({id:'e'+i,type:'energy_event',date:d,text:'散步',energy:i,time:+new Date(d+'T1'+i+':00:00'),note:'活动备注'+i}));energyAtlasDetail('30days','all','average','subjective',0)");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");
+ const split=html.indexOf('data-trace-detail="activity-energy-more"');
+ assert.ok(split>0);
+ const main=html.slice(0,split),more=html.slice(split);
+ assert.match(main,/单次平均能量变化<\/small><strong class="ep-positive">\+2 EP/);
+ assert.match(main,/最近记录/);
+ assert.equal((main.match(/查看原记录/g)||[]).length,3);
+ assert.ok(main.indexOf('14:00')<main.indexOf('12:00'));
+ assert.doesNotMatch(main,/10:00|11:00|历次能量变化/);
+ assert.match(more,/其余活动记录<\/strong><span>2 条/);
+ assert.match(more,/历次能量变化/);
+ assert.equal((more.match(/查看原记录/g)||[]).length,2);
+ assert.equal(a.run('recordTraceInvoke('+Number(more.match(/recordTraceInvoke\((\d+)\)/)[1])+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);
+ a.run('closeModal()');
+ assert.match(a.run("el('modal').innerHTML"),/活动能量档案/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('behavior association shows two qualified groups before folded feedback and other metrics',()=>{
+ const a=app();
+ a.run("var today=date(),week=addPlanDays(bweek(today),-7),day=i=>addPlanDays(week,i),b={...bdefault(),id:'walk',name:'散步',created:week,rules:[brule({from:week,metric:'count'})],entries:[day(0),day(1),day(2),today].map((day,i)=>({id:'w'+i,day,count:1,minutes:10,quantity:0,energy:0})),reviews:[{week,status:'observe',metric:'count',value:3,linked:[]}]};state.behaviors=[b];state.rhythm.days={};state.log=[];for(let i=0;i<6;i++){state.rhythm.days[day(i)]={initial:30,cap:50,adjust:0};state.log.push({id:'e'+i,type:'energy_event',date:day(i),text:'活动',energy:i<3?-30:-20,time:+new Date(day(i)+'T10:00:00')})}behaviorAssociationReport(b.id,30,7)");
+ const before=a.json('state'),html=a.run("el('modal').innerHTML");
+ const split=html.indexOf('data-trace-detail="behavior-association-more"');
+ assert.ok(split>0);
+ const main=html.slice(0,split),more=html.slice(split);
+ assert.match(main,/有「散步」记录的日子<\/small><strong>0 EP<\/strong><small>3 天 · 3 天有剩余记录/);
+ assert.match(main,/确认未进行的日子<\/small><strong>10 EP<\/strong><small>4 天 · 3 天有剩余记录/);
+ assert.match(main,/平均差值（有记录组减对照组）[-−]10 EP/);
+ assert.doesNotMatch(main,/实际能量反馈|其他指标对照|逐日样本明细/);
+ for(const label of ['实际能量反馈','其他指标对照','样本覆盖','逐日样本明细'])assert.ok(more.includes(label),label);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.rhythm.days={};behaviorAssociationReport(b.id)");
+ const missing=a.run("el('modal').innerHTML");
+ const summary=missing.slice(0,missing.indexOf('data-trace-detail="behavior-association-more"'));
+ assert.equal((summary.match(/暂无剩余记录/g)||[]).length,2);
+ assert.doesNotMatch(summary,/<strong>0 EP/);
+});
