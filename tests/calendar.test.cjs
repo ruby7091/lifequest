@@ -4411,3 +4411,59 @@ test('standalone focus occupies a real past interval in gap detection; revised d
  if(a.run('date(start)===d')){assert.equal(a.run('agendaDayData(d).timed.length'),1);assert.equal(a.run("agendaFreeSegments(agendaDayData(d).timed,LifeCalendar.bounds()).some(x=>x.kind==='gap'&&x.start<end&&x.end>start)"),false);assert.equal(a.run('agendaBackfillConflicts(d,{start,end}).actual.length'),1)}
  assert.equal(a.run("focusRevisionApply('f1',20)"),true);assert.equal(a.run('agendaDayData(d).timed.length'),0);assert.equal(a.run('agendaDayData(d).untimedActivities.length'),1);
 });
+
+test('manual behavior links preserve one original across time, timeline, reports, edits and deletion',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'walk',name:'散步',cat:3},p={...journeyDefault('每周运动'),id:'active',goalType:'ongoing',goalPeriod:'week',goalMinutes:100};state.behaviors=[b];state.journeys=[p];state.log=[];state.tasks=[]");
+ assert.equal(a.run("behaviorAdd('walk',{minutes:30,energy:-2,linkedJourneyId:'active'})"),true);
+ a.run("var eid=b.entries[0].id,lid=b.entries[0].logId");
+ assert.deepEqual(a.json("[journeyDailyMinutes(p),journeyPeriodStats(p).current.minutes,reflectElements(day,day).totalMinutes,agendaDayData(day).untimedActivities.length,p.records.length,state.log.length,state.coins,state.xp]"),[30,30,30,1,0,1,0,0]);
+ assert.equal(a.run("journeyRecords(p)[0].sourceId"),a.run('eid'));
+ a.run("journeyHistory('active')");assert.match(a.run("el('modal').innerHTML"),/散步 · 行为投入/);
+ const action=Number(a.run("el('modal').innerHTML").match(/recordTraceInvoke\((\d+)\)/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+action+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/编辑行为记录/);assert.match(a.run("el('modal').innerHTML"),/每周运动/);
+ a.run("behaviorRecordForm('walk',eid)");assert.match(a.run("el('modal').innerHTML"),/关联长期旅程/);
+ assert.equal(a.run("behaviorSaveEntry('walk',eid,{minutes:45,energy:-3,linkedJourneyId:'active'})"),true);
+ assert.deepEqual(a.json("[journeyDailyMinutes(p),reflectElements(day,day).totalMinutes,state.log.length,state.log[0].id===lid,state.log[0].energy,b.entries.length]"),[45,45,1,true,-3,1]);
+ const restored=app(a.json('state'));
+ assert.equal(restored.run("journeyDailyMinutes(jproject('active'))"),45);
+ assert.equal(a.run("behaviorSaveEntry('walk',eid,{minutes:45,energy:-3,linkedJourneyId:''})"),true);
+ assert.deepEqual(a.json("[journeyDailyMinutes(p),reflectElements(day,day).totalMinutes,state.log.length]"),[0,45,1]);
+ assert.equal(a.run("behaviorSaveEntry('walk',eid,{minutes:45,energy:-3,linkedJourneyId:'active'})"),true);
+ assert.equal(a.run("behaviorRemove('walk',eid)"),true);
+ assert.deepEqual(a.json("[journeyDailyMinutes(p),reflectElements(day,day).totalMinutes,state.log.length]"),[0,0,0]);
+});
+test('manual behavior uses actual minutes or explicit journey units and respects settled weeks',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'reading',name:'看书',unit:'次'},book={...journeyDefault('英语阅读'),id:'book',unit:'页',total:20},hours={...journeyDefault('累计阅读'),id:'hours',goalType:'cumulative',unit:'小时',total:10};state.behaviors=[b];state.journeys=[book,hours];state.log=[]");
+ a.run("behaviorRecordForm('reading')");
+ const html=a.run("el('modal').innerHTML");assert.match(html,/关联长期旅程/);assert.match(html,/name="linkedJourneyQuantity"/);assert.match(html,/不关联旅程/);
+ assert.equal(a.run("behaviorAdd('reading',{quantity:9,linkedJourneyId:'book'})"),false);
+ assert.equal(a.run("behaviorAdd('reading',{linkedJourneyId:'hours'})"),false);
+ assert.equal(a.run("behaviorAdd('reading',{quantity:9,linkedJourneyId:'book',linkedJourneyQuantity:4})"),true);
+ assert.equal(a.run('jdone(book)'),4);
+ assert.equal(a.run('journeyHasHistory(book)'),true);
+ assert.equal(a.run("behaviorAdd('reading',{minutes:90,linkedJourneyId:'hours'})"),true);
+ assert.equal(a.run('jdone(hours)'),1.5);
+ assert.equal(a.run("agendaRecordedActivities(day).untimed.length"),1);
+ a.run("var eid=b.entries[0].id;b.reviews=[{week:bweek(day),linked:[]}]");
+ assert.equal(a.run("behaviorSaveEntry('reading',eid,{linkedJourneyId:''})"),false);
+ assert.equal(a.run("behaviorRemove('reading',eid)"),false);
+ assert.equal(a.run('jdone(book)'),4);
+});
+test('automatic behaviors do not generate a second journey entry and manual write failures roll back',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'read',name:'阅读'},p={...journeyDefault('每天读书'),id:'book',goalType:'ongoing',goalMinutes:60};state.behaviors=[b];state.journeys=[p];state.log=[{id:'tasklog',type:'task',date:day,text:'英文阅读',minutes:30,linkedJourneyId:'book',linkedJourneyMode:'minute',behaviorIds:['read']}];state.tasks=[]");
+ assert.equal(a.run('blEntries(b).length'),1);assert.equal(a.run('journeyDailyMinutes(p)'),30);assert.equal(a.run('journeyRecords(p).length'),1);
+ a.context.confirm=()=>false;
+ assert.equal(a.run("behaviorAdd('read',{minutes:30,linkedJourneyId:'book'})"),false);
+ assert.equal(a.run("behaviorAdd('read',{minutes:20,energy:-1,linkedJourneyId:'book'})"),true);
+ a.run("var eid=b.entries[0].id");
+ const before=a.json('state');
+ a.context.localStorage.setItem=()=>{throw Error('quota')};
+ assert.equal(a.run("behaviorSaveEntry('read',eid,{minutes:15,energy:-2,linkedJourneyId:'book'})"),false);
+ assert.equal(a.run("behaviorRemove('read',eid)"),false);
+ assert.equal(a.run("behaviorAdd('read',{minutes:10,linkedJourneyId:'book'})"),false);
+ assert.deepEqual(a.json('state'),before);
+});
