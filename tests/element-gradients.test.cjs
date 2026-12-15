@@ -9,7 +9,7 @@ test('seven element progress uses shared fixed gradient tokens including distinc
  assert.ok(h.includes('.attr[data-element] .bar>span,.reflect-bar-row[data-element] .reflect-bar>span,.review-share-track>i[data-element]{background:var(--element-gradient)}'));
  assert.ok(h.includes('class="attr" data-element="${i}"'));
  assert.ok(h.includes('width:${x%100}%'));
- assert.ok(r.includes('class="reflect-bar-row" data-element="'));
+ assert.ok(r.includes('<linearGradient id="'));assert.ok(r.includes('stop-color="var(--element-stop-start)"'));assert.ok(r.includes('stroke="url(#'));
  assert.ok(r.includes('<i data-element="'));
  assert.ok(j.includes('class="card journey-card journey-fold-card" data-element="'));
 });
