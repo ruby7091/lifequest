@@ -843,3 +843,46 @@ function focusInvestmentReport(mode='week'){
  const elements='<section class="journal-card pattern-section"><h3>'+label+'专注元素分布</h3>'+(r.minutes?r.elements.map(x=>'<div class="focus-investment-element" data-element="'+x.cat+'"><span>'+esc(reflectName(x.cat))+'</span><div><i style="width:'+(x.minutes/r.minutes*100)+'%"></i></div><small>'+jf(x.minutes/r.minutes*100)+'% · '+focusInvestmentDuration(x.minutes)+'</small></div>').join(''):'<p class="muted">暂无专注记录。</p>')+'</section>';
  modal('专注档案',patternFocusTabs('investment')+trend+elements+'<p class="muted">仅统计已记录的计时及补录专注，不重复计入任务完成时长。无记录不代表没有投入。</p>','focus-pattern-sheet');
 }
+
+
+/* Optional, local world encounters. No activity, energy, or reward ledger entries. */
+function worldEchoState(s=state){const v=s.worldEcho;return {last:Number.isSafeInteger(v?.last)&&v.last>=0?v.last:-1}}
+function worldEchoPlan(day=date(),s=state){
+ const n=jord(day)-jord('2026-12-15');if(!Number.isFinite(n)||n<0)return null;
+ const cycle=Math.floor(n/14),phase=n%14,offset=2+(cycle*7%6);
+ if(phase<offset||phase>offset+4||worldEchoState(s).last>=cycle)return null;
+ return {cycle,kind:cycle%3===1?'memory':cycle%3===2?'seed':'letter'};
+}
+function worldEchoMarkup(day=date()){
+ const e=worldEchoPlan(day);if(!e)return '';
+ return '<aside class="world-echo" aria-label="世界的回响"><span class="echo-mark" aria-hidden="true">✧</span><div class="echo-copy"><strong>一份回响</strong><small>有空时，再拆开它。</small></div><button type="button" class="ghost" onclick="worldEchoDismiss()" aria-label="忽略这次回响">略过</button><button type="button" class="ghost" onclick="worldEchoOpen()">打开 ›</button></aside>';
+}
+function worldEchoMemory(day){
+ const cutoff=jord(day)-14,rows=lifeEntries().filter(e=>!e.review&&jord(e.day)<=cutoff&&e.note.trim().length>0);
+ if(!rows.length)return null;
+ const selected=rows[Math.abs(Math.floor(jord(day)/14))%Math.min(rows.length,30)],chars=Array.from(selected.note.trim());
+ return {day:selected.day,title:selected.title,note:chars.slice(0,280).join('')+(chars.length>280?'…':'')};
+}
+function worldEchoLetter(day){
+ const n=jord(day),from=jfrom(n-27),days=new Set(state.log.filter(l=>['task','focus','energy_event'].includes(l.type)&&reflectIn(l.date,from,day)).map(l=>l.date));
+ return (days.size?'<p>过去四周，有 '+days.size+' 天留下了行动或感受的记录。它们只是生活的一部分，还有许多未被记录的时刻，也同样属于你。</p>':'<p>有些日子没有留下记录，但它们依然是你走过的路。</p>')+'<p>你不需要把每个清晨都过成一个目标，也不需要让每个夜晚都带着成果。愿你记得，慢下来、发发呆、享受一顿饭，也是生活本来的样子。</p>';
+}
+function worldEchoRead(day=date(),open=true){
+ const e=worldEchoPlan(day);if(!e)return null;
+ const old=state.worldEcho,unlocked=state.gardenUnlocked.slice();
+ const grant=open&&e.kind==='seed'&&!state.gardenUnlocked.includes(gardenEchoId);
+ state.worldEcho={last:e.cycle};if(grant)state.gardenUnlocked.push(gardenEchoId);
+ if(!save()){if(old===undefined)delete state.worldEcho;else state.worldEcho=old;state.gardenUnlocked=unlocked;return null}
+ return {...e,grant};
+}
+function worldEchoDismiss(){if(worldEchoRead(date(),false))render()}
+function worldEchoOpen(){
+ const day=date(),e=worldEchoRead(day);if(!e)return;
+ let title='写给此刻的你',body=worldEchoLetter(day);
+ if(e.kind==='memory'){
+  const m=worldEchoMemory(day);
+  if(m){title='时间写下的回信';body='<p>那时的你，曾经这样写过：</p><div class="world-echo-quote"><small>'+esc(m.day)+' · '+esc(m.title||'手记')+'</small><p>'+esc(m.note)+'</p></div><p>不必评判当时的自己，也不必急着回答。只是在今天，再听一听那时的声音。</p>'}
+ }
+ if(e.grant){title='世界赠予的微光';body='<p>有一枚特别的种子，悄悄落进了你的世界。</p><p>它不需要任何金币或番茄，也不需要完成挑战。你可以在以后新建旅程时选择「'+esc(gardenSpeciesRow(gardenEchoId)[1])+'」，慢慢陪它长大。</p><p>愿你把它留给一件不必证明价值、只因喜欢而做的事。</p>'}
+ render();modal('世界的回响','<div class="world-echo-letter"><div class="echo-art" aria-hidden="true">✧</div><small class="echo-eyebrow">ECHOES OF YOUR WORLD</small><h3>'+esc(title)+'</h3>'+body+'<p class="echo-signed">—— 七境</p><p class="echo-foot">无需完成任务，也无需回复。</p><button type="button" class="full" onclick="closeModal()">收下这份心意</button></div>','journal-sheet');
+}

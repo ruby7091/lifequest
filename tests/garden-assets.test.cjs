@@ -47,7 +47,7 @@ test('art stays hidden before maturity and is shared by mature surfaces without 
 
 test('all registered illustrations reveal only at maturity, retain species IDs and show in the correct collection surfaces',()=>{
  const a=app(),ids=a.json('Object.keys(gardenArtAssets)');
- assert.equal(ids.length,88);
+ assert.equal(ids.length,89);
  assert.deepEqual(ids.slice().sort(),a.json('gardenSpecies.map(r=>r[0])').sort());
  assert.equal(new Set(a.json('Object.values(gardenArtAssets)')).size,ids.length);
  for(const id of ids){
@@ -66,7 +66,7 @@ test('all registered illustrations reveal only at maturity, retain species IDs a
   assert.ok(a.run('gardenCard(p)').includes(path));assert.ok(a.run('gardenPlantField(p,true)').includes(path));
   assert.ok(a.run("journeyProjectSummary(p,{done:10},100)").includes(path));
   a.run('gardenDex()');assert.ok(a.run("el('modal').innerHTML").includes(path));
-  if(a.run('gardenSpeciesRow('+q+')[3]')===-2){
+  if(a.run('gardenSpeciesRow('+q+')[3]')===-2&&id!==a.run('gardenEchoId')){
    a.run('gardenShop()');assert.ok(a.run("el('modal').innerHTML").includes(path));
   }
   const restored=app(a.json('state'));assert.equal(restored.run('state.journeys[0].plant'),id);
@@ -76,7 +76,7 @@ test('all registered illustrations reveal only at maturity, retain species IDs a
 
 test('expanded species metadata, seasonal availability and shop partitions preserve existing unlock rules',()=>{
  const a=app(),rows=a.json('gardenSpecies'),meta=a.json('gardenSpecies.map(r=>gardenMeta(r[0]))');
- assert.equal(rows.length,88);assert.equal(meta.length,88);
+ assert.equal(rows.length,89);assert.equal(meta.length,89);
  for(let i=0;i<rows.length;i++){const r=rows[i],m=meta[i];assert.equal(m.id,r[0]);assert.equal(m.season,r[3]);assert.equal(m.unlockCost,r[4]);assert.equal(m.group,r[5]);assert.ok(['common','rare','precious','legendary'].includes(m.rarity));assert.ok(m.description.length>5);}
  assert.deepEqual(a.json("gardenShopSections(1).map(s=>s.key)"),['season','evergreen','special','legendary']);
  assert.ok(a.run("gardenShopSections(1)[0].rows.some(r=>r[0]==='peony')"));
@@ -114,7 +114,7 @@ test('each of the five free seasonal pools contains exactly seven species and ne
   assert.ok(a.run('gardenDexRows({unlock:"free",season:'+JSON.stringify(String(season))+'}).some(r=>r[0]==='+q+')'));
  }
  assert.equal(a.run('state.tomatoHalfUnits'),100);
- assert.equal(a.run('gardenSpecies.filter(r=>r[3]===-2).length'),53);
+ assert.equal(a.run('gardenSpecies.filter(r=>r[3]===-2&&r[0]!==gardenEchoId).length'),53);
  a.run("state.gardenCollection=['sunflower','peony'];state.gardenUnlocked=['nightlotus']");
  const restored=app(a.json('state'));
  assert.deepEqual(restored.json('state.gardenCollection'),['sunflower','peony']);
@@ -139,7 +139,7 @@ test('new aquatic, bird and fantasy species follow permanent paid unlock, rarity
   assert.ok(a.run('gardenShopSections(1).find(s=>s.key==='+JSON.stringify(section)+').rows.some(r=>r[0]==='+q+')'));
  }
  const b=app(a.json('state'));assert.deepEqual(b.json('state.gardenUnlocked'),added.map(r=>r[0]));assert.deepEqual(b.json('state.gardenCollection'),[]);
- assert.deepEqual(b.json("['水境','灵境','幻境'].map(g=>gardenSpecies.filter(r=>r[5]===g).length)"),[9,10,14]);
+ assert.deepEqual(b.json("['水境','灵境','幻境'].map(g=>gardenSpecies.filter(r=>r[5]===g).length)"),[9,10,15]);
 });
 
 test('four new trees preserve free seed pools and obey permanent unlock, tree stages and rarity rules',()=>{

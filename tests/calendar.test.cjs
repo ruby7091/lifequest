@@ -1409,7 +1409,7 @@ test('tomato half-units, atomic spending, and permanent seed unlocks survive mig
  const b=app(a.json('state'));assert.equal(b.run('tomatoCount()'),0.5);assert.ok(b.run('state.gardenUnlocked.includes("coral")'));
 });
 test('all species use unique mature emoji and appropriate six-stage category copy; no icons before completion',()=>{
- const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,88);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
+ const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,89);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
  assert.equal(Object.keys(templates).length,9);for(const r of rows){const t=templates[r[6]];assert.equal(t.length,6);assert.equal(new Set(t.map(s=>s[0])).size,6);assert.ok(t.every(s=>s.length===2&&s[1].length>5));}
  a.run("var p={...journeyDefault(),plant:'coral',total:10,baseline:8,start:'2020-01-01',gardenSince:'2020-01-01',records:[]};state.journeys=[p];state.gardenUnlocked=['coral'];state.gardenCollection=[];state.gardenPending=[]");
  assert.equal(a.run('gardenState(p).icon'),'');assert.match(a.run('gardenCard(p)'),/成形/);assert.doesNotMatch(a.run('gardenCard(p)'),/🪸|枯黄|干渴/);assert.doesNotMatch(a.run('gardenPlantField(p,true)'),/🪸/);
@@ -4281,4 +4281,40 @@ test('V0.33.8 explicit supplemental feedback excludes duplicate duration, journe
   assert.equal(a.run("reviewEnergyAtlas(d,d,'subjective')[0].count"),1);
   assert.equal(a.run("vitalityData({from:d,to:d}).rows[4].active"),0);
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('world encounters are optional, calendar-based, local and independent of activity rewards',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.gardenCollection=[];state.gardenUnlocked=[];delete state.worldEcho");
+ const before=a.json('[state.coins,state.xp,state.attr,state.tomatoHalfUnits,state.completions,state.log]');
+ assert.equal(a.run("worldEchoPlan('2026-12-15')"),null);
+ assert.equal(a.run("worldEchoPlan('2026-12-17').kind"),'letter');
+ assert.match(a.run("worldEchoMarkup('2026-12-17')"),/world-echo/);
+ assert.equal(a.run('state.worldEcho'),undefined);
+ assert.ok(a.run("worldEchoRead('2026-12-17',false)"));
+ assert.equal(a.run("worldEchoPlan('2026-12-18')"),null);
+ assert.equal(a.run("worldEchoRead('2026-12-17')"),null);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr,state.tomatoHalfUnits,state.completions,state.log]'),before);
+ const b=app(a.json('state'));assert.equal(b.run("worldEchoPlan('2026-12-18')"),null);
+ assert.ok(b.run("worldEchoPlan('2027-01-01')"));
+ assert.equal(b.run("worldEchoMemory('2027-01-01')"),null);
+ assert.match(b.run("worldEchoLetter('2027-01-01')"),/没有留下记录/);
+});
+test('world encounter gifts cannot be purchased, do not alter existing collections and are persisted once',()=>{
+ const a=app();a.run("state.gardenUnlocked=[];state.gardenCollection=[];state.journeys=[];delete state.worldEcho;state.tomatoHalfUnits=40");
+ assert.equal(a.run("gardenVisibleSpecies().length"),88);
+ assert.equal(a.run("gardenUnlock(gardenEchoId)"),false);
+ assert.equal(a.run("gardenShopSections(1).flatMap(x=>x.rows).some(r=>r[0]===gardenEchoId)"),false);
+ assert.equal(a.run("gardenSeedChoices(0).some(r=>r[0]===gardenEchoId)"),false);
+ const result=a.json("worldEchoRead('2027-01-16')");assert.equal(result.grant,true);
+ assert.equal(a.run("worldEchoRead('2027-01-16')"),null);assert.equal(a.run('state.tomatoHalfUnits'),40);
+ assert.equal(a.run("state.gardenCollection.length"),0);assert.equal(a.run("gardenVisibleSpecies().length"),89);
+ assert.equal(a.run("gardenSeedChoices(0).some(r=>r[0]===gardenEchoId)"),true);
+ assert.equal(a.run("gardenShopSections(1).flatMap(x=>x.rows).some(r=>r[0]===gardenEchoId)"),false);
+ const b=app(a.json('state'));assert.equal(b.run("state.gardenUnlocked.includes(gardenEchoId)"),true);
+ assert.equal(b.run("worldEchoRead('2027-01-16')"),null);
+});
+test('world memories quote only existing older notes, never fabricate a note or reveal it in the invitation',()=>{
+ const a=app();a.run("state.lifeNotes=[{id:'oldnote',day:'2026-11-01',title:'旧手记',note:'<私人文字>',tags:[],cat:null},{id:'newnote',day:'2026-12-31',title:'新手记',note:'新文字',tags:[],cat:null}];state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};delete state.worldEcho");
+ const m=a.json("worldEchoMemory('2027-01-01')");assert.equal(m.title,'旧手记');assert.equal(m.note,'<私人文字>');
+ assert.doesNotMatch(a.run("worldEchoMarkup('2027-01-01')"),/私人文字|新文字/);
 });
