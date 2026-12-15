@@ -33,7 +33,7 @@ test('next-day energy can use today but never substitutes missing confirmation',
  const a=fixture();a.r.rows[8].status='occurred';a.rhythm[9].initialValue=55;let m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,4);a.rhythm[9].initialValue=null;m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,3);
 });
 test('existing behavior report uses the new comparison and feedback panels',()=>{
- assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/\+behaviorAssociationFeedback\(r\)\+behaviorAssociationComparison\(r\)/);assert.match(ref,/样本不足/);
+ assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/\+behaviorAssociationFeedback\(r,feedbackLink\)\+behaviorAssociationComparison\(r\)/);assert.match(ref,/样本不足/);
 });
 
 test('compact association UI has a single shared comparison table and folded coverage',()=>{

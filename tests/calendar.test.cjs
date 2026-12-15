@@ -4471,3 +4471,41 @@ test('automatic behaviors do not generate a second journey entry and manual writ
  assert.equal(a.run("behaviorAdd('read',{minutes:10,linkedJourneyId:'book'})"),false);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('behavior association sources keep the selected ranges and validate linked identity and date',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'walking',name:'散步',created:addPlanDays(day,-10)};state.behaviors=[b];state.log=[];behaviorAdd(b.id,{minutes:15,energy:0});behaviorAssociationReport(b.id,60,30)");
+ const follow=label=>{const html=a.run("el('modal').innerHTML"),p=html.indexOf('>'+label+' <span');assert.ok(p>0,label);const id=Number(html.slice(0,p).match(/recordTraceInvoke\((\d+)\)"$/)[1]);assert.equal(a.run('recordTraceInvoke('+id+')'),true)};
+ follow('查看反馈记录');assert.match(a.run("el('modal').innerHTML"),/实际能量反馈依据/);
+ follow('查看原记录');assert.match(a.run("el('modal').innerHTML"),/行为原记录/);
+ a.run('closeModal();closeModal()');assert.match(a.run("el('modal').innerHTML"),/behaviorAssociationReport\(this.value,60,30\)/);
+ follow('查看当日记录');assert.match(a.run("el('modal').innerHTML"),/15 分钟/);a.run('closeModal()');
+ a.run("state.log.push({id:'source',type:'focus',date:day,minutes:15});var entry={id:'focus:source',day,linked:true}");
+ assert.equal(a.run("behaviorAssociationSource(b,entry).id"),'source');
+ assert.equal(a.run("behaviorAssociationSource(b,{...entry,day:addPlanDays(day,-1)})"),null);
+ assert.equal(a.run("behaviorAssociationSource(b,{...entry,id:'task:source'})"),null);
+});
+test('living energy everyday evidence opens the original and returns to the same review metric',()=>{
+ const a=app();
+ a.run("var day=date();state.log=[1,2,3].map(i=>({id:'event'+i,type:'energy_event',date:day,text:'散步',energy:2+i}));periodReview('month','xp','overview')");
+ let h=a.run("el('modal').innerHTML");const action=Number(h.match(/recordTraceInvoke\((\d+)\)">查看依据记录/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+action+')'),true);
+ h=a.run("el('modal').innerHTML");assert.equal((h.match(/查看原记录/g)||[]).length,3);
+ const original=Number(h.match(/recordTraceInvoke\((\d+)\)">查看原记录/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+original+')'),true);assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);
+ a.run('closeModal();closeModal()');h=a.run("el('modal').innerHTML");assert.match(h,/生活发现/);assert.match(h,/periodReview\('month','xp','effort'\)/);
+});
+test('imprint original save returns to the prior comparison term with updated matches',()=>{
+ const a=app();
+ a.run("var d=imprintBounds('month').previous.from;state.lifeNotes=[];lifeSaveNote('',{day:d,note:'今天独处了。',title:'我的手记',tags:[],cat:null});imprintDetail('month','独处',true,60,'compare')");
+ let html=a.run("el('modal').innerHTML");assert.match(html,/<mark class="imprint-marker">独处/);
+ const action=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+action+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/编辑随笔/);
+ a.run("state.lifeNotes[0].note='今天散步了。';closeModal()");
+ html=a.run("el('modal').innerHTML");assert.match(html,/独处/);assert.match(html,/0 篇相关手记/);assert.match(html,/返回对照/);
+ a.run("var noteDay=date();state.rhythm.days[noteDay]={...dayRecord(),journeyNote:'今天独处。'};imprintDetail('month','独处')");
+ html=a.run("el('modal').innerHTML");const daily=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+daily+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑旅程随记/);
+ a.run("el('life-daily-note').onsubmit({preventDefault(){},target:{elements:{note:{value:'继续独处。'}}}})");
+ assert.match(a.run("el('modal').innerHTML"),/返回印记/);assert.match(a.run("el('modal').innerHTML"),/继续<mark class="imprint-marker">独处/);
+});
