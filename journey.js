@@ -44,7 +44,7 @@ function journeyGoalFields(p){
 }
 function journeyCanRecord(p,day=date()){return !!p&&!p.paused&&validPlanDay(day)&&day>=p.start&&(journeyOngoing(p)||p.total>0&&!gardenComplete(p))}
 function journeyTimeQuantity(p,minutes){return journeyOngoing(p)?0:journeyLinkUnit(p)==='hour'?minutes/60:minutes}
-function journeyHasHistory(p){return p.baseline>0||p.records.length>0||state.log.some(l=>l.linkedJourneyId===p.id||l.journeyId===p.id)}
+function journeyHasHistory(p){return p.baseline>0||p.records.length>0||state.log.some(l=>l.linkedJourneyId===p.id||l.journeyId===p.id)||(state.behaviors||[]).some(b=>b.entries.some(e=>e.linkedJourneyId===p.id))}
 function journeyGrowthDays(p,day=date(),logs=state?.log||[]){return new Set(journeyRecords(p,logs).filter(r=>r.day>=p.start&&r.day<=day&&r.minutes>0).map(r=>r.day)).size}
 function journeyPeriodStats(p,today=date()){
  const now=jord(today),since=journeyGoalSince(p),period=journeyGoalPeriod(p),target=journeyGoalMinutes(p),step=period==='week'?7:1,week=now-(new Date(now*JDAY).getUTCDay()+6)%7,anchor=period==='week'?week:now,records=journeyRecords(p).filter(r=>r.day>=p.start&&r.day<=today),days=new Map();
@@ -58,7 +58,7 @@ function journeyPeriodStats(p,today=date()){
 function journeyGoalLabel(p){return journeyOngoing(p)?'持续型':journeyGoalType(p)==='cumulative'?'累计型':'完成型'}
 
 
-/* Live links: original task/energy logs remain authoritative. */
+/* Live links use the original task, energy, and manual behavior records. */
 function journeyLinkProject(id,day=date(),old=''){const p=jid(id)?jproject(id):null;return p&&validPlanDay(day)&&day>=p.start&&(journeyCanRecord(p,day)||id===old)?p:null}
 function journeyCompletionLinkDefault(t,day=date(),draft=correctionDraft(t)){if(typeof draft.linkedJourneyId==='string')return journeyLinkProject(draft.linkedJourneyId,day,draft.linkedJourneyId)?.id||'';return journeyLinkProject(t.linkedJourneyId,day)?.id||''}
 function journeyLinkUnit(p){if(journeyOngoing(p))return 'minute';const u=String(p?.unit||'').trim().toLowerCase();return ['分钟','min','mins','minute','minutes'].includes(u)?'minute':['小时','h','hr','hours','hour'].includes(u)?'hour':'quantity'}
@@ -80,12 +80,17 @@ function journeyRecords(p,logs=state?.log||[]){
  if(!Array.isArray(logs))logs=state?.log||[];
  const own=journeyTimeGoal(p)?(p.records||[]).map(r=>({...r,quantity:journeyTimeQuantity(p,r.minutes)})):(p.records||[]),seen=new Set(),rows=[];
  let remaining=Math.max(0,p.total-p.baseline-own.reduce((sum,r)=>sum+r.quantity,0));
- const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&!l.energyFeedbackOnly&&l.linkedJourneyId===p.id&&jid(l.id)&&validPlanDay(l.date)&&l.date>=p.start&&l.date<=date()).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
- for(const l of linked){if(seen.has(l.id))continue;seen.add(l.id);let minutes=l.type==='energy_event'?energyEventDuration(l)||0:Math.max(0,Number(l.minutes)||0);if(l.type==='task'&&!minutes&&l.taskId)minutes=logs.filter(f=>f.type==='focus'&&f.taskId===l.taskId&&f.date===l.date).reduce((sum,f)=>sum+Math.max(0,Number(f.minutes)||0),0);
+ const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&!l.energyFeedbackOnly&&l.linkedJourneyId===p.id&&jid(l.id));
+ // Auto-linked behavior activity already has a task, focus, or energy source.
+ for(const b of state.behaviors||[])for(const e of b.entries){
+  if(e.linkedJourneyId===p.id&&jid(e.id))linked.push({...e,id:'behavior:'+b.id+':'+e.id,sourceId:e.id,behaviorId:b.id,type:'behavior',date:e.day});
+ }
+ const today=date(),eligible=linked.filter(l=>validPlanDay(l.date)&&l.date>=p.start&&l.date<=today).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
+ for(const l of eligible){if(seen.has(l.id))continue;seen.add(l.id);let minutes=l.type==='energy_event'?energyEventDuration(l)||0:Math.max(0,Number(l.minutes)||0);if(l.type==='task'&&!minutes&&l.taskId)minutes=logs.filter(f=>f.type==='focus'&&f.taskId===l.taskId&&f.date===l.date).reduce((sum,f)=>sum+Math.max(0,Number(f.minutes)||0),0);
  if(l.type==='energy_event'&&!minutes)continue;
  const q=l.linkedJourneyMode==='minute'?minutes:l.linkedJourneyMode==='hour'?minutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
  const quantity=journeyTimeGoal(p)?journeyTimeQuantity(p,minutes):Math.min(remaining,l.linkedJourneyMode==='hour'?q:jround(q));remaining=Math.max(0,remaining-quantity);if(!minutes&&!quantity)continue;
- rows.push({id:l.id,sourceId:l.id,sourceType:l.type,day:l.date,minutes,quantity,note:l.type==='energy_event'?energyEventNote(l.energyNote):l.note||'',focusId:'',energy:l.energy,rewarded:false,activityType:l.activityType||''});
+ rows.push({id:l.id,sourceId:l.type==='behavior'?l.sourceId:l.id,sourceType:l.type,day:l.date,minutes,quantity,note:l.type==='energy_event'?energyEventNote(l.energyNote):l.note||'',focusId:'',energy:l.energy,rewarded:false,activityType:l.activityType||'',...(l.type==='behavior'?{behaviorId:l.behaviorId}:{})});
  }return own.concat(rows)
 }
 function journeyDailyMinutes(p,day=date()){return journeyRecords(p).filter(r=>r.day===day).reduce((sum,r)=>sum+r.minutes,0)}
