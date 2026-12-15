@@ -134,15 +134,15 @@ function patternBehaviorAssociation(b,days=30,today=date(),coverage=null){
  for(const e of entries){
   if(!reflectIn(e.day,r.p.from,r.p.to)||e.day<b.created||!Number.isFinite(e.count)||e.count<=0)continue;
   if(!e.linked){
-   if(Number.isFinite(e.energy)){const key='manual:'+e.id;if(!seen.has(key)){seen.add(key);samples.push({energy:e.energy,kind:'manual'})}}
+   if(Number.isFinite(e.energy)){const key='manual:'+e.id;if(!seen.has(key)){seen.add(key);samples.push({energy:e.energy,kind:'manual',entry:e})}}
   }else{
    const m=/^(task|focus|energy_event):([^:]+)$/.exec(e.id||'');if(!m)continue;
    const l=logs.get(m[2]);if(!l||l.type!==m[1]||l.date!==e.day||!Number.isFinite(l.energy)||reviewSampleSource(l)!=='subjective')continue;
-   const key='source:'+l.id;if(!seen.has(key)){seen.add(key);samples.push({energy:l.energy,kind:'linked'})}
+   const key='source:'+l.id;if(!seen.has(key)){seen.add(key);samples.push({energy:l.energy,kind:'linked',entry:e})}
   }
  }
  const feedback={...patternStats(samples),manual:samples.filter(x=>x.kind==='manual').length,linked:samples.filter(x=>x.kind==='linked').length};
- return {...r,metrics,feedback};
+ return {...r,metrics,feedback,feedbackSamples:samples};
 }
 
 
