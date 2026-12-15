@@ -4601,3 +4601,30 @@ test('element investment restores the same activity after an edit changes the so
  assert.match(html,/review-activity-group-duration">15m<\/strong>/);
  assert.deepEqual(a.json('[nodes[0].open,nodes[1].open,newSheet.scrollTop]'),[false,true,75]);
 });
+
+test('experience and completed-task summaries appear inline and retain the element denominators and original records',()=>{
+ const a=app();
+ a.run("var day=date();state.journeys=[];state.behaviors=[];state.log=[{id:'prep',type:'task',date:day,text:'备课',minutes:30,xp:20,cat:0},{id:'prep2',type:'task',date:day,text:' 备课 ',minutes:0,xp:10,cat:0},{id:'prepf',type:'focus',date:day,text:'专注 15 分钟 · 备课',minutes:15,xp:30,cat:0},{id:'mark',type:'task',date:day,text:'批改',minutes:0,xp:0,cat:0},{id:'weekly',type:'behavior_week',date:day,text:'行为周度结算 · 备课习惯',xp:20,cat:0},{id:'other',type:'task',date:day,text:'备课',minutes:10,xp:40,cat:1},{id:'negative',type:'other',date:day,text:'负变动',xp:-5,cat:0}];periodReview('week','xp','effort')");
+ const before=a.json('state');
+ assert.deepEqual(a.json("[reflectElements(day,day).values[0].xp,reflectElements(day,day).values[0].tasks]"),[80,3]);
+ let html=a.run("el('modal').innerHTML");
+ const start=html.indexOf('data-review-activity-element="0"');
+ const gold=html.slice(start,html.indexOf('data-review-activity-element="1"'));
+ assert.match(gold,/data-trace-detail="0:备课"><summary>[\s\S]*?<small>3 笔<\/small>[\s\S]*?>60 XP<[\s\S]*?占本元素经验 75%/);
+ assert.doesNotMatch(gold,/负变动/);
+ const weekEntry=gold.slice(gold.indexOf('data-trace-detail="0:行为周度结算 · 备课习惯"'));
+ assert.match(weekEntry,/占本元素经验 25%/);
+ const original=Number(weekEntry.match(/recordTraceInvoke\((\d+)\)/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+original+')'),true);
+ assert.match(a.run("el('modal').innerHTML"),/经验原记录/);
+ assert.match(a.run("el('modal').innerHTML"),/\+20 XP/);
+ a.run("closeModal()");
+ assert.match(a.run("el('modal').innerHTML"),/periodReview\('week','xp','effort'\)/);
+ a.run("periodReview('week','tasks','effort')");
+ html=a.run("el('modal').innerHTML");
+ const tasks=html.slice(html.indexOf('data-review-activity-element="0"'),html.indexOf('data-review-activity-element="1"'));
+ assert.match(tasks,/data-trace-detail="0:备课"><summary>[\s\S]*?>2 次<[\s\S]*?占本元素任务数 66.67%/);
+ assert.match(tasks,/data-trace-detail="0:批改"><summary>[\s\S]*?>1 次<[\s\S]*?占本元素任务数 33.33%/);
+ assert.doesNotMatch(tasks,/行为周度结算|10 XP/);
+ assert.deepEqual(a.json('state'),before);
+});
