@@ -55,7 +55,12 @@ function behaviorSaveEntry(id,eid,data){
  if(!Number.isInteger(count)||count<1||count>10000||!Number.isInteger(minutes)||minutes<0||minutes>1440||!Number.isFinite(quantity)||quantity<0||quantity>100000||energy!==null&&(!Number.isFinite(energy)||energy<-200||energy>200))return false;
  const destination=data.linkedJourneyId??old?.linkedJourneyId??'',amount=data.linkedJourneyQuantity??old?.linkedJourneyQuantity;
  const link=journeyLinkSpec(destination,amount,day,old?.linkedJourneyId,old?.linkedJourneyMode);
- if(!link||destination&&(link.linkedJourneyMode==='quantity'?(amount==null||amount===''||!minutes&&!link.linkedJourneyQuantity):!minutes))return false;
+ if(!link)return false;
+ if(destination){
+  if(link.linkedJourneyMode==='quantity'){
+   if(amount==null||amount===''||(!minutes&&!link.linkedJourneyQuantity))return false;
+  }else if(!minutes)return false;
+ }
  if(destination&&minutes&&(destination!==old?.linkedJourneyId||minutes!==old?.minutes)){
   const same=journeyRecords(jproject(destination)).some(r=>r.day===day&&r.minutes===minutes&&!(r.sourceType==='behavior'&&r.behaviorId===id&&r.sourceId===eid));
   if(same&&!confirm('该旅程已有同日、同时长的记录。确认这是另一次独立活动？'))return false;
@@ -165,6 +170,7 @@ function behaviorJourneyRefresh(form,dayChanged=false){
  label.hidden=mode!=='quantity';input.disabled=label.hidden;input.required=!label.hidden;
  label.querySelector('span').textContent='本次完成量'+(p?'（'+p.unit+'）':'');
  form.querySelector('[data-behavior-journey-name]').textContent=p?.name||'选填';
+ hint.hidden=!p;
  hint.textContent=mode==='quantity'?'请单独填写本次旅程的实际完成量。':p?'采用上面填写的实际时长。':'';
  form.querySelector('[data-behavior-journey]').hidden=select.options.length<2;
 }
@@ -172,7 +178,11 @@ function behaviorRecordForm(id,eid=''){
  const b=behaviorById(id),old=eid?b?.entries.find(e=>e.id===eid):null;
  if(!b||eid&&!old||!old&&b.archived||old&&behaviorReview(b,bweek(old.day)))return;
  const day=old?.day||date(),journeyId=old?.linkedJourneyId||'';
- const links='<details class="focus-note-fold" data-behavior-journey '+(journeyId?'open':'')+'><summary><span>关联长期旅程</span><small data-behavior-journey-name>'+esc(jproject(journeyId)?.name||'选填')+'</small></summary><label class="field">长期旅程<select name="linkedJourneyId" onchange="this.form.elements.linkedJourneyQuantity.value=\'\';behaviorJourneyRefresh(this.form)">'+behaviorJourneyOptions(day,journeyId,journeyId)+'</select></label><label class="field" data-behavior-journey-quantity hidden><span>本次完成量</span><input name="linkedJourneyQuantity" type="number" min="0" max="100000" step="0.01" value="'+esc(old?.linkedJourneyQuantity??'')+'"></label><p class="muted" data-behavior-journey-hint></p></details>';
+ const links='<details class="focus-note-fold" data-behavior-journey '+(journeyId?'open':'')+'>'+
+  '<summary><span>关联长期旅程</span><small><span data-behavior-journey-name>'+esc(jproject(journeyId)?.name||'选填')+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></small></summary>'+
+  '<label class="field">长期旅程<select name="linkedJourneyId" onchange="this.form.elements.linkedJourneyQuantity.value=\'\';behaviorJourneyRefresh(this.form)">'+behaviorJourneyOptions(day,journeyId,journeyId)+'</select></label>'+
+  '<label class="field" data-behavior-journey-quantity hidden><span>本次完成量</span><input name="linkedJourneyQuantity" type="number" min="0" max="100000" step="0.01" value="'+esc(old?.linkedJourneyQuantity??'')+'"></label>'+
+  '<p class="muted" data-behavior-journey-hint hidden></p></details>';
  const dateAttrs='min="'+b.created+'" max="'+date()+'" '+(old?'readonly':'required onchange="behaviorJourneyRefresh(this.form,true)"');
  modal((old?'编辑活动 · ':'记录活动 · ')+b.name,'<form id="behaviorentry" data-journey-id="'+esc(journeyId)+'" data-journey-mode="'+esc(old?.linkedJourneyMode||'')+'">'+field('发生日期','day',day,'date',dateAttrs)+field('次数','count',old?.count??1,'number','min="1" max="10000" step="1"')+field('实际时长（分钟，选填）','minutes',old?.minutes??0,'number','min="0" max="1440" step="1"')+field('数量（'+esc(b.unit)+'，选填）','quantity',old?.quantity??0,'number','min="0" max="100000" step="0.01"')+'<label class="field">实际能量变化（EP，选填）<input name="energy" type="number" min="-200" max="200" step="0.1" value="'+esc(old?.energy??'')+'" placeholder="不记录"></label><label class="field">感受与备注（选填）<textarea name="note" rows="3" maxlength="1000" style="width:100%">'+esc(old?.note||'')+'</textarea></label>'+links+'<p class="muted">实际活动不发奖励。按时长或数量调节时，每条记录需填写正数的相应指标。EP 只记录真实感受，与每周奖惩无关；已确认结算的周不能修改。</p><button class="primary full">保存记录</button></form>');
  const form=el('behaviorentry');

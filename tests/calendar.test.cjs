@@ -4439,6 +4439,10 @@ test('manual behavior uses actual minutes or explicit journey units and respects
  a.run("var day=date(),b={...bdefault(),id:'reading',name:'看书',unit:'次'},book={...journeyDefault('英语阅读'),id:'book',unit:'页',total:20},hours={...journeyDefault('累计阅读'),id:'hours',goalType:'cumulative',unit:'小时',total:10};state.behaviors=[b];state.journeys=[book,hours];state.log=[]");
  a.run("behaviorRecordForm('reading')");
  const html=a.run("el('modal').innerHTML");assert.match(html,/关联长期旅程/);assert.match(html,/name="linkedJourneyQuantity"/);assert.match(html,/不关联旅程/);
+ a.run("var label={querySelector:()=>({})},hint={},summary={},details={},amount={},select={value:'hours',options:[0,1]},form={dataset:{journeyId:'',journeyMode:''},elements:{day:{value:day},linkedJourneyId:select,linkedJourneyQuantity:amount},querySelector:key=>({'[data-behavior-journey-quantity]':label,'[data-behavior-journey-hint]':hint,'[data-behavior-journey-name]':summary,'[data-behavior-journey]':details})[key]};behaviorJourneyRefresh(form)");
+ assert.deepEqual(a.json("[label.hidden,amount.disabled,amount.required,summary.textContent]"),[true,true,false,'累计阅读']);
+ a.run("select.value='book';behaviorJourneyRefresh(form)");
+ assert.deepEqual(a.json("[label.hidden,amount.disabled,amount.required,summary.textContent]"),[false,false,true,'英语阅读']);
  assert.equal(a.run("behaviorAdd('reading',{quantity:9,linkedJourneyId:'book'})"),false);
  assert.equal(a.run("behaviorAdd('reading',{linkedJourneyId:'hours'})"),false);
  assert.equal(a.run("behaviorAdd('reading',{quantity:9,linkedJourneyId:'book',linkedJourneyQuantity:4})"),true);
