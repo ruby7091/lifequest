@@ -4758,3 +4758,17 @@ test('behavior association shows two qualified groups before folded feedback and
  assert.equal((summary.match(/暂无剩余记录/g)||[]).length,2);
  assert.doesNotMatch(summary,/<strong>0 EP/);
 });
+
+test('review time slices preserve task attribution, merge identical events and isolate ambiguous overlap',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.tasks=[];state.journeys=[];state.behaviors=[];state.log=[{id:'task',type:'task',text:'上课',cat:0,date:d,minutes:60,actualPlacement:{start:at('09:00'),end:at('10:00'),kind:'actual'}},{id:'a',type:'energy_event',text:'阅读',cat:4,date:d,energy:1,energyStartedAt:at('09:50'),time:at('10:20')},{id:'b',type:'energy_event',text:' 阅读 ',cat:4,date:d,energy:1,energyStartedAt:at('10:05'),time:at('10:20')},{id:'c',type:'energy_event',text:'散步',cat:3,date:d,energy:1,energyStartedAt:at('10:10'),time:at('10:30')},{id:'feedback',type:'energy_event',text:'疲惫',date:d,energy:-1,energyFeedbackOnly:true,energyStartedAt:at('10:00'),time:at('11:00')}];");
+ try{
+  const before=a.json('state'),r=a.json('reflectElements(d,d)');
+  assert.equal(r.totalMinutes,90);assert.equal(r.values[0].minutes,60);assert.equal(r.values[4].minutes,10);assert.equal(r.values[3].minutes,10);assert.equal(r.values[7].minutes,10);assert.equal(r.values[7].activities,0);
+  const groups=a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'minutes').filter(r=>r.cat===4))");assert.equal(groups[0].amount,10);assert.equal(groups[0].records.length,2);assert.equal(groups[0].records.reduce((n,r)=>n+r.rawMinutes,0),45);
+  assert.deepEqual(a.json('state'),before);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);
+ }finally{a.run('Date.now=clock')}
+});
+test('review inherits reliable matching focus interval but never infers paused or planned intervals',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'t',type:'task',taskId:'t',text:'阅读',cat:4,date:d,minutes:60},{id:'f',type:'focus',taskId:'t',date:d,minutes:60,sessionStartedAt:at('09:00'),sessionEndedAt:at('10:00')},{id:'p',type:'focus',date:d,minutes:30,sessionStartedAt:at('11:00'),sessionEndedAt:at('12:00')},{id:'e',type:'energy_event',date:d,text:'散步',energy:1,energyStartedAt:at('09:50'),time:at('10:10')},{id:'e2',type:'energy_event',date:d,text:'休息',energy:1,energyStartedAt:at('11:15'),time:at('11:25')}];");
+ try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,110);assert.equal(r.values[4].minutes,60);}finally{a.run('Date.now=clock')}
+});
