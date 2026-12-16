@@ -186,8 +186,21 @@ function energyActivityAll(days=7,key='drain'){
  days=days===30?30:7;key=energyActivityDirection(key);const r=reflectEnergy(days);
  modal('能量活动排行',reportSegments([['7','近7天'],['30','近30天']],String(days),v=>'energyActivityAll('+v+',\''+key+'\')','report-periods')+'<p class="report-date-range">'+reportDateRange({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'</p>'+energyActivityPanel(r,days,key,true)+'<button type="button" class="ghost full" onclick="energyReport('+days+',\''+key+'\')">返回能量趋势</button>','history-energy-report-sheet');
 }
+// Coverage-aware ledger observation. A budget alone is not an observed activity day.
+function energyTrendInsight(rows,today=date()){
+ const observed=rows.filter(d=>d.day<=today&&d.known&&d.entries>0&&Number.isFinite(d.low)&&Number.isFinite(d.raw));
+ const over=observed.filter(d=>d.low<0),complete=observed.filter(d=>d.day<today&&Number.isFinite(d.initial)&&d.initial>0);
+ return {observed:observed.length,over:over.map(d=>d.day),complete:complete.length,low:complete.filter(d=>d.raw<=d.initial*.2).map(d=>d.day)};
+}
+function energyTrendInsightMarkup(rows){
+ const x=energyTrendInsight(rows);
+ if(!x.observed)return '<p class="muted">暂无同时保存预算和能量流水的日期，暂不判断能量规律。</p>';
+ const body='有 '+x.observed+' 天同时保存预算和能量流水，其中 '+x.over.length+' 天账面能量曾低于 0 EP。';
+ const remaining=x.complete?'已过去的 '+x.complete+' 个有正起始能量的记录日中，'+x.low.length+' 天记录剩余不超过当日起始能量的20%。':'尚无可比较的已过去日期。';
+ return '<section class="journal-card atlas-findings"><h3>能量观察</h3><p>'+esc(body)+'</p><p>'+esc(remaining)+'</p>'+(x.over.length?'<small>超支日期：'+esc(x.over.map(reportDateText).join('、'))+'</small>':'')+'<p><small>仅描述账面记录；今日不计入低剩余比较，缺失不视为零，不代表真实疲劳程度。</small></p></section>';
+}
 function energyReportForReview(mode='week',metric='minutes'){return energyReport(7,'drain',{mode:reviewPeriods.some(x=>x[0]===mode)?mode:'week',metric:reflectMetrics.some(x=>x[0]===metric)?metric:'minutes'})}
-function energyReport(days=7,key='drain',context=null){days=days===30?30:7;key=energyActivityDirection(key);energyNavState.trend=context?[days,key,context]:[days,key];let p=context?reviewPeriod(context.mode):null,r=p?reflectEnergyRange(p.from,p.to):reflectEnergy(days),fmt=v=>v===null?'—':jf(v)+' EP';const periods=context?reportSegments(reviewPeriods,context.mode,v=>"energyReportForReview('"+v+"','"+context.metric+"')",'report-periods'):reportSegments([['7','近7天'],['30','近30天']],String(days),v=>'energyReport('+v+',\''+key+'\')','report-periods');days=r.rows.length;modal('个人能量图谱',patternEnergyTabs('overview')+periods+'<p class="report-date-range">'+reportDateRange({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'</p><div class="reflect-summary"><div><small>平均起始</small><strong>'+fmt(r.averageInitial)+'</strong></div><div><small>平均记录剩余</small><strong>'+fmt(r.averageEnd)+'</strong></div><div><small>曾超支天数</small><strong>'+r.overdraw+' / '+r.known+'</strong></div></div><div class="journal-card"><div class="flex between"><strong>能量趋势</strong><small>'+r.known+'/'+days+' 天有保存预算</small></div>'+(r.known?reflectEnergyChart(r):'<p>尚无保存的每日预算。</p>')+'<div class="reflect-legend"><span>● 起始</span><span>● 剩余（含今日截至目前）</span></div></div><div class="reflect-summary"><div><small>活动恢复合计</small><strong class="ep-positive">+'+jf(r.recovery)+' EP</strong></div><div><small>活动消耗合计</small><strong class="ep-negative">−'+jf(r.drain)+' EP</strong></div></div>'+'<details class="garden-archive"><summary>逐日记录</summary>'+r.rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+(d.season!==null?' · '+esc('旧版标记 · '+seasonInfo[d.season][1]):'')+'</span><div class="reflect-day"><strong>'+(d.known?fmt(d.initial)+' → '+fmt(d.raw):'预算未记录')+'</strong><small>恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.known&&d.adjust?' · 调整 '+epText(d.adjust):'')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('')+'</details>'+atlasCalibrationMarkup({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">依据已保存的每日预算和能量流水重算，按现有上限规则保留负值，不使用今日默认值填补历史缺失。活动合计不含手动额外调整及能量校准；无预算日不计算剩余或超支。自动估算与手动反馈均为游戏化记录，不是医学测量；仅保留旧版历史四季标记供回顾，不参与当前周期判断，也不倒推历史周期。</p></details>'+(context?'<button class="ghost full" onclick="periodReview(\''+context.mode+'\',\''+context.metric+'\',\'rhythm\')">返回旅程复盘 ›</button>':''),'atlas-report-sheet')}
+function energyReport(days=7,key='drain',context=null){days=days===30?30:7;key=energyActivityDirection(key);energyNavState.trend=context?[days,key,context]:[days,key];let p=context?reviewPeriod(context.mode):null,r=p?reflectEnergyRange(p.from,p.to):reflectEnergy(days),fmt=v=>v===null?'—':jf(v)+' EP';const periods=context?reportSegments(reviewPeriods,context.mode,v=>"energyReportForReview('"+v+"','"+context.metric+"')",'report-periods'):reportSegments([['7','近7天'],['30','近30天']],String(days),v=>'energyReport('+v+',\''+key+'\')','report-periods');days=r.rows.length;modal('个人能量图谱',patternEnergyTabs('overview')+periods+'<p class="report-date-range">'+reportDateRange({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'</p>'+energyTrendInsightMarkup(r.rows)+'<div class="reflect-summary"><div><small>平均起始</small><strong>'+fmt(r.averageInitial)+'</strong></div><div><small>平均记录剩余</small><strong>'+fmt(r.averageEnd)+'</strong></div><div><small>曾超支天数</small><strong>'+r.overdraw+' / '+r.known+'</strong></div></div><div class="journal-card"><div class="flex between"><strong>能量趋势</strong><small>'+r.known+'/'+days+' 天有保存预算</small></div>'+(r.known?reflectEnergyChart(r):'<p>尚无保存的每日预算。</p>')+'<div class="reflect-legend"><span>● 起始</span><span>● 剩余（含今日截至目前）</span></div></div><div class="reflect-summary"><div><small>活动恢复合计</small><strong class="ep-positive">+'+jf(r.recovery)+' EP</strong></div><div><small>活动消耗合计</small><strong class="ep-negative">−'+jf(r.drain)+' EP</strong></div></div>'+'<details class="garden-archive"><summary>逐日记录</summary>'+r.rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+(d.season!==null?' · '+esc('旧版标记 · '+seasonInfo[d.season][1]):'')+'</span><div class="reflect-day"><strong>'+(d.known?fmt(d.initial)+' → '+fmt(d.raw):'预算未记录')+'</strong><small>恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.known&&d.adjust?' · 调整 '+epText(d.adjust):'')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('')+'</details>'+atlasCalibrationMarkup({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">依据已保存的每日预算和能量流水重算，按现有上限规则保留负值，不使用今日默认值填补历史缺失。活动合计不含手动额外调整及能量校准；无预算日不计算剩余或超支。自动估算与手动反馈均为游戏化记录，不是医学测量；仅保留旧版历史四季标记供回顾，不参与当前周期判断，也不倒推历史周期。</p></details>'+(context?'<button class="ghost full" onclick="periodReview(\''+context.mode+'\',\''+context.metric+'\',\'rhythm\')">返回旅程复盘 ›</button>':''),'atlas-report-sheet')}
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
 function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);deepReviewMigrate(s);return s}
 function lifeEntries(){let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
@@ -523,6 +536,35 @@ function reviewDelta(current,prior,unit=''){
 function reviewEnergyText(n){return n===null?'—':epText(n)+' EP'}
 function reviewAtlasSampleCount(g,metric){return metric==='per30'?g.timedCount:g.count}
 function reviewAtlasClass(g,metric){const v=g[metric];return v===null||reviewAtlasSampleCount(g,metric)<patternMinimum?'small':v>0?'recovery':v<0?'drain':'neutral'}
+// Descriptive feedback distribution; never use estimated EP as personal advice.
+function atlasFeedbackProfile(g){
+ const values=g.samples.map(x=>x.energy).filter(Number.isFinite).sort((a,b)=>a-b),count=values.length;
+ const recovery=values.filter(v=>v>0).length,drain=values.filter(v=>v<0).length,neutral=count-recovery-drain;
+ const quantile=p=>{if(!count)return null;const i=(count-1)*p,j=Math.floor(i);return epRound(values[j]+(values[Math.ceil(i)]-values[j])*(i-j))};
+ const direction=count<3?'small':recovery/count>=.75?'recovery':drain/count>=.75?'drain':neutral/count>=.75?'neutral':'mixed';
+ const label=({small:'样本不足',recovery:'恢复倾向',drain:'消耗倾向',neutral:'多为持平',mixed:'变化不定'})[direction];
+ const confidence=count<3?'仅展示记录':count<8?'初步观察':count<20?'近期倾向':'较多记录';
+ return {count,recovery,drain,neutral,direction,label,confidence,median:quantile(.5),q1:quantile(.25),q3:quantile(.75)};
+}
+function atlasFeedbackDistribution(g){
+ const p=atlasFeedbackProfile(g),pct=n=>p.count?Math.round(n/p.count*100):0;
+ const parts=[['恢复',p.recovery,'#78916e'],['持平',p.neutral,'#a0a0a0'],['消耗',p.drain,'#bd826c']];
+ const label=parts.map(([n,v])=>n+' '+v+'/'+p.count+' 次（'+pct(v)+'%）').join(' · ');
+ return '<div class="review-share-track" role="img" aria-label="'+esc(label)+'">'+parts.filter(x=>x[1]).map(([n,v,c])=>'<i style="width:'+v/p.count*100+'%;background:'+c+'"></i>').join('')+'</div><div class="pattern-three">'+parts.map(([n,v])=>'<small>'+n+' '+pct(v)+'% · '+v+' 次</small>').join('')+'</div>';
+}
+function atlasFeedbackRow(g,detail){
+ const p=atlasFeedbackProfile(g);
+ return '<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(g)+'"><strong>'+esc(g.name)+'</strong><span aria-hidden="true">›</span></button><small>'+p.count+' 次记录 · '+p.confidence+'</small>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(p.direction==='small'?'样本不足，暂不判断规律。':p.label+' · 典型变化（中位数） '+reviewEnergyText(p.median))+'</p></div>';
+}
+function atlasFeedbackCards(groups,filter,detail){
+ const buckets=[['recovery','恢复倾向'],['drain','消耗倾向'],['neutral','多为持平'],['mixed','变化不定'],['small','仍在观察的活动']];
+ const rows=groups.map(g=>({g,p:atlasFeedbackProfile(g)}));
+ return buckets.map(([k,label])=>{
+  if(filter!=='all'&&filter!==k&&k!=='small')return '';
+  const items=rows.filter(x=>x.p.direction===k&&(filter==='all'||k!=='small'||filter==='small'||(filter==='recovery'?x.g.average>0:filter==='drain'?x.g.average<0:x.g.average===0))).sort((a,b)=>b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'));
+  return items.length?atlasActivityCard(label,k,items.map(x=>atlasFeedbackRow(x.g,detail)).join('')):'';
+ }).join('');
+}
 function atlasElementLabel(g){return g.cats?.length>1?'跨元素 · '+g.cats.map(reflectName).join(' / '):g.cat===7?'未归属七境':reflectName(g.cat)}
 function atlasActivityRow(g,action,value,label,note){
  return '<button type="button" class="atlas-reading-row" onclick="'+action+'">'+
@@ -589,6 +631,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
  const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
  const tabs=atlasPeriods.slice(0,3).concat(reviewPeriods.some(x=>x[0]===mode)?[[mode,reviewPeriods.find(x=>x[0]===mode)[1]]]:[]);
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
+ const feedbackView=metric==='average'&&source==='subjective';
  const directionLabel=filter==='all'?'':' · '+(directionTabs.find(x=>x[0]===filter)?.[1]||'样本不足');
  const controls='<details class="atlas-filter-fold" '+(atlasFiltersOpen?'open ':'')+'ontoggle="atlasRememberFilters(this)">'+
   '<summary><span>'+esc(atlasSources.find(x=>x[0]===source)[1])+' · '+esc(energyNavState.element==='all'?'全部元素':reflectName(Number(energyNavState.element)))+directionLabel+'</span><strong>筛选 ›</strong></summary>'+
@@ -603,17 +646,19 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
   (pendingRows?atlasActivityCard('仍在观察的活动','neutral',pendingRows):'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>');
  const summary='<div class="atlas-more-summary"><h4>记录概况</h4><small>'+groups.length+' 种活动 · '+samples+' 条记录</small></div>'+
   '<p class="atlas-event-count">至少有 3 次'+(baseMetric==='per30'?'时长':'')+'记录的活动 '+stable.length+' 种 · 手动能量事件 '+events+' 次</p>';
+ const feedbackCards=feedbackView?atlasFeedbackCards(groups,filter,detail):'';
  const active=metric==='average'?'':'<small>'+atlasMetrics.find(x=>x[0]===metric)[1]+'</small>';
  const more='<details class="journal-card atlas-more" '+(atlasMoreOpen?'open ':'')+'ontoggle="atlasRememberMore(this)">'+
   '<summary><strong>更多统计</strong>'+active+'<span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
   '<h4>统计方式</h4>'+reportSegments(atlasMetrics,metric,v=>call(mode,filter,v,source),'report-metrics')+
   '<p class="muted atlas-method">'+info+'</p>'+summary+
+  (feedbackView?'<h4>平均能量变化</h4>'+cards:'')+
   (regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
   atlasActivityInsights(groups,filter,metric,source,detail,p)+
   '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；当前来源与元素筛选应用于所有统计方式。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次记录才按平均或净变化分类，按每 30 分钟折算时仅计有时长的记录。</p></details></details>';
  modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+
   '<p class="report-date-range">'+reportDateRange(p)+'</p>'+controls+
-  '<div class="atlas-reading-list" aria-label="活动能量分布">'+cards+'</div>'+more+
+  '<div class="atlas-reading-list" aria-label="活动能量分布">'+(feedbackView?'<p class="muted">按主观反馈的恢复、持平与消耗次数归类，至少3次才描述倾向；单一方向达到75%为主导，其余为变化不定。不预测未来。</p>'+(feedbackCards||'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>'):cards)+'</div>'+more+
   '<button class="ghost full" onclick="periodReview(\''+(reviewPeriods.some(x=>x[0]===mode)?mode:'week')+'\')">返回旅程复盘</button>','atlas-report-sheet');
 }
 function atlasHistoryChart(samples){
@@ -634,17 +679,38 @@ function patternSampleRow(l,back=null){
  const time=l.timeKind==='range'&&Number.isFinite(l.start)&&Number.isFinite(l.end)?journeyMinute(l.start)+'–'+journeyMinute(l.end):l.timeKind==='point'&&Number.isFinite(l.at)?journeyMinute(l.at):'';
  return '<div class="atlas-sample"><div class="flex between"><strong>'+esc(l.day)+(time?' · '+esc(time):'')+'</strong><strong class="'+(l.energy>0?'ep-positive':l.energy<0?'ep-negative':'')+'">'+reviewEnergyText(l.energy)+'</strong></div><small>'+esc(l.kind)+' · '+esc(atlasSources.find(x=>x[0]===l.source)[1])+' · '+(l.minutes>0?jf(l.minutes)+' 分钟':'未记录时长')+'</small>'+(l.note?'<p>'+esc(l.note)+'</p>':'')+(back?recordTraceOriginal(l.ref,back):'')+'</div>';
 }
+// Activity portrait reuses the investment ledger; feedback and time are separate denominators.
+function activityPortraitData(name,from,to,element='all'){
+ const key=reflectInvestmentKey(name),match=r=>reflectInvestmentKey(r.name)===key&&(element==='all'||String(r.cat)===String(element));
+ const rows=reflectActivityRows(from,to,true,true).rows.filter(r=>r.source!=='overlap'&&match(r));
+ const timed=rows.filter(r=>r.minutes>0),activityDays=new Set(rows.filter(r=>r.source!=='energy_event'||r.minutes>0).map(r=>r.day));
+ const feedback=reviewEnergySamples(from,to).filter(r=>r.source==='subjective'&&match(r));
+ const feedbackDays=new Set(feedback.map(r=>r.day)),days=new Set([...activityDays,...feedbackDays]);
+ const weekdays=Array(7).fill(0);for(const d of activityDays){const w=(new Date(d+'T12:00:00').getDay()+6)%7;weekdays[w]++}
+ return {minutes:timed.reduce((n,r)=>n+r.minutes,0),timedCount:timed.length,activityDays:activityDays.size,feedbackDays:feedbackDays.size,recordDays:days.size,weekdays,first:[...days].sort()[0]||null,last:[...days].sort().at(-1)||null,rows:timed,feedback};
+}
+function activityPortraitMarkup(name,from,to,element,back){
+ const p=activityPortraitData(name,from,to,element),max=Math.max(1,...p.weekdays),labels=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ const chart=p.activityDays?'<div class="activity-portrait-week" role="img" aria-label="'+esc(labels.map((n,i)=>n+' '+p.weekdays[i]+' 天').join(' · '))+'" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:12px 0 6px">'+labels.map((n,i)=>'<div style="display:grid;gap:4px;text-align:center"><small>'+p.weekdays[i]+'</small><div style="height:36px;display:flex;align-items:end;justify-content:center"><i style="display:block;width:65%;height:'+100*p.weekdays[i]/max+'%;background:var(--green);opacity:.65;border-radius:3px"></i></div><small>'+n+'</small></div>').join('')+'</div>':'<p class="muted">暂无独立活动记录，能量时间点不计入活动频率。</p>';
+ const detail=p.rows.length?'<details class="atlas-calibration" data-trace-detail="portrait-investment"><summary><strong>投入记录</strong><span>'+p.timedCount+' 条</span></summary>'+recordTraceRowsMarkup(p.rows.map(r=>({...r,label:({task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量实践'})[r.source]||'活动',value:reviewActivityDuration(r.minutes)})),back)+'</details>':'';
+ return '<section class="journal-card"><h3>活动画像 · 投入与频率</h3><div class="reflect-summary"><div><small>已记录投入</small><strong>'+(p.timedCount?reviewActivityDuration(p.minutes):'未记录')+'</strong></div><div><small>活动记录日</small><strong>'+p.activityDays+' 天</strong></div><div><small>主观反馈日</small><strong>'+p.feedbackDays+' 天</strong></div></div>'+chart+'<small>按选定周期统计；活动记录日和反馈日可能重叠，不相加。未记录不代表没有活动。仅合并规范化后同名的记录，不推断同义词。</small>'+detail+'</section>';
+}
 function energyAtlasDetail(mode='month',filter='all',metric='average',source='subjective',index=0){
  if(!atlasPeriods.some(x=>x[0]===mode)||!['all','recovery','drain','neutral','small'].includes(filter)||!atlasMetrics.some(x=>x[0]===metric)||!atlasSources.some(x=>x[0]===source)||!Number.isInteger(index)||index<0)return;
  const p=atlasPeriod(mode),g=reviewEnergyAtlas(p.from,p.to,source,energyNavState.element)[index];if(!g)return;
  const key=normalizeTaskName(g.name),element=energyNavState.element,back=()=>{energyNavState.element=element;const groups=reviewEnergyAtlas(p.from,p.to,source,element),i=groups.findIndex(x=>normalizeTaskName(x.name)===key);if(i>=0)energyAtlasDetail(mode,filter,metric,source,i);else energyAtlas(mode,filter,metric,source)};
+ const footer='<button class="ghost full" onclick="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',\''+source+'\')">返回个人能量图谱 ›</button>';
+ activityPortraitDetail(g,p,element,source,back,footer);
+}
+function activityPortraitDetail(g,p,element,source,back,footer='',title='活动能量档案'){
  const rows=g.samples.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.at??b.time??0)-(a.at??a.time??0)),a=patternActivityAnalysis(rows),st=a.stats;
  const tone=v=>v>0?'ep-positive':v<0?'ep-negative':'',pct=n=>jf(n/g.count*100)+'%';
  const identity='<div class="pattern-identity"><h3>'+esc(g.name)+'</h3><small>'+esc(atlasElementLabel(g))+' · '+reportDateRange(p)+' · '+esc(atlasSources.find(x=>x[0]===source)[1])+'</small></div>';
- const summary='<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
+ const profile=atlasFeedbackProfile(g);
+ const summary=source==='subjective'?'<section class="journal-card atlas-findings"><div class="flex between"><h3>'+profile.label+'</h3><small>'+profile.count+' 次 · '+profile.confidence+'</small></div>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(profile.direction==='small'?'样本不足，暂不判断规律。':'典型变化（中位数） '+reviewEnergyText(profile.median)+' · 中间50%样本 '+reviewEnergyText(profile.q1)+' 至 '+reviewEnergyText(profile.q3))+'</p><small>仅描述已记录的主观反馈，不代表未来效果。</small></section>':'<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
  const recent=rows.slice(0,3),older=rows.slice(recent.length);
  const records=patternSection('最近记录',recent.map(l=>patternSampleRow(l,back)).join(''));
- const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span><span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span><span>每30分钟 <strong>'+reviewEnergyText(g.per30)+'</strong></span><span>平均时长 <strong>'+(g.timedCount?jf(g.timedMinutes/g.timedCount)+' min':'—')+'</strong></span></div>';
+ const extra='<div class="pattern-mini-stats"><span>单次平均 <strong>'+reviewEnergyText(g.average)+'</strong></span><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span><span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span><span>每30分钟 <strong>'+reviewEnergyText(g.per30)+'</strong></span><span>平均时长 <strong>'+(g.timedCount?jf(g.timedMinutes/g.timedCount)+' min':'—')+'</strong></span></div>';
  const history='<div class="journal-card"><h3>历次能量变化</h3>'+atlasHistoryChart(rows)+'<div class="review-share-track">'+[['recovery','#78916e'],['neutral','#a0a0a0'],['drain','#bd826c']].map(([k,c])=>'<i style="width:'+g[k]/g.count*100+'%;background:'+c+'"></i>').join('')+'</div><div class="pattern-three"><small class="ep-positive">恢复 '+g.recovery+' 次</small><small>持平 '+g.neutral+' 次</small><small class="ep-negative">消耗 '+g.drain+' 次</small></div></div>';
  const stability='<div class="journal-card"><h3>变化与稳定性</h3><div class="pattern-three pattern-values">'+[['最低',st.min],['中位数',st.median],['最高',st.max]].map(([n,v])=>'<div><small>'+n+'</small><strong class="'+tone(v)+'">'+reviewEnergyText(v)+'</strong></div>').join('')+'</div><p class="muted">'+patternObservationText(st)+'</p></div>';
  const timing='<div class="journal-card"><div class="flex between"><h3>不同时段的能量变化</h3><small>'+a.timedCount+'/'+g.count+' 次</small></div>'+patternGroupRows(a.slots)+'<small>按真实开始时间或手动时间点归类；'+(g.count-a.timedCount)+' 次没有明确钟点。</small></div>';
@@ -652,7 +718,7 @@ function energyAtlasDetail(mode='month',filter='all',metric='average',source='su
  const archive=older.length?'<details class="atlas-calibration" data-trace-detail="activity-energy-older"><summary><strong>其余活动记录</strong><span>'+older.length+' 条</span></summary>'+older.map(l=>patternSampleRow(l,back)).join('')+'</details>':'';
  const sources='<details class="atlas-calibration" data-trace-detail="activity-energy-sources"><summary><strong>数据来源与口径</strong><span>'+g.count+' 次</span></summary><p class="muted">'+atlasSources.slice(1).map(([k,n])=>n+' '+g.sources[k]+' 次').join(' · ')+'</p><small>系统估算与固定值不代表真实感受；可用图谱主观反馈筛选。每30分钟仅使用 '+g.timedCount+' 次明确正时长样本（'+jf(g.timedMinutes)+' 分钟）。至少3次才参与排名；子组样本少于3次不做规律判断。关联不等于因果。</small></details>';
  const more='<details class="journal-card atlas-more" data-trace-detail="activity-energy-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+archive+extra+history+stability+timing+context+sources+'</details>';
- modal('活动能量档案',identity+summary+records+more+'<button class="ghost full" onclick="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',\''+source+'\')">返回个人能量图谱 ›</button>','activity-pattern-sheet');
+ modal(title,identity+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+footer,'activity-pattern-sheet');
 }
 
 function reviewDailyTrend(r,compact=false,metric='minutes'){
@@ -740,7 +806,14 @@ function reviewInvestmentGroups(rows){
  }
  return [...groups.values()].sort((a,b)=>b.amount-a.amount||a.name.localeCompare(b.name,'zh-CN'));
 }
-function reviewInvestmentMarkup(cat,rows,metric,back){
+function investmentActivityPortrait(name,cat,period){
+ const element=String(cat),back=()=>investmentActivityPortrait(name,cat,period);
+ const g=reviewEnergyAtlas(period.from,period.to,'subjective',element).find(x=>reflectInvestmentKey(x.name)===reflectInvestmentKey(name));
+ if(g){activityPortraitDetail(g,period,element,'subjective',back,'','活动画像');return}
+ const identity='<div class="pattern-identity"><h3>'+esc(name)+'</h3><small>'+esc(reflectName(cat))+' · '+reportDateRange(period)+'</small></div>';
+ modal('活动画像',identity+activityPortraitMarkup(name,period.from,period.to,element,back)+'<section class="journal-card"><h3>能量反馈</h3><p class="muted">本期该元素下暂无同名活动的主观反馈。没有反馈不代表能量持平，也不影响投入统计。</p><small>未归属或其他元素的反馈不自动合并到此元素。</small></section>','activity-pattern-sheet');
+}
+function reviewInvestmentMarkup(cat,rows,metric,back,period){
  const groups=reviewInvestmentGroups(rows);
  if(!groups.length)return '';
  const total=groups.reduce((sum,g)=>sum+g.amount,0),shareLabel={minutes:'时长',xp:'经验',tasks:'任务数'}[metric];
@@ -752,7 +825,7 @@ function reviewInvestmentMarkup(cat,rows,metric,back){
    '<strong class="review-activity-group-duration">'+value+'</strong>'+
    '<small class="review-activity-group-share" aria-label="占本元素'+shareLabel+' '+share+'%">'+share+'%</small>'+
    '<span class="review-activity-group-arrow" aria-hidden="true"></span></summary>'+
-   recordTraceRowsMarkup(g.records,back)+'</details>';
+   recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+'</details>';
  }).join('');
  return '<div class="review-activity-groups" data-review-activity-element="'+cat+'">'+groupsMarkup+'</div>';
 }
@@ -772,22 +845,23 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const elementRows=visible.map(v=>{
   const summary='<span><i data-element="'+v.cat+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?jf(v[metric]/total*100)+'%':'—')+'</small>'+(validCompare?'<small>'+reviewDelta(metric==='minutes'?v[metric]/60:prev.values[v.cat][metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],unit)+'</small>':'');
   const line='<div class="review-element-line">'+summary+'</div>';
-  return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back):'');
+  return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p):'');
  }).join('');
  const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+elementDonut(c.values,metric,metric==='minutes'?'已记录投入':metric==='xp'?'获得经验':'完成任务',reflectMetricValue(total,metric),'review-element')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+(zeros.length?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
  const energy='<div class="journal-card review-energy"><h3>能量与节律</h3><div class="reflect-summary review-overview"><div><small>平均起始</small><strong>'+(r.energy.initial===null?'—':r.energy.initial+' EP')+'</strong></div><div><small>平均记录剩余</small><strong>'+(r.energy.end===null?'—':r.energy.end+' EP')+'</strong></div></div><div class="reflect-summary review-main-summary"><div><small>活动恢复</small><strong class="ep-positive">'+reviewEnergyText(r.energy.recovery)+'</strong></div><div><small>活动消耗</small><strong class="ep-negative">'+reviewEnergyText(-r.energy.drain)+'</strong></div><div><small>曾超支</small><strong>'+r.energy.overdraw+' / '+r.energy.known+' 天</strong></div></div><div class="statline"><span>状态校准 · '+r.energy.calibrationCount+' 次</span><strong>'+reviewEnergyText(r.energy.calibration)+'</strong></div><button class="ghost full" onclick="energyReportForReview(\''+r.mode+'\',\''+metric+'\')">查看本期能量趋势 ›</button></div>';
- const observations=tab==='overview'||tab==='effort'?livingReviewObservations(r):[],insightBody=deepReviewInsightMarkup(r,observations.filter(o=>o.kind!=='生活结构'),()=>periodReview(r.mode,metric,tab)),insights=insightBody?'<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+insightBody+'</div>':'',structure=tab==='effort'&&metric==='minutes'?deepReviewInsightMarkup(r,observations.filter(o=>o.kind==='生活结构'),()=>periodReview(r.mode,metric,tab)):'';
+ const observations=tab==='overview'||tab==='effort'?livingReviewObservations(r):[],insightBody=deepReviewInsightMarkup(r,tab==='overview'?observations:observations.filter(o=>o.kind!=='生活结构'),()=>periodReview(r.mode,metric,tab)),insights=insightBody?'<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+insightBody+'</div>':'',structure=tab==='effort'&&metric==='minutes'?deepReviewInsightMarkup(r,observations.filter(o=>o.kind==='生活结构'),()=>periodReview(r.mode,metric,tab)):'';
  const memories='<details class="journal-card atlas-calibration"><summary><strong>值得记住的瞬间</strong><span>'+r.notes.filter(n=>!n.review).length+' 条</span></summary>'+(r.notes.some(n=>!n.review)?r.notes.filter(n=>!n.review).slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p></div>').join(''):'<p class="muted">本期尚无手记。也可以直接写一份复盘。</p>')+'<button class="ghost full" onclick="lifeJournal(\'all\')">查看人生手记 ›</button></details>';
  const go=t=>"periodReview('"+r.mode+"','"+metric+"','"+t+"')";
  const kind=r.mode.endsWith('month')?'month':'week',note=deepReviewGet(kind,p.from);
  const sorted=c.values.filter(v=>v.minutes>0).slice().sort((a,b)=>b.minutes-a.minutes),share=c.totalMinutes?'<div class="review-share-track">'+c.values.filter(v=>v.minutes>0).map(v=>'<i data-element="'+v.cat+'" style="width:'+v.minutes/c.totalMinutes*100+'%"></i>').join('')+'</div><small>主要投入：'+sorted.slice(0,3).map(v=>esc(reflectName(v.cat))).join(' · ')+'</small>':'<small>暂无明确时长记录。</small>';
  const entry=(label,hint,target)=>'<button type="button" class="ghost review-tab-entry" onclick="'+go(target)+'"><strong>'+label+'</strong><small>'+hint+'</small><span aria-hidden="true">›</span></button>';
  const imprintEntry=imprintEntryMarkup(r.mode,'review',metric);
- const overview=summary+comparison+insights+'<section class="journal-card"><h3>七境投入</h3>'+share+entry('查看投入与活跃度','','effort')+'</section>'+imprintEntry+entry('本期复盘',note?.saved?'已保存':note?.updated?'草稿':'尚未完成','review');
+ const portraitEntry=r.mode.endsWith('month')?recordTraceButton(()=>monthlyLifePortrait(p.from),()=>periodReview(r.mode,metric,tab),'月度生命图谱'):'';
+ const overview=insights+summary+comparison+portraitEntry+'<section class="journal-card"><h3>七境投入</h3>'+share+entry('查看投入与活跃度','','effort')+'</section>'+imprintEntry+entry('本期复盘',note?.saved?'已保存':note?.updated?'草稿':'尚未完成','review');
  const daily='<button type="button" class="ghost review-tab-entry" onclick="reviewDailyReport(\''+r.mode+'\',\''+metric+'\')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
- const effort=bars+(structure?'<details class="journal-card atlas-calibration"><summary><strong>投入变化来源</strong></summary>'+structure+'</details>':'')+vitalityMarkup(p,r.mode)+daily;
- const rhythm=journeyRhythmMarkup(p,r.mode)+energy;
- const writing=deepReviewPanel(r)+memories+deepReviewMonthlyMarkup(r)+'<button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>';
+ const effort=(structure?'<details class="journal-card atlas-calibration"><summary><strong>投入变化来源</strong></summary>'+structure+'</details>':'')+bars+vitalityMarkup(p,r.mode)+daily;
+ const rhythm=energyTrendInsightMarkup(r.daily)+journeyRhythmMarkup(p,r.mode)+energy;
+ const writing=portraitEntry+deepReviewPanel(r)+memories+deepReviewMonthlyMarkup(r)+'<button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>';
  const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。明确实际时段内的能量实践不重复计入原活动；同名同元素时段合并，不同活动的未覆盖重叠时段列为待确认。没有可靠时间段的记录及其他独立活动可能重叠；标记为仅补充能量反馈的事件不重复累计投入、旅程或行为。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
  modal('旅程复盘',reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+({overview,effort,rhythm,review:writing}[tab])+ (tab==='review'?'':notes),'review-report-sheet');
  if(tab==='review')deepReviewBind();if(tab==='effort')vitalityBind(r.mode,metric);
@@ -904,11 +978,13 @@ function livingReviewObservations(r,today=date()){
    out.at(-1).sourceRows=[...livingSourceRows(current.filter(selected),'本期'),...livingSourceRows(prior.filter(selected),'前期')];
   }
  }
- const reliable=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').filter(g=>g.count>=3&&g.average!==0&&Math.max(g.recovery,g.drain)>=Math.ceil(g.count*2/3)).sort((a,b)=>Math.abs(b.average)-Math.abs(a.average)||b.count-a.count);
- const e=reliable[0];
- if(e){
-  const positive=e.average>0,count=positive?e.recovery:e.drain;
-  out.push(livingObservation('能量节律',e.name+'的记录多为能量'+(positive?'恢复':'消耗'),'本期 '+e.count+' 次主动反馈中，'+count+' 次为'+(positive?'恢复':'消耗')+'，平均每次 '+reviewEnergyText(e.average)+'。',e.samples.map(s=>s.day+' · '+s.name+' · '+reviewEnergyText(s.energy)),'初步观察 · 主观反馈，不是医学测量；消耗不等于负面体验。'));
+ const profiles=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').map(g=>({g,p:atlasFeedbackProfile(g)}));
+ const selected=profiles.filter(x=>['recovery','drain'].includes(x.p.direction)).sort((a,b)=>b.p.count-a.p.count||Math.max(b.p.recovery,b.p.drain)/b.p.count-Math.max(a.p.recovery,a.p.drain)/a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'))[0]||profiles.filter(x=>x.p.direction==='mixed').sort((a,b)=>b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'))[0];
+ if(selected){
+  const {g:e,p}=selected,positive=p.direction==='recovery',mixed=p.direction==='mixed',count=positive?p.recovery:p.drain;
+  const title=mixed?e.name+'的能量反馈变化不定':e.name+'的记录多为能量'+(positive?'恢复':'消耗');
+  const body='本期 '+p.count+' 次主动反馈中，'+(mixed?'恢复 '+p.recovery+' 次、持平 '+p.neutral+' 次、消耗 '+p.drain+' 次':count+' 次为'+(positive?'恢复':'消耗')+'（'+Math.round(count/p.count*100)+'%）')+'；典型变化（中位数） '+reviewEnergyText(p.median)+'。';
+  out.push(livingObservation('能量节律',title,body,e.samples.map(s=>s.day+' · '+s.name+' · '+reviewEnergyText(s.energy)),p.confidence+' · 主观反馈，仅描述记录；消耗不等于负面体验。'));
   out.at(-1).sourceRows=e.samples.map(s=>({name:s.name,day:s.day,label:s.kind,value:reviewEnergyText(s.energy),ref:s.ref}));
  }
  const z=livingResonance(r.p,today);
@@ -941,6 +1017,77 @@ function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>per
  if(!rows.length)return '';
  const block=o=>'<div class="living-observation"><small class="muted">'+esc(o.kind)+'</small><strong style="display:block;margin:4px 0">'+esc(o.title)+'</strong><p>'+esc(o.body)+'</p><details class="atlas-calibration"><summary><small>查看观察依据</small></summary>'+o.evidence.map(t=>'<div class="statline"><small>'+esc(t)+'</small></div>').join('')+sources(o)+'<p><small class="muted">'+esc(o.note)+'</small></p></details></div>';
  return '<div class="deep-review-insights">'+rows.map(block).join('')+'</div>';
+}
+// A calendar-month portrait is a read-only projection, not a saved or inferred life story.
+function monthlyLifePortraitData(start,today=date()){
+ const p=deepReviewBounds('month',start,today);if(!p)return null;
+ const investment=reflectElements(p.from,p.to),rows=reflectActivityRows(p.from,p.to,true,true).rows;
+ const elements=investment.values.filter(v=>v.minutes>0).sort((a,b)=>b.minutes-a.minutes||a.cat-b.cat);
+ const byActivity=new Map();for(const row of rows){if(row.source==='overlap'||row.minutes<=0)continue;const key=JSON.stringify([row.cat,reflectInvestmentKey(row.name)]),g=byActivity.get(key)||{name:row.name,cat:row.cat,minutes:0};g.minutes+=row.minutes;byActivity.set(key,g)}
+ const activities=[...byActivity.values()].sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name,'zh-CN'));
+ const profiles=reviewEnergyAtlas(p.from,p.to,'subjective').map(g=>({g,profile:atlasFeedbackProfile(g)}));
+ const recovery=profiles.filter(x=>x.profile.direction==='recovery'&&x.profile.count>=8&&new Set(x.g.samples.map(r=>r.day)).size>=3&&x.profile.median>0).sort((a,b)=>b.profile.count-a.profile.count||a.g.name.localeCompare(b.g.name,'zh-CN')).slice(0,3).map(({g,profile})=>({name:g.name,count:profile.count,recovery:profile.recovery}));
+ const notes=lifeEntries().filter(e=>!e.review&&reflectIn(e.day,p.from,p.to)),imprints=imprintIndex(notes,p).ranked.slice(0,6);
+ const journeys=(state.journeys||[]).map(j=>{const records=journeyRecords(j).filter(n=>reflectIn(n.day,p.from,p.to)&&(n.minutes>0||n.quantity>0));return {name:j.name,id:j.id,unit:j.unit,minutes:records.reduce((n,r)=>n+reflectMinutes(r.minutes),0),quantity:records.reduce((n,r)=>n+Math.max(0,Number(r.quantity)||0),0),days:new Set(records.map(r=>r.day)).size}}).filter(j=>j.days>0).sort((a,b)=>b.days-a.days||a.name.localeCompare(b.name,'zh-CN'));
+ const recordDays=new Set([...rows.map(r=>r.day),...notes.map(n=>n.day),...state.log.filter(l=>reflectIn(l.date,p.from,p.to)&&['task','focus','energy_event','behavior_activity','behavior','energy_calibration'].includes(l.type)).map(l=>l.date)]);
+ const review=deepReviewGet('month',start);
+ return {p,recordDays:recordDays.size,totalMinutes:investment.totalMinutes,elements,activities,recovery,notes,imprints,journeys,review:review?.saved?review:null};
+}
+function portraitWordCloud(terms,notes,back){
+ const layout=imprintCloudLayout(terms);
+ if(!layout.length)return '<p class="muted">暂无可提取的手记关键词。</p>';
+ const minY=Math.min(...layout.map(w=>w.y-w.height/2)),maxY=Math.max(...layout.map(w=>w.y+w.height/2)),height=Math.max(104,Math.ceil(maxY-minY+24)),top=(minY+maxY-height)/2;
+ return '<div class="imprint-cloud"><svg class="imprint-cloud-svg" viewBox="0 '+top+' 320 '+height+'" role="group" aria-label="心灵印记关键词云">'+layout.map(w=>{
+ const id=recordTraceRegister(()=>portraitTermNotes(w.term,notes,back),back);
+ return '<g class="imprint-word" data-imprint-tone="'+imprintTone(w.term)+'" role="button" tabindex="0" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="recordTraceInvoke('+id+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.dispatchEvent(new MouseEvent(\'click\',{bubbles:true}));}"><rect x="'+(w.x-w.width/2)+'" y="'+(w.y-w.height/2)+'" width="'+w.width+'" height="'+w.height+'" fill="transparent"/><text x="'+w.x+'" y="'+w.y+'" text-anchor="middle" dominant-baseline="central" font-size="'+w.size+'" font-weight="550" fill="currentColor">'+esc(w.term)+'</text></g>'}).join('')+'</svg></div><small>点击词语，重温相关手记。</small>';
+}
+function portraitTermNotes(term,notes,back){
+ const rows=notes.filter(n=>imprintTerms(n.note).includes(term));
+ const reopen=()=>portraitTermNotes(term,notes,back);
+ modal('心灵印记 · '+term,'<div class="journal-list">'+journalGroups(rows,e=>e.day,e=>lifeCard(e,term,reopen))+'</div>','journal-sheet');
+}
+function monthlyLifePortrait(start=date().slice(0,7)+'-01'){
+ const r=monthlyLifePortraitData(start);if(!r)return;
+ const p=r.p,back=()=>monthlyLifePortrait(start),month=start.slice(0,7),prev=jfrom(jord(start)-1).slice(0,7)+'-01',next=jfrom(jord(p.end)+1);
+ const section=(title,body)=>'<section class="life-portrait-section"><h3>'+title+'</h3>'+body+'</section>';
+ const empty=label=>'<p class="muted">'+label+'</p>';
+ const nav='<div class="flex between"><button class="ghost" aria-label="上个月" onclick="'+imprintAction('monthlyLifePortrait',prev)+'">‹</button><input type="month" aria-label="选择月份" value="'+esc(month)+'" max="'+date().slice(0,7)+'" onchange="if(this.value)monthlyLifePortrait(this.value+\'-01\')"><button class="ghost" aria-label="下个月" '+(next>date()?'disabled ':'')+'onclick="'+imprintAction('monthlyLifePortrait',next)+'">›</button></div>';
+ const cover='<div class="life-portrait-cover"><small>MONTHLY LIFE PORTRAIT</small><h3>'+esc(start.slice(0,4)+' 年 '+Number(start.slice(5,7))+' 月')+'</h3><small>'+reportDateRange(p)+' · '+r.recordDays+' 天留有记录'+(p.to<p.end?' · 本月进行中':'')+'</small></div>';
+ const effort=section('生活的重心',r.totalMinutes?'<div class="life-portrait-element">'+elementDonut(r.elements,'minutes','已记录投入',reviewActivityDuration(r.totalMinutes),'monthly-life-elements')+elementShareLegend(r.elements,'minutes',reviewActivityDuration)+'</div><small>仅为已记录时长，不代表全部生活。</small>':empty('暂无已记录时长。'));
+ const activities=section('留下时间的活动',r.activities.length?r.activities.slice(0,4).map(g=>{const id=recordTraceRegister(()=>investmentActivityPortrait(g.name,g.cat,p),back);return '<button type="button" class="life-portrait-activity" onclick="recordTraceInvoke('+id+')" aria-label="'+esc(g.name+' · '+reviewActivityDuration(g.minutes)+' · 活动画像')+'"><span><strong>'+esc(g.name)+'</strong><small>'+reviewActivityDuration(g.minutes)+' ›</small></span><span class="life-portrait-bar"><i data-element="'+g.cat+'" style="width:'+g.minutes/r.activities[0].minutes*100+'%"></i></span></button>'}).join(''):empty('暂无明确时长的活动。'));
+ const energy=section('滋养我的活动',r.recovery.length?r.recovery.map(g=>'<div class="life-portrait-recovery"><div><strong>'+esc(g.name)+'</strong><small>'+g.recovery+'/'+g.count+' 次主观反馈为恢复</small></div><strong>'+Math.round(g.recovery/g.count*100)+'%</strong></div>').join('')+'<small>至少8次反馈、覆盖3天且恢复占比至少75%；只描述过去记录。</small>':empty('主观反馈尚不足以判断恢复倾向。'));
+ const impressions=section('心灵印记',portraitWordCloud(r.imprints,r.notes,back));
+ const growth=section('长期旅程',r.journeys.length?r.journeys.slice(0,4).map(j=>'<div class="statline"><span>'+esc(j.name)+'</span><small>'+j.days+' 天有进展</small><strong>'+esc(j.quantity>0?jf(j.quantity)+' '+j.unit:reviewActivityDuration(j.minutes))+'</strong></div>').join('')+'<small>旅程进展单列展示，不与总投入重复相加。</small>':empty('当月暂无已记录的长期旅程进展。'));
+ const memories=section('生活片段',r.notes.length?r.notes.slice(0,3).map(n=>'<div class="review-memory"><small>'+esc(n.day)+' · '+esc(n.title||'手记')+'</small><p>'+esc(Array.from(n.note).slice(0,160).join(''))+(Array.from(n.note).length>160?'…':'')+'</p>'+recordTraceOriginal(imprintSource(n),back)+'</div>').join('')+(r.notes.length>3?'<details class="atlas-calibration" data-trace-detail="monthly-life-notes"><summary><strong>其余手记</strong><span>'+ (r.notes.length-3)+' 条</span></summary>'+r.notes.slice(3).map(n=>lifeCard(n,'',back)).join('')+'</details>':''):empty('当月暂无手记。'));
+ const reflection='<section class="life-portrait-section life-portrait-reflection"><h3>写给这个月的自己</h3>'+(r.review?deepReviewFields.filter(([k])=>r.review[k].trim()).map(([k,label])=>'<strong>'+label+'</strong><p class="deep-review-text">'+esc(r.review[k])+'</p>').join(''):empty('尚未保存月度复盘。'))+'</section>';
+ modal('月度生命图谱',nav+'<article class="life-portrait-book">'+cover+effort+activities+energy+impressions+growth+memories+reflection+'</article>'+recordTraceButton(()=>yearlyLifePortrait(start.slice(0,4)),back,'年度生命图谱')+'<p class="muted">根据现有记录即时整理；编辑原记录后同步更新，不生成或保存虚构回忆。</p>','activity-pattern-sheet');
+}
+// Yearly portrait indexes calendar months in one pass.
+function yearlyLifePortraitData(year,today=date()){
+ year=String(year);if(!/^\d{4}$/.test(year)||Number(year)<1000||year>today.slice(0,4))return null;
+ const from=year+'-01-01',end=year+'-12-31',to=end>today?today:end,p={from,to,end};
+ const rows=reflectActivityRows(from,to,true).rows,notes=lifeEntries().filter(e=>!e.review&&reflectIn(e.day,from,to));
+ const elements=Array.from({length:8},(_,cat)=>({cat,minutes:0}));
+ const months=Array.from({length:12},(_,i)=>({start:year+'-'+String(i+1).padStart(2,'0')+'-01',days:new Set(),notes:0,minutes:0,review:false}));
+ const at=day=>months[Number(day.slice(5,7))-1];
+ for(const row of rows){at(row.day).days.add(row.day);at(row.day).minutes+=row.minutes;elements[row.cat].minutes+=row.minutes}
+ for(const l of state.log)if(reflectIn(l.date,from,to)&&['task','focus','energy_event','behavior_activity','behavior','energy_calibration'].includes(l.type))at(l.date).days.add(l.date);
+ for(const n of notes){at(n.day).days.add(n.day);at(n.day).notes++}
+ for(const m of months)m.review=m.start<=to&&deepReviewGet('month',m.start)?.saved===true;
+ const journeys=(state.journeys||[]).map(j=>{const records=journeyRecords(j).filter(n=>reflectIn(n.day,from,to)&&(n.minutes>0||n.quantity>0));return {name:j.name,unit:j.unit,minutes:records.reduce((n,r)=>n+reflectMinutes(r.minutes),0),quantity:records.reduce((n,r)=>n+Math.max(0,Number(r.quantity)||0),0),days:new Set(records.map(r=>r.day)).size}}).filter(j=>j.days>0);
+ const imprints=imprintIndex(notes,p).ranked.slice(0,8);
+ return {year,p,months:months.map(m=>({...m,days:m.days.size,future:m.start>to})),recordDays:months.reduce((n,m)=>n+m.days.size,0),notes, totalMinutes:elements.reduce((n,v)=>n+v.minutes,0),elements,journeys,imprints};
+}
+function yearlyLifePortrait(year=date().slice(0,4)){
+ const r=yearlyLifePortraitData(year);if(!r)return;year=r.year;
+ const back=()=>yearlyLifePortrait(year),current=date().slice(0,4),section=(title,body)=>'<section class="life-portrait-section"><h3>'+title+'</h3>'+body+'</section>';
+ const nav='<div class="flex between"><button class="ghost" aria-label="上一年" '+(Number(year)<=1000?'disabled ':'')+'onclick="'+imprintAction('yearlyLifePortrait',String(Number(year)-1))+'">‹</button><input type="number" min="1000" max="'+current+'" step="1" aria-label="选择年份" value="'+year+'" onchange="yearlyLifePortrait(this.value)" style="max-width:120px;text-align:center"><button class="ghost" aria-label="下一年" '+(year===current?'disabled ':'')+'onclick="'+imprintAction('yearlyLifePortrait',String(Number(year)+1))+'">›</button></div>';
+ const cover='<div class="life-portrait-cover"><small>YEARLY LIFE PORTRAIT</small><h3>'+year+' 年 · 生命图谱</h3><small>'+r.recordDays+' 天留下生活记录 · '+r.notes.length+' 条手记'+(year===current?' · 本年进行中':'')+'</small></div>';
+ const chapters=section('十二个月的生活篇章','<div class="life-year-months">'+r.months.map((m,i)=>{const title=(i+1)+'月',status=m.future?'尚未到来':m.days?m.days+' 天有记录':m.review?'已保存复盘':'暂无记录',sub=m.future?'':m.notes?m.notes+' 条手记':m.minutes>0?reviewActivityDuration(m.minutes):'',id=m.future?null:recordTraceRegister(()=>monthlyLifePortrait(m.start),back,'返回年度生命图谱');return '<button type="button" class="life-year-month" '+(m.future?'disabled ':'onclick="recordTraceInvoke('+id+')" ')+'aria-label="'+esc(title+' · '+status)+'"><strong>'+title+'</strong><small>'+status+'</small>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</button>'}).join('')+'</div><small>点击月份翻阅。暂无记录不代表没有生活。</small>');
+ const effort=section('这一年的投入',r.totalMinutes?'<div class="life-portrait-element">'+elementDonut(r.elements,'minutes','已记录投入',reviewActivityDuration(r.totalMinutes),'year-life-elements')+elementShareLegend(r.elements,'minutes',reviewActivityDuration)+'</div><small>只汇总已记录的投入，不评价年度表现。</small>':'<p class="muted">暂无已记录时长。</p>');
+ const impressions=section('这一年的心灵印记',portraitWordCloud(r.imprints,r.notes,back));
+ const growth=section('长期旅程',r.journeys.length?r.journeys.map(j=>'<div class="statline"><span>'+esc(j.name)+'</span><small>'+j.days+' 天有进展</small><strong>'+esc(j.quantity>0?jf(j.quantity)+' '+j.unit:reviewActivityDuration(j.minutes))+'</strong></div>').join('')+'<small>独立展示旅程进展，不重复计入总投入。</small>':'<p class="muted">暂无已记录的长期旅程进展。</p>');
+ modal('年度生命图谱',nav+'<article class="life-portrait-book">'+cover+chapters+effort+impressions+growth+'</article><p class="muted">根据原始记录即时整理，不设置年度评分。</p>','activity-pattern-sheet');
 }
 function deepReviewMonthlyMarkup(r){
  if(!r.mode.endsWith('month'))return '';
