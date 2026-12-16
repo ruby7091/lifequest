@@ -34,32 +34,33 @@ function patternBefore(s,ledger){
  let raw=ledger.initial;for(const p of ledger.points){if(p.at>=s.start)break;raw=p.raw}
  return {raw,cap:ledger.cap,band:raw<=ledger.cap/3?'low':raw<=ledger.cap*2/3?'middle':'high'};
 }
-function patternActivityAnalysis(samples,logs=state.log){
+function patternActivityAnalysis(samples,logs=state.log,includeContext=true){
  const dayLogs=new Map(),ledgers=new Map(),contexts=[],timed=samples.filter(s=>Number.isFinite(s.at));
- for(const l of logs){if(!dayLogs.has(l.date))dayLogs.set(l.date,[]);dayLogs.get(l.date).push(l)}
- for(const s of samples){if(!Number.isFinite(s.start)||s.timeKind!=='range')continue;if(!ledgers.has(s.day))ledgers.set(s.day,patternLedgerDay(s.day,dayLogs.get(s.day)||[]));const before=patternBefore(s,ledgers.get(s.day));if(before)contexts.push({...s,before})}
- return {stats:patternStats(samples),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternStats(timed.filter(s=>patternSlot(s.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternStats(contexts.filter(s=>s.before.band===key))}))};
+ if(includeContext)for(const l of logs){if(!dayLogs.has(l.date))dayLogs.set(l.date,[]);dayLogs.get(l.date).push(l)}
+ if(includeContext)for(const s of samples){if(!Number.isFinite(s.start)||s.timeKind!=='range')continue;if(!ledgers.has(s.day))ledgers.set(s.day,patternLedgerDay(s.day,dayLogs.get(s.day)||[]));const before=patternBefore(s,ledgers.get(s.day));if(before)contexts.push({...s,before})}
+ return {stats:patternStats(samples),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternStats(timed.filter(s=>patternSlot(s.at)===key))})),bands:includeContext?patternBands.map(([key,label,detail])=>({key,label,detail,...patternStats(contexts.filter(s=>s.before.band===key))})):[]};
 }
 
 /* V0.19.2/3: period rhythm and focus observation. All functions are read-only. */
 function patternPeriod(days,today=date()){return {from:jfrom(jord(today)-days+1),to:today}}
 function patternMean(values){const v=values.filter(Number.isFinite);return v.length?epRound(v.reduce((s,x)=>s+x,0)/v.length):null}
 const rhythmPeriods=[7,14,30];
-function patternRhythmDays(days,today){
- const p=patternPeriod(days,today),byDay=new Map();
+function patternRhythmDays(days,today,range=null){
+ const p=range||patternPeriod(days,today),byDay=new Map();days=jord(p.to)-jord(p.from)+1;
  for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
- const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&logs.some(l=>l.type!=='behavior_week'&&Number.isFinite(l.energy));return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
+ const neutralByDay=reflectLogsByDay(reflectManualNeutralLogs(p.from,p.to));
+ const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs,neutralByDay.get(day)?.length||0),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&d.entries>0;return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
  return {p,rows};
 }
-function patternRhythm(days=30,today=date()){
+function patternRhythm(days=30,today=date(),range=null,includeCross=true){
  days=rhythmPeriods.includes(days)?days:30;
- const {p,rows}=patternRhythmDays(days,today);
+ const {p,rows}=patternRhythmDays(days,today,range);days=rows.length;
  const summary=rs=>({count:rs.filter(r=>r.initialValue!==null||r.endValue!==null).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue))});
  const weekdays=Array.from({length:7},(_,i)=>({label:'周'+'一二三四五六日'[i],...summary(rows.filter(r=>(new Date(r.day+'T12:00:00').getDay()+6)%7===i))}));
- const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
- const pairs=[[],[]];for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
- const cross=pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)}));
- return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
+ const weeks=new Map();if(includeCross||days<=90)for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
+ const pairs=[[],[]];if(includeCross)for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
+ const cross=includeCross?pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)})):[];
+ return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.length===2&&cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
 }
 // Historical phase classification uses confirmed bleeding boundaries, never today's phase.
 function patternSeasonOverride(day,rhythm=state.rhythm){
@@ -88,12 +89,12 @@ function patternInnerAutoPhase(day,today=date(),rhythm=state.rhythm){
  const range=rhythmCycleRanges({length,bleed})?.find(r=>elapsed>=r.from&&elapsed<=r.to);
  return range?{i:range.i,estimated:true,start}:null;
 }
-function patternInnerRhythm(days=90,today=date()){
+function patternInnerRhythm(days=90,today=date(),range=null){
  days=[30,60,90].includes(days)?days:90;
- const {p,rows}=patternRhythmDays(days,today);
+ const {p,rows}=patternRhythmDays(days,today,range);days=rows.length;
  const samples=rows.map(r=>({...r,phase:patternInnerPhase(r.day,today)}));
  const groups=Array.from({length:4},(_,i)=>{
-  const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.observed&&r.day<today);
+  const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.activityEntries>0&&r.day<today);
   return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,ongoing:rs.filter(r=>r.phase.ongoing).length,manual:rs.filter(r=>r.phase.manual).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
  });
  return {p,days,groups,excluded:samples.filter(r=>r.day<today&&patternSeasonOverride(r.day)==='excluded').length,unknown:samples.filter(r=>!r.phase&&patternSeasonOverride(r.day)!=='excluded'&&(r.initialValue!==null||r.endValue!==null)).length};
@@ -111,25 +112,25 @@ function patternFocusRows(days=30,today=date()){
  return {id:l.id,day:l.date,name,cat,subject:JSON.stringify([cat,normalizeTaskName(name)]),tags,minutes:l.minutes,mood:l.focusMood,planned:l.source!=='manual'&&Number.isFinite(l.plannedMinutes)&&l.plannedMinutes>0?l.plannedMinutes:null,start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind};
  });
 }
-function patternFocus(days=30,filters={},today=date()){
+function patternFocus(days=30,filters={},today=date(),view='all'){
  days=[7,30,90].includes(days)?days:30;const p=patternPeriod(days,today),all=patternFocusRows(days,today),subjects=new Map(),tags=new Set();
  for(const r of all){subjects.set(r.subject,r.name+' · '+reflectName(r.cat));for(const t of r.tags)tags.add(t)}
  const rows=all.filter(r=>(!filters.cat||filters.cat==='all'||String(r.cat)===filters.cat)&&(!filters.subject||filters.subject==='all'||r.subject===filters.subject)&&(!filters.tag||filters.tag==='all'||r.tags.includes(filters.tag)));
  const timed=rows.filter(r=>Number.isFinite(r.at)),dayLogs=new Map(),ledgers=new Map(),contexts=[];
- for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!dayLogs.has(l.date))dayLogs.set(l.date,[]);dayLogs.get(l.date).push(l)}
- for(const r of timed){if(!ledgers.has(r.day))ledgers.set(r.day,patternLedgerDay(r.day,dayLogs.get(r.day)||[]));const before=patternBefore(r,ledgers.get(r.day));if(before)contexts.push({...r,band:before.band})}
- const plans=[...new Set(rows.filter(r=>r.planned!==null).map(r=>r.planned))].sort((a,b)=>a-b).map(n=>({label:n+' min',...patternFocusStats(rows.filter(r=>r.planned===n))}));
- const buckets=[['15分钟以下',0,15],['15–29分钟',15,30],['30–44分钟',30,45],['45–59分钟',45,60],['60分钟以上',60,Infinity]].map(([label,min,max])=>({label,...patternFocusStats(rows.filter(r=>r.minutes>=min&&r.minutes<max))}));
- const objects=[...new Set(rows.map(r=>r.subject))].map(key=>({label:subjects.get(key),...patternFocusStats(rows.filter(r=>r.subject===key))})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
- return {p,days,rows,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})),bands:patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})),plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
+ if(view==='all')for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!dayLogs.has(l.date))dayLogs.set(l.date,[]);dayLogs.get(l.date).push(l)}
+ if(view==='all')for(const r of timed){if(!ledgers.has(r.day))ledgers.set(r.day,patternLedgerDay(r.day,dayLogs.get(r.day)||[]));const before=patternBefore(r,ledgers.get(r.day));if(before)contexts.push({...r,band:before.band})}
+ const plans=view==='all'?[...new Set(rows.filter(r=>r.planned!==null).map(r=>r.planned))].sort((a,b)=>a-b).map(n=>({label:n+' min',...patternFocusStats(rows.filter(r=>r.planned===n))})):[];
+ const buckets=view==='all'||view==='duration'?[['15分钟以下',0,15],['15–29分钟',15,30],['30–44分钟',30,45],['45–59分钟',45,60],['60分钟以上',60,Infinity]].map(([label,min,max])=>({label,...patternFocusStats(rows.filter(r=>r.minutes>=min&&r.minutes<max))})):[];
+ const objects=view==='all'?[...new Set(rows.map(r=>r.subject))].map(key=>({label:subjects.get(key),...patternFocusStats(rows.filter(r=>r.subject===key))})) .sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label)):[];
+ return {p,days,rows,allCount:all.length,...patternFocusStats(rows),timedCount:timed.length,contextCount:contexts.length,slots:view==='all'||view==='time'?patternSlots.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(timed.filter(r=>patternSlot(r.at)===key))})):[],bands:view==='all'?patternBands.map(([key,label,detail])=>({key,label,detail,...patternFocusStats(contexts.filter(r=>r.band===key))})):[],plans,buckets,objects,subjectOptions:[...subjects],tagOptions:[...tags].sort()};
 }
 
 
 /* Behavior association foundation: observed presence is not proof of complete recording. */
 const behaviorAssociationStatuses=[['occurred','有行为记录'],['absent','确认未进行'],['unknown','情况未知'],['outside','观察开始前']];
-function patternBehaviorCoverage(b,days=30,today=date()){
- days=[30,60,90].includes(days)?days:30;
- const p=patternPeriod(days,today),entries=blEntries(b,undefined,today),byDay=new Map(),byWeek=new Map(),complete=new Map();
+function patternBehaviorCoverage(b,days=30,today=date(),entries=blEntries(b,undefined,today)){
+ days=[7,30,60,90].includes(days)?days:30;
+ const p=patternPeriod(days,today),byDay=new Map(),byWeek=new Map(),complete=new Map();
  for(const e of entries){if(!validPlanDay(e.day)||e.day>today||!Number.isFinite(e.count)||e.count<=0)continue;if(!byDay.has(e.day))byDay.set(e.day,[]);byDay.get(e.day).push(e);const w=bweek(e.day);if(!byWeek.has(w))byWeek.set(w,[]);byWeek.get(w).push(e)}
  for(const r of b.reviews||[]){
   const end=jfrom(jord(r.week)+6),metric=r.metric,rule=behaviorRule(b,r.week);
@@ -157,14 +158,14 @@ function patternAssociationGroup(values){
  const xs=values.filter(Number.isFinite),n=xs.length;
  return {count:n,average:n?patternMean(xs):null};
 }
-function patternBehaviorAssociation(b,days=30,today=date(),coverage=null){
- const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=patternRhythm(r.days,today),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
- for(const l of state.log)if(l.type==='focus'&&reflectIn(l.date,r.p.from,r.p.to)&&Number.isFinite(l.minutes)&&l.minutes>0)focus.set(l.date,(focus.get(l.date)||0)+l.minutes);
+function patternBehaviorAssociation(b,days=30,today=date(),coverage=null,view='all'){
+ const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=view==='all'?patternRhythm(r.days,today,r.p):patternRhythmDays(r.days,today,r.p),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
+ if(view==='all')for(const l of state.log)if(l.type==='focus'&&reflectIn(l.date,r.p.from,r.p.to)&&Number.isFinite(l.minutes)&&l.minutes>0)focus.set(l.date,(focus.get(l.date)||0)+l.minutes);
  const rows=r.rows.filter(x=>x.day<today&&(x.status==='occurred'||x.status==='absent')).map(x=>{
   const e=energy.get(x.day),next=energy.get(jfrom(jord(x.day)+1));
   return {...x,initial:e?.initialValue??null,end:e?.endValue??null,focus:focus.get(x.day)??null,nextInitial:next?.initialValue??null};
  });
- const metrics=associationMetrics.map(([key,label,unit])=>{
+ const metrics=associationMetrics.filter(([key])=>view==='all'||key==='end').map(([key,label,unit])=>{
   const occurred=patternAssociationGroup(rows.filter(x=>x.status==='occurred').map(x=>x[key]));
   const absent=patternAssociationGroup(rows.filter(x=>x.status==='absent').map(x=>x[key]));
   const ready=occurred.count>=patternMinimum&&absent.count>=patternMinimum;
