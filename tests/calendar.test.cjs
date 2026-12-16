@@ -4803,3 +4803,20 @@ test('ongoing winter contributes recorded days and recalculates after confirming
  assert.equal(a.run("patternInnerPhase('2026-12-16','2026-12-19')"),null);
  a.run("state.rhythm.ends['2026-12-10']='2026-12-14'");g=a.json("patternInnerRhythm(30,'2026-12-16').groups[0]");assert.equal(g.days,5);assert.equal(g.ongoing,0);assert.equal(a.run("patternInnerPhase('2026-12-16','2026-12-16').i"),1);
 });
+
+test('season history exclusions and manual corrections are reversible and preserve original records',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'2026-11-01',length:28,bleed:5};state.rhythm.starts=['2026-11-01'];state.rhythm.ends={'2026-11-01':'2026-11-05'};state.rhythm.days={};state.log=[];for(let i=17;i<=20;i++){let d='2026-11-'+i;state.rhythm.days[d]={initial:30,cap:40,checkedAt:+new Date(d+'T08:00:00')};state.log.push({id:'ep'+i,type:'energy_event',date:d,energy:-3,time:+new Date(d+'T12:00:00')})}");
+ const before=a.json("({days:state.rhythm.days,log:state.log,cycle:state.rhythm.cycle,starts:state.rhythm.starts,ends:state.rhythm.ends})");
+ const ds="['2026-11-17','2026-11-18','2026-11-19','2026-11-20']";
+ assert.equal(a.run("patternInnerRhythm(30,'2026-11-25').groups[3].initialCount"),4);
+ assert.equal(a.run("seasonHistoryApply("+ds+",'excluded','2026-11-25')"),true);
+ let report=a.json("patternInnerRhythm(30,'2026-11-25')");assert.equal(report.groups[3].initialCount,0);assert.equal(report.excluded,4);
+ assert.equal(a.run("seasonHistoryApply("+ds+",'1','2026-11-25')"),true);
+ report=a.json("patternInnerRhythm(30,'2026-11-25')");assert.equal(report.groups[1].initialCount,4);assert.equal(report.groups[1].manual,4);
+ assert.equal(a.run("seasonHistoryApply("+ds+",'unknown','2026-11-25')"),true);assert.equal(a.run("patternInnerRhythm(30,'2026-11-25').unknown"),4);
+ assert.equal(a.run("seasonHistoryApply("+ds+",'auto','2026-11-25')"),true);assert.equal(a.run("patternInnerRhythm(30,'2026-11-25').groups[3].initialCount"),4);
+ assert.equal(a.run("seasonHistoryApply(['2026-11-25'],'excluded','2026-11-25')"),false);
+ assert.deepEqual(a.json("({days:state.rhythm.days,log:state.log,cycle:state.rhythm.cycle,starts:state.rhythm.starts,ends:state.rhythm.ends})"),before);
+ a.run("seasonHistoryReport(90,'3',true)");assert.match(a.run("el('modal').innerHTML"),/四季历史管理/);
+ a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/历史管理/);
+});

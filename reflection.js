@@ -991,6 +991,40 @@ function innerRhythmChart(groups,flow=false){
  const bars=groups.map((g,i)=>{const x=left+(i+.5)*step;return series.map((k,j)=>{const v=value(g,k);if(v===null)return '';const w=20,cx=x+(j?12:-12),yy=y(v),color=flow?k.color:(g.color||({春:'#7e9d73',夏:'#a987bf',秋:'#b78060',冬:'#849cae'}[g.label])||'#849cae'),opacity=flow||j===0?1:.42;return '<rect x="'+(cx-w/2)+'" y="'+Math.min(yy,zero)+'" width="'+w+'" height="'+Math.max(1,Math.abs(yy-zero))+'" rx="3" fill="'+color+'" fill-opacity="'+opacity+'"><title>'+esc(g.label+' · '+k.label+' '+jf(v)+' EP · '+g[k.count]+' 天')+'</title></rect><text x="'+cx+'" y="'+(v<0?yy+12:yy-5)+'" font-size="10" text-anchor="middle" fill="currentColor">'+esc(jf(v))+'</text>'}).join('')+'<text x="'+x+'" y="166" text-anchor="middle" font-size="12" fill="'+(g.color||'currentColor')+'">'+esc(g.label)+'</text>'}).join('');
  return '<svg class="pattern-report-chart" viewBox="0 0 324 178" role="img" aria-label="'+(flow?'四季能量收支':'四季能量状态')+'，样本不足留空">'+grid+bars+'</svg><div class="pattern-legend">'+series.map((k,j)=>'<span><i style="background:'+(flow?k.color:'#849cae')+';opacity:'+(flow||j===0?1:.42)+'"></i>'+k.label+'</span>').join('')+'</div>';
 }
+// History overrides are independent of period records and today's theme.
+const seasonHistoryLabels=['冬季','春季','夏季','秋季'];
+function seasonHistoryApply(days,mode,today=date()){
+ if(!state.rhythm.cycle.enabled||!Array.isArray(days)||!days.length||!['auto','0','1','2','3','unknown','excluded'].includes(mode)||days.some(d=>!validPlanDay(d)||d>=today))return false;
+ const previous=state.rhythm.seasonOverrides,next={...(previous||{})};
+ for(const day of new Set(days)){if(mode==='auto')delete next[day];else next[day]=mode;}
+ state.rhythm.seasonOverrides=next;
+ if(save())return true;
+ if(previous===undefined)delete state.rhythm.seasonOverrides;else state.rhythm.seasonOverrides=previous;
+ return false;
+}
+function seasonHistoryReport(days=90,filter='all',fromReport=false){
+ days=[30,60,90].includes(days)?days:90;
+ if(!['all','0','1','2','3','unknown','excluded'].includes(filter))filter='all';
+ const today=date(),rows=patternRhythmDays(days,today).rows.filter(r=>r.day<today).reverse().map(r=>{
+  const override=patternSeasonOverride(r.day),phase=patternInnerPhase(r.day,today),auto=patternInnerPhase(r.day,today,state.rhythm,true);
+  const key=override==='excluded'?'excluded':phase?String(phase.i):'unknown';
+  return {...r,override,phase,auto,key};
+ }).filter(r=>filter==='all'||r.key===filter);
+ const options=[['all','全部'],['1','春季'],['2','夏季'],['3','秋季'],['0','冬季'],['unknown','未确认'],['excluded','已排除']];
+ const actions=[['excluded','排除出四季统计'],['unknown','标记未确认'],['1','改为春季'],['2','改为夏季'],['3','改为秋季'],['0','改为冬季'],['auto','恢复自动推算']];
+ const row=r=>{
+  const label=r.key==='excluded'?'已排除':r.key==='unknown'?'未确认':seasonHistoryLabels[Number(r.key)],source=r.override!=='auto'?'手动修订'+(r.auto?' · 原推算 '+seasonHistoryLabels[r.auto.i]:''):r.phase?.ongoing?'经期进行中':r.phase?.estimated?'日期估算':r.phase?'实际经期':'无法归类';
+  return '<label class="journal-card" style="display:flex;align-items:center;gap:10px"><input type="checkbox" name="day" value="'+esc(r.day)+'" aria-label="选择 '+esc(r.day)+'"><span class="grow"><strong>'+esc(journalDateLabel(r.day))+'</strong><small style="display:block">'+esc(source)+'</small></span><strong style="color:'+(r.phase?seasonInfo[r.phase.i][3]:'var(--muted)')+'">'+esc(label)+'</strong></label>';
+ };
+ const select='<label class="field">筛选季节<select id="season-history-filter">'+options.map(([v,l])=>'<option value="'+v+'" '+(v===filter?'selected':'')+'>'+l+'</option>').join('')+'</select></label>';
+ const period=reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(days),v=>'seasonHistoryReport('+v+',\''+filter+'\','+fromReport+')','report-periods');
+ const form='<form id="season-history-form"><div class="flex between"><small>共 '+rows.length+' 天 · 可多选</small><label><input type="checkbox" id="season-history-all"> 全选</label></div><div class="journal-list">'+rows.map(row).join('')+'</div><label class="field">批量处理<select name="mode">'+actions.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label><button class="primary full" type="submit">保存修改</button></form>';
+ modal('四季历史管理',period+select+'<p class="muted">只修改历史日期的四季分析归属，不改变经期记录、今日主题或原始生活数据。</p>'+(rows.length?form:'<p class="muted">没有符合筛选条件的历史日期。</p>')+'<button class="ghost full" type="button" onclick="'+(fromReport?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">返回</button>','journal-sheet');
+ el('season-history-filter').onchange=e=>seasonHistoryReport(days,e.target.value,fromReport);
+ if(rows.length){const f=el('season-history-form');el('season-history-all').onchange=e=>f.querySelectorAll('input[name="day"]').forEach(x=>x.checked=e.target.checked);
+ f.onsubmit=e=>{e.preventDefault();const data=new FormData(f),selected=data.getAll('day').filter(d=>rows.some(r=>r.day===d));if(!selected.length){toast('请选择需要处理的日期');return;}if(seasonHistoryApply(selected,String(data.get('mode')))){seasonHistoryReport(days,filter,fromReport);toast('已修改 '+new Set(selected).size+' 天四季归属');}};
+ }
+}
 function innerRhythmReport(days=90){
  const r=patternInnerRhythm(days);energyNavState.innerDays=r.days;energyNavState.rhythmKind='inner';
  const labels=['平均起始','平均记录剩余','平均活动消耗','平均活动恢复'],metrics=['initial','end','drain','recovery'],counts=['initialCount','endCount','activityCount','activityCount'];
@@ -1000,10 +1034,10 @@ function innerRhythmReport(days=90){
  const chart=innerRhythmChart(ordered),flow=innerRhythmChart(ordered,true);
  const ongoing=ordered.find(g=>g.i===0)?.ongoing||0,ongoingNote=ongoing?'<p class="muted">本次经期进行中：'+ongoing+' 天暂归冬季，确认结束后自动更新。</p>':'';
  const fmt=(g,k,n)=>g[n]<patternMinimum?'样本不足':patternValue(g[k],' EP');
- const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天暂定或估算'+(g.ongoing?' · '+g.ongoing+' 天经期进行中':'')+'</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
+ const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天暂定或估算'+(g.manual?' · '+g.manual+' 天手动修订':'')+(g.ongoing?' · '+g.ongoing+' 天经期进行中':'')+'</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
  const table='<div style="overflow-x:auto"><table class="rhythm-weekday-table"><thead><tr><th>四季</th>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
- const note='<p class="muted">已结束经期以实际起止记录为准；当前经期进行中按内在四季暂归冬季，确认结束后自动重新归类。其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。历史经期缺少结束记录、当前经期超过确认宽限或超出周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。账面能量不代表生理测量，差异不等于因果。'+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
- modal('个人能量图谱',head+patternSection('四季能量规律', ongoingNote+'<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+table+'</details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
+ const note='<p class="muted">已结束经期以实际起止记录为准；当前经期进行中按内在四季暂归冬季，确认结束后自动重新归类。其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。历史经期缺少结束记录、当前经期超过确认宽限或超出周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。手动归属优先于历史推算，排除及未确认日期不参与四季均值。账面能量不代表生理测量，差异不等于因果。'+(r.excluded?' 有 '+r.excluded+' 天已手动排除。':'')+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
+ modal('个人能量图谱',head+patternSection('四季能量规律', ongoingNote+'<div class="flex between"><small>历史归属可修订</small><button class="ghost" type="button" onclick="seasonHistoryReport(energyNavState.innerDays,\'all\',true)">历史管理 ›</button></div><h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+table+'</details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
 }
 function rhythmPatternReport(days=30){
  energyNavState.rhythmKind='outer';
