@@ -4882,3 +4882,27 @@ test('calendar permits adding earlier periods without replacing the current cycl
  assert.deepEqual(a.json("({log:state.log,days:state.rhythm.days,overrides:state.rhythm.seasonOverrides})"),before);
  a.run('save()');const b=app(a.json('state'));assert.deepEqual(b.json('state.rhythm.starts'),['2026-10-10','2026-11-10','2026-12-10']);
 });
+
+test('manual imprint phrases support three or more characters, exact highlights, hide and restore with persisted settings',()=>{
+ const a=app();a.run("state.lifeNotes=[{id:'one',day:date(),title:'随记',note:'松弛感，专注力，自我接纳，阅读 阅读。',tags:[]}];");
+ const before=a.json('state.lifeNotes');
+ assert.equal(a.run("imprintKeywordSave('','专注力')"),true);
+ assert.equal(a.run("imprintKeywordSave('','松弛感')"),true);
+ assert.equal(a.run("imprintTerms('专注力和松弛感').has('专注力')"),true);
+ assert.match(a.run("imprintHighlightedNote('专注力和松弛感','专注力')"),/<mark class="imprint-marker">专注力<\/mark>/);
+ assert.equal(a.run("imprintKeywordSave('阅读','自我接纳')"),true);
+ assert.equal(a.run("imprintData().current.byTerm.has('阅读')"),false);
+ assert.equal(a.run("imprintData().current.byTerm.get('自我接纳').length"),1);
+ assert.equal(a.run("imprintKeywordSave('阅读','','restore')"),true);
+ assert.equal(a.run("imprintData().current.byTerm.has('阅读')"),true);
+ assert.equal(a.run("imprintKeywordSave('','<b>')"),false);
+ assert.deepEqual(a.json('state.lifeNotes'),before);
+ const b=app(a.json('state'));assert.equal(b.run("imprintTerms('专注力').has('专注力')"),true);
+ a.run("imprintKeywordManage('month','专注力')");assert.match(a.run("el('modal').innerHTML"),/保存关键词/);
+ a.run("imprintDetail('month','专注力')");assert.match(a.run("el('modal').innerHTML"),/修改关键词/);
+});
+test('cloud sizes use finer gradation with equal counts and preserve frequency order',()=>{
+ const a=app();a.run("var equalWords=['阅读','独处','松弛感','专注力','自我接纳','学习','成长','散步'].map(term=>({term,count:1}))");
+ const sizes=a.json('imprintCloudLayout(equalWords)').map(w=>w.size);assert.ok(new Set(sizes).size>=4);
+ a.run("var varied=equalWords.map((w,i)=>({...w,count:i<2?4:1}))");const v=a.json('imprintCloudLayout(varied)');assert.ok(v[0].size>v[2].size);
+});
