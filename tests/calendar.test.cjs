@@ -4795,3 +4795,11 @@ test('inner rhythm charts show signed activity flows and hide insufficient sampl
  assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);const stateChart=a.run('innerRhythmChart(seasonGroups)');assert.match(stateChart,/fill="#7e9d73" fill-opacity="1"/);assert.match(stateChart,/fill="#7e9d73" fill-opacity="0.42"/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
  a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.match(html,/<h4>四季能量状态<\/h4>/);assert.match(html,/<h4>四季能量收支<\/h4>/);assert.match(html,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
 });
+
+test('ongoing winter contributes recorded days and recalculates after confirming the end',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'2026-12-10',length:28,bleed:5};state.rhythm.starts=['2026-12-10'];state.rhythm.ends={};state.rhythm.days={};state.log=[];for(let i=10;i<=16;i++){let d='2026-12-'+i;state.rhythm.days[d]={initial:20,cap:30,checkedAt:+new Date(d+'T08:00:00')};state.log.push({id:'ep'+i,type:'energy_event',date:d,energy:-3,time:+new Date(d+'T12:00:00')})}");
+ const phase=a.json("patternInnerPhase('2026-12-16','2026-12-16')");assert.equal(phase.i,0);assert.equal(phase.ongoing,true);
+ const before=a.json('state');let g=a.json("patternInnerRhythm(30,'2026-12-16').groups[0]");assert.equal(g.days,7);assert.equal(g.ongoing,6);assert.equal(g.initialCount,7);assert.equal(g.endCount,6);assert.equal(g.initial,20);assert.equal(g.end,17);assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("patternInnerPhase('2026-12-16','2026-12-19')"),null);
+ a.run("state.rhythm.ends['2026-12-10']='2026-12-14'");g=a.json("patternInnerRhythm(30,'2026-12-16').groups[0]");assert.equal(g.days,5);assert.equal(g.ongoing,0);assert.equal(a.run("patternInnerPhase('2026-12-16','2026-12-16').i"),1);
+});
