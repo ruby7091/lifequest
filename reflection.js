@@ -510,7 +510,8 @@ const atlasSources=[['all','全部来源'],['subjective','主观反馈'],['estim
 const atlasPeriods=[['7days','近7天'],['30days','近30天'],['alltime','全部'],['14days','近14天'],['60days','近60天'],['90days','近90天'],...reviewPeriods];
 function atlasPeriod(mode,today=date()){const n=jord(today);if(/^(7|14|30|60|90)days$/.test(mode))return {from:jfrom(n-Number(mode.slice(0,-4))+1),to:today};if(mode==='alltime'){const days=[today,...state.log.map(l=>l.date),...(state.behaviors||[]).flatMap(b=>(b.entries||[]).map(e=>e.day))].filter(d=>typeof d==='string'&&Number.isFinite(jord(d))&&d<=today);return {from:days.sort()[0],to:today}}return reviewPeriod(mode,today)}
 const atlasMetrics=[['average','活动反馈'],['gross','分向累计'],['total','净合计'],['per30','每30分钟']];
-const atlasVisibleMetrics=atlasMetrics.slice(0,2);
+// Activity feedback is the sole user-facing metric. Legacy report arguments remain readable.
+const atlasVisibleMetrics=atlasMetrics.slice(0,1);
 function reviewSampleSource(l){
  if(l.type==='energy_event'||l.type==='behavior_activity'||l.type==='behavior')return 'subjective';
  if((l.type==='task'||l.type==='focus'&&l.journeyId)&&l.energySource!=='estimate'&&l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel))return 'subjective';
@@ -615,7 +616,7 @@ function atlasActivityInsights(groups,filter,metric,source,detail,p){
  for(const g of groups){
   if(g.count<2*patternMinimum||filter!=='all'&&reviewAtlasClass(g,'average')!==filter)continue;
   const a=patternActivityAnalysis(g.samples,logs);
-  for(const [kind,rows] of [['时段',a.slots],['活动前能量',a.bands]]){
+  for(const [kind,rows] of [['时段',a.slots]]){
    const eligible=rows.filter(x=>x.count>=patternMinimum&&Number.isFinite(x.average)).sort((x,y)=>y.average-x.average);
    if(eligible.length<2)continue;
    const hi=eligible[0],lo=eligible[eligible.length-1],gap=epRound(hi.average-lo.average);
@@ -672,7 +673,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
  const active=metric==='average'?'':'<small>'+atlasMetrics.find(x=>x[0]===metric)[1]+'</small>';
  const more='<details class="journal-card atlas-more" '+(atlasMoreOpen?'open ':'')+'ontoggle="atlasRememberMore(this)">'+
   '<summary><strong>更多统计</strong>'+active+'<span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
-  '<h4>统计方式</h4>'+reportSegments(atlasVisibleMetrics,metric,v=>call(mode,filter,v,source),'report-metrics')+
+  (metric==='average'?'':reportSegments(atlasVisibleMetrics,metric,v=>call(mode,filter,v,source),'report-metrics'))+
   '<p class="muted atlas-method">'+info+'</p>'+summary+
   ''+
   (!feedbackView&&regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
@@ -732,14 +733,13 @@ function activityPortraitDetail(g,p,element,source,back,footer='',title='活动�
  const summary=source==='subjective'?'<section class="journal-card atlas-findings"><div class="flex between"><h3>'+profile.label+'</h3><small>'+profile.count+' 次 · '+profile.confidence+'</small></div>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(profile.direction==='small'?'样本不足，暂不判断规律。':'典型变化（中位数） '+reviewEnergyText(profile.median)+' · 中间50%样本 '+reviewEnergyText(profile.q1)+' 至 '+reviewEnergyText(profile.q3))+'</p><small>仅描述已记录的主观反馈，不代表未来效果。</small></section>':'<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
  const recent=rows.slice(0,3),older=rows.slice(recent.length);
  const records=patternSection('最近记录',recent.map(l=>patternSampleRow(l,back)).join(''));
- const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span>'+(source==='subjective'?'':'<span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span>')+(g.timedCount?'<span>平均时长 <strong>'+jf(g.timedMinutes/g.timedCount)+' min</strong></span>':'')+'</div>';
+ const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span>'+(source==='subjective'?'':'<span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span>') +'</div>';
  const history='<div class="journal-card"><h3>历次能量变化</h3>'+atlasHistoryChart(rows)+'</div>';
  const stability='<div class="journal-card"><h3>变化与稳定性</h3><div class="pattern-three pattern-values">'+(source==='subjective'?[['最低',st.min],['最高',st.max]]:[['最低',st.min],['中位数',st.median],['最高',st.max]]).map(([n,v])=>'<div><small>'+n+'</small><strong class="'+tone(v)+'">'+reviewEnergyText(v)+'</strong></div>').join('')+'</div><p class="muted">'+patternObservationText(st)+'</p></div>';
  const timing='<div class="journal-card"><div class="flex between"><h3>不同时段的能量变化</h3><small>'+a.timedCount+'/'+g.count+' 次</small></div>'+patternGroupRows(a.slots)+'<small>按真实开始时间或手动时间点归类；'+(g.count-a.timedCount)+' 次没有明确钟点。</small></div>';
- const context='<div class="journal-card"><div class="flex between"><h3>活动前能量状态</h3><small>'+a.contextCount+'/'+g.count+' 次</small></div>'+patternGroupRows(a.bands)+'<small>仅使用实际开始时间、已保存预算及可还原流水。按当日上限相对分组；账面能量不等同真实感受。</small></div>';
  const archive=older.length?'<details class="atlas-calibration" data-trace-detail="activity-energy-older"><summary><strong>其余活动记录</strong><span>'+older.length+' 条</span></summary>'+older.map(l=>patternSampleRow(l,back)).join('')+'</details>':'';
  const sources='<details class="atlas-calibration" data-trace-detail="activity-energy-sources"><summary><strong>数据来源与口径</strong><span>'+g.count+' 次</span></summary><p class="muted">'+atlasSources.slice(1).map(([k,n])=>n+' '+g.sources[k]+' 次').join(' · ')+'</p><small>系统估算与固定值不代表真实感受；可用图谱主观反馈筛选。每30分钟仅使用 '+g.timedCount+' 次明确正时长样本（'+jf(g.timedMinutes)+' 分钟）。至少3次才参与排名；子组样本少于3次不做规律判断。关联不等于因果。</small></details>';
- const more='<details class="journal-card atlas-more" data-trace-detail="activity-energy-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+archive+extra+history+stability+timing+context+sources+'</details>';
+ const more='<details class="journal-card atlas-more" data-trace-detail="activity-energy-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+archive+extra+history+stability+timing+sources+'</details>';
  modal(title,identity+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+footer,'activity-pattern-sheet');
 }
 
@@ -1304,13 +1304,12 @@ function rhythmPatternReport(days=30,context=null,mode=null){
  const hasActivity=r.rows.some(d=>d.activityEntries>0),totals=patternSummary([['活动恢复',hasActivity?sum('recovery'):'—','EP'],['活动消耗',hasActivity?sum('drain'):'—','EP'],['已确认起始',r.initialCount,'天']]);
  const weekdays=r.weekdays.map((row,i)=>({...row,label:rhythmWeekdayNames[(i+1)%7]}));
  const weekdaySummary=r.days>=28&&r.count?'<details class="atlas-calibration"><summary><strong>按星期汇总</strong></summary>'+patternRhythmChart(weekdays)+rhythmWeekdayInsight(r.weekdays)+rhythmDetailsTable(weekdays,false)+'</details>':'';
- const cross='<small>前一日账面状态与次日已确认起始能量</small>'+patternSimpleRows(r.cross.map(x=>({...x,unit:' 组'})),'average',' EP','#a799bf')+
-  '<div class="statline"><span>次日起始能量平均差异</span><strong>'+(r.difference===null?'样本不足':epText(r.difference)+' EP')+'</strong></div><small>两组均至少3组才比较差异；未记录不等于未超支。</small>';
+
  const trend=patternRhythmChart(r.weeks,true)+'<small>自然周均值，缺失不连线；首尾周可能不完整。</small>';
  const more='<details class="journal-card atlas-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+weekdaySummary+
-  '<details class="atlas-calibration"><summary><strong>跨日能量关联</strong></summary>'+cross+'</details>'+
+
   '<details class="atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>'+
-  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>逐日图仅显示主动确认的起始及已结束日的有效剩余；默认预算不计入起始均值。活动恢复与消耗依据实际流水累计，不包含校准。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。跨日比较仅相邻日期，前一日须有预算和能量流水。不同日期上限可能不同；关联不等于因果。</p></details></details>';
+  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>逐日图仅显示主动确认的起始及已结束日的有效剩余；默认预算不计入起始均值。活动恢复与消耗依据实际流水累计，不包含校准。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。明确持平计入有效反馈，缺失不计入。不同日期上限可能不同；关联不等于因果。</p></details></details>';
  const ledger='<details class="journal-card atlas-calibration"><summary><strong>账面能量与原始流水</strong></summary>'+r.rows.slice().reverse().filter(d=>d.known||d.entries).map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.known?jf(d.initial)+(d.entries?' → '+jf(d.raw):'')+' EP':'预算未记录')+'</strong><small>'+(d.activityEntries?'恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.neutral?' · 持平 '+d.neutral+' 次':''):'暂无活动能量记录')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('')+'</details>';
  const back=energyBackMarkup();
  modal('个人能量图谱',head+overview+totals+ledger+atlasCalibrationMarkup(r.p,()=>rhythmPatternReport(days,energyNavState.context,mode))+more+back,'atlas-report-sheet');
@@ -1352,8 +1351,8 @@ function focusPatternMood(r){
  const colors=['#78916e','#b4c2a6','#c3ad85','#a799bf'];
  return r.feedbackCount?'<div class="review-share-track">'+r.moods.map((m,i)=>'<i style="width:'+m.count/r.feedbackCount*100+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="pattern-four">'+r.moods.map((m,i)=>'<div><small style="color:'+colors[i]+'">'+m.label+'</small><strong>'+m.count+'次</strong></div>').join('')+'</div><small>另有 '+(r.count-r.feedbackCount)+' 次没有填写体验，不纳入比例。</small>':'<p class="muted">暂无主动填写的体验反馈。</p>';
 }
-function focusPatternReport(days=30,tab='time',metric='average'){
- days=[7,30,90].includes(days)?days:30;tab=['time','duration','context'].includes(tab)?tab:'time';metric=['average','count'].includes(metric)?metric:'average';
+function focusPatternReport(days=30,tab='time',metric='count'){
+ days=[7,30,90].includes(days)?days:30;tab=['time','duration','context'].includes(tab)?tab:'time';metric=['average','count'].includes(metric)?metric:'count';
  const r=patternFocus(days,focusPatternFilters);
  // Clear only selectors that no longer exist in a new period, keeping categories.
  let changed=false;for(const [key,options] of [['subject',r.subjectOptions.map(x=>x[0])],['tag',r.tagOptions]])if(focusPatternFilters[key]!=='all'&&!options.includes(focusPatternFilters[key])){focusPatternFilters={...focusPatternFilters,[key]:'all'};changed=true}
@@ -1361,22 +1360,19 @@ function focusPatternReport(days=30,tab='time',metric='average'){
  const filters={...focusPatternFilters},trace=recordTraceButton(()=>recordTraceFocus(days,tab,metric,filters),()=>{focusPatternFilters={...filters};focusPatternReport(days,tab,metric)},'查看本期样本记录');
  const nav=patternFocusTabs('patterns')+focusPatternToolbar(r,days,tab,metric);
  const stats=focusPatternOverview(r);
- const tabs='<div class="focus-pattern-tabs" role="group" aria-label="分析维度">'+[['time','时段'],['duration','时长'],['context','情境']].map(([key,label])=>'<button type="button" class="'+(key===tab?'active':'')+'" aria-pressed="'+(key===tab)+'" onclick="focusPatternReport('+days+',\''+key+'\',\''+metric+'\')">'+label+'</button>').join('')+'</div>';
+ const tabs='<div class="focus-pattern-tabs" role="group" aria-label="分析维度">'+[['time','时段'],['duration','时长'],['context','体验']].map(([key,label])=>'<button type="button" class="'+(key===tab?'active':'')+'" aria-pressed="'+(key===tab)+'" onclick="focusPatternReport('+days+',\''+key+'\',\''+metric+'\')">'+label+'</button>').join('')+'</div>';
  const pct=(n,d)=>d?jf(n/d*100)+'%':'—',observations=[];let body='';
  if(tab==='time'){
- const metricSelect='<select class="focus-slot-metric" aria-label="时段统计指标" onchange="focusPatternReport('+days+',\'time\',this.value)">'+[['average','单次平均'],['count','专注次数']].map(([key,label])=>'<option value="'+key+'" '+(metric===key?'selected':'')+'>'+label+'</option>').join('')+'</select>';
- body='<section class="journal-card pattern-section focus-slot-section"><div class="flex between"><h3>专注时段分布</h3>'+metricSelect+'</div>'+focusPatternSlotChart(r.slots,metric)+'<small class="focus-slot-coverage">'+r.timedCount+'/'+r.count+' 次专注具有明确开始时间</small></section>';
+
+ body='<section class="journal-card pattern-section focus-slot-section"><div class="flex between"><h3>专注时段分布</h3></div>'+focusPatternSlotChart(r.slots,metric)+'<small class="focus-slot-coverage">'+r.timedCount+'/'+r.count+' 次专注具有明确开始时间</small></section>';
  body=body.replace('</section>','<small class="muted">'+esc(focusPatternSlotObservation(r,metric))+'</small></section>');
- body+='<details class="journal-card atlas-calibration focus-slot-experience"><summary><strong>不同时段的专注体验</strong></summary><div class="pattern-table"><div class="pattern-table-row pattern-table-head"><span>时段</span><span>反馈</span><span>心流</span><span>分心/疲惫</span></div>'+r.slots.map(x=>'<div class="pattern-table-row"><strong>'+x.label+'</strong><span>'+x.feedbackCount+'</span><span>'+pct(x.moods[0].count,x.feedbackCount)+'</span><span>'+pct(x.moods[2].count+x.moods[3].count,x.feedbackCount)+'</span></div>').join('')+'</div><small>比例仅依据各时段主动反馈，少量样本仅供观察。</small></details>';
+
  }else if(tab==='duration'){
  const sorted=r.buckets.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.count-a.count);if(sorted.length&&(!sorted[1]||sorted[0].count>sorted[1].count))observations.push(sorted[0].label+'是已记录样本中最常见的单次时长（'+sorted[0].count+'次）。');
  body=patternSection('单次专注时长分布',patternSimpleRows(r.buckets,'count',' 次')+'<small>含补录；记录时长不等于专注效率。</small>');
- body+=patternSection('计划时长与目标达成',patternSummary([['目标达成',pct(r.achieved,r.plannedCount),r.plannedCount+'次有目标'],['提前结束',r.early,'次'],['超时专注',r.over,'次']])+focusPatternPlanRows(r));
+ body+=patternSection('计划时长与目标达成',patternSummary([['目标达成',pct(r.achieved,r.plannedCount),r.plannedCount+'次有目标'],['提前结束',r.early,'次'],['超时专注',r.over,'次']])+(r.plannedCount?'<small>仅统计有明确目标的计时记录。</small>':'<small>暂无明确计划时长的计时记录。</small>'));
  }else{
- body=patternSection('专注前能量与表现',patternSimpleRows(r.bands,'average',' min','#a799bf')+'<small>按当日上限相对分组。仅有实际开始时间且可还原账面能量的记录参与；不等同真实感受。</small>',r.contextCount+'/'+r.count+' 次');
- body+=patternSection('专注对象分析',r.objects.length?'<div class="pattern-table"><div class="pattern-table-row pattern-table-head"><span>对象</span><span>次数</span><span>平均</span><span>心流</span></div>'+r.objects.slice(0,8).map(focusPatternObjectRow).join('')+'</div>'+(r.objects.length>8?'<details class="garden-archive"><summary>其余 '+(r.objects.length-8)+' 项</summary><div class="pattern-table">'+r.objects.slice(8).map(focusPatternObjectRow).join('')+'</div></details>':'')+'<small>同名同元素合并；心流以主动反馈为分母。</small>':'<p class="muted">暂无专注记录。</p>');
- body+=patternSection('专注体验',focusPatternMood(r),r.feedbackCount+' 次主动反馈');
- const good=r.bands.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.average-a.average);if(good.length>=2)observations.push('可还原账面能量的样本中，'+good[0].label+'能量组的单次平均专注较长（'+jf(good[0].average)+'分钟，'+good[0].count+'次）。');
+ body=patternSection('专注体验',focusPatternMood(r),r.feedbackCount+' 次主动反馈');
  }
  modal('活动档案',nav+focusPatternFilterMarkup(r,days,tab,metric)+stats+tabs+body+'<div class="trace-report-entry">'+trace+'</div><details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>只分析有效专注记录，不以未记录时段为零。时段按实际开始时间分类，不拆分跨时段专注；不明确的时间、计划及反馈分别排除。至少3次有效样本才进行组间观察，关联不等于因果。</p></details>','focus-pattern-sheet');
 }
