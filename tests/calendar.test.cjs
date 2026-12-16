@@ -2687,7 +2687,7 @@ test('today shortcut row stays a constant-size summary and keeps task management
  assert.match(css,/\.pending-deadline-count\{color:#9b4545/);assert.match(css,/\.pending-shortcut\{display:flex;[^}]*width:100%/);
  assert.doesNotMatch(css,/\.home-timeline-shortcuts:has/);
  a.run("setHomeMode('list')");let view=a.run('tasksView()');assert.match(view,/任务管理/);assert.match(view,/收件箱/);assert.match(view,/返回时间线/);assert.doesNotMatch(view,/home-timeline-shortcuts|today-journey-timeline/);
- a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/待办池/);a.run("setHomeMode('timeline')");assert.match(a.run('tasksView()'),/home-timeline-shortcuts/);
+ a.run("setHomeMode('inbox')");assert.match(a.run('tasksView()'),/待安排|待改期/);assert.doesNotMatch(a.run('tasksView()'),/待办池/);a.run("setHomeMode('timeline')");assert.match(a.run('tasksView()'),/home-timeline-shortcuts/);
 });
 test('energy event behavior tags follow specific feeling notes',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'}];energyEventForm()");
@@ -5296,4 +5296,14 @@ test('subtask Enter moves to next row, appends at end, does not submit or interr
  assert.equal(a.run('added'),1);assert.equal(a.run('focused'),2);
  a.run("subtaskDraftKey(si,{...ev,isComposing:true});subtaskDraftKey(si,{...ev,keyCode:229});si.value='';subtaskDraftKey(si,ev)");
  assert.equal(a.run('prevented'),3);assert.equal(a.run('added'),1);
+});
+
+test('inbox displays overdue then unscheduled, hides empty groups and excludes future tasks',()=>{
+ const a=app();a.run("state.tasks=[{id:'wait',...quickTaskDraft('未安排甲',20),done:'',planInbox:true,deadline:date()},{id:'late',...quickTaskDraft('过期乙',30),done:'',planDay:addPlanDays(date(),-1),planTime:'09:00',planInbox:false},{id:'later',...quickTaskDraft('未来丙',40),done:'',planDay:addPlanDays(date(),1),planInbox:false},{id:'today',...quickTaskDraft('今天丁',30),done:'',planDay:date(),planInbox:false},{id:'legacy',...quickTaskDraft('旧灵活',30),done:'',planInbox:false},{id:'done',...quickTaskDraft('已完成',30),done:date(),planInbox:true}]");
+ assert.deepEqual(a.json("Object.fromEntries(Object.entries(inboxTaskGroups()).map(([k,v])=>[k,v.map(t=>t.id)]))"),{waiting:['wait'],overdue:['late']});
+ let h=a.run('homeInbox()');assert.ok(h.indexOf('待改期')<h.indexOf('待安排'));assert.match(h,/原计划/);assert.match(h,/未安排甲/);assert.match(h,/过期乙/);assert.doesNotMatch(h,/未来丙|今天丁|旧灵活|已完成|待办池|management-future/);
+ a.run("setTaskScope('future')");assert.deepEqual(a.json("visibleTasks().map(t=>t.id)"),['later']);assert.match(a.run('tasksView()'),/未来丙/);
+ a.run("setTaskScope('all')");assert.ok(a.json("visibleTasks().map(t=>t.id)").includes('later'));
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='late')");h=a.run('homeInbox()');assert.doesNotMatch(h,/待改期/);assert.match(h,/待安排/);
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='wait')");assert.match(a.run('homeInbox()'),/暂无待安排或待改期任务/);assert.doesNotMatch(a.run('homeInbox()'),/management-inbox-group/);
 });
