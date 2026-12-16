@@ -5344,3 +5344,16 @@ test('recurring task shows saved journey in task editor, timeline and management
  assert.equal(a.run("complete('exercise',{minutes:45,energy:-2})"),true);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),75);assert.equal(a.run('t.linkedJourneyId'),'sport');
  a.run("var old=state.log[0];t.linkedJourneyId='';");assert.match(a.run('historyTaskContent(old)'),/每周运动/);assert.doesNotMatch(a.run('taskJourneyMeta(t)'),/agenda-journey-link/);
 });
+
+test('two-day interval task is visible as a journey association before completion and contributes actual minutes on each occurrence',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('每周中等强度运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:addPlanDays(d,-10),start:addPlanDays(d,-10),total:0},t={...quickTaskDraft('运动 30 分钟',30,'interval'),id:'exercise',repeat:'interval',intervalDays:2,intervalStart:addPlanDays(d,-8),done:'',linkedJourneyId:'sport'};state.log=[];state.journeys=[p];state.tasks=[t]");
+ assert.equal(a.run('journeyRecords(p).length'),0);assert.match(a.run('journeyWeekMarkup(p)'),/本周暂无记录 · 关联 1 项任务/);
+ a.run("journeyHistory('sport')");assert.match(a.run("el('modal').innerHTML"),/关联任务 · 1 项/);assert.match(a.run("el('modal').innerHTML"),/运动 30 分钟/);assert.match(a.run("el('modal').innerHTML"),/每隔 2 天/);
+ assert.equal(a.run('scheduledToday(t,addPlanDays(d,-1))'),false);assert.equal(a.run('scheduledToday(t,addPlanDays(d,-2))'),true);
+ assert.equal(a.run("complete('exercise',{minutes:25,energy:-2})"),true);
+ a.run("state.log[0].date=addPlanDays(d,-2);t.done=addPlanDays(d,-2)");
+ assert.equal(a.run("complete('exercise',{minutes:35,energy:-2})"),true);
+ assert.equal(a.run('journeyRecords(p).length'),2);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),60);
+ assert.equal(a.run("journeyRecords(p).every(r=>r.sourceType==='task')"),true);
+ a.run("t.linkedJourneyId=''");assert.equal(a.run('journeyLinkedTasks(p).length'),0);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),60);
+});
