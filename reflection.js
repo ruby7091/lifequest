@@ -651,7 +651,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
  const recovery=stable.filter(g=>g[baseMetric]>0).sort((a,b)=>b[baseMetric]-a[baseMetric]),drain=stable.filter(g=>g[baseMetric]<0).sort((a,b)=>a[baseMetric]-b[baseMetric]),neutral=stable.filter(g=>g[baseMetric]===0),events=groups.reduce((sum,g)=>sum+g.samples.filter(x=>x.kind==='手动能量事件').length,0),samples=groups.reduce((sum,g)=>sum+g.count,0);
  const pending=small.filter(g=>filter==='all'||filter==='small'||(g[baseMetric]!==null&&(filter==='recovery'?g[baseMetric]>0:filter==='drain'?g[baseMetric]<0:filter==='neutral'&&g[baseMetric]===0)));
  const call=(m,f,k,s)=>"energyAtlas('"+m+"','"+f+"','"+k+"','"+s+"')",detail=g=>"recordTraceInvoke("+recordTraceRegister(()=>energyAtlasDetail(mode,filter,metric,source,groups.indexOf(g)),()=>energyAtlas(mode,filter,metric,source),'返回个人能量图谱')+")";
- const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
+ const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?(source==='subjective'?'按实际主观反馈的恢复、持平、消耗次数观察活动倾向。':'固定值与估算仅用于核对记录，不代表实际感受。'):metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
  const tabs=energyNavState.context?reviewPeriods.concat(reviewPeriods.some(x=>x[0]===mode)?[]:[atlasPeriods.find(x=>x[0]===mode)]):energyPeriodOptions(atlasPeriods.slice(0,3),mode);
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
  const feedbackView=metric==='average'&&source==='subjective';
@@ -678,7 +678,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
   ''+
   (!feedbackView&&regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
   atlasActivityInsights(groups,filter,metric,source,detail,p)+
-  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；当前来源与元素筛选应用于所有统计方式。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次记录才按平均或净变化分类，按每 30 分钟折算时仅计有时长的记录。</p></details></details>';
+  '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；当前来源与元素筛选应用于所有统计方式。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次主观反馈才描述倾向；固定值与系统估算不代表真实感受。</p></details></details>';
  modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+
   '<p class="report-date-range">'+reportDateRange(p)+'</p>'+controls+
   '<div class="atlas-reading-list" aria-label="活动能量分布">'+(feedbackView?'<p class="muted">按主观反馈的恢复、持平与消耗次数归类，至少3次才描述倾向；单一方向达到75%为主导，其余为变化不定。不预测未来。</p>'+(feedbackCards||'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>'):cards)+'</div>'+more+
@@ -1342,11 +1342,6 @@ function focusPatternFilterMarkup(r,days,tab,metric){
  const select=(key,label,options)=>'<label><span>'+label+'</span><select aria-label="'+label+'" onchange="focusPatternFilterChange(\''+key+'\',this.value,'+days+',\''+tab+'\',\''+metric+'\')">'+[['all','全部'],...options].map(([v,n])=>'<option value="'+esc(v)+'" '+(focusPatternFilters[key]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>';
  return '<div id="focus-pattern-filters" '+(focusPatternFiltersOpen?'':'hidden')+'><div class="pattern-filter-grid">'+select('cat','七元素',Array.from({length:8},(_,i)=>[String(i),reflectName(i)]))+select('subject','专注对象',r.subjectOptions)+select('tag','标签',r.tagOptions.map(t=>[t,t]))+'</div>'+ (Object.values(focusPatternFilters).some(x=>x!=='all')?'<div class="flex between"><small>已筛选 '+r.count+'/'+r.allCount+' 次</small><button class="ghost" onclick="focusPatternReset('+days+',\''+tab+'\',\''+metric+'\')">清除筛选</button></div>':'')+'</div>';
 }
-function focusPatternPlanRows(r){
- const pct=(n,d)=>d?jf(n/d*100)+'%':'—';
- if(!r.plans.length)return '<p class="muted">暂无明确计划时长的计时记录。</p>';
- return '<div class="pattern-table" role="table"><div class="pattern-table-row pattern-table-head"><span>计划时长</span><span>次数</span><span>达成率</span><span>心流</span></div>'+r.plans.map(x=>'<div class="pattern-table-row"><strong>'+esc(x.label)+'</strong><span>'+x.count+'</span><span>'+pct(x.achieved,x.plannedCount)+'</span><span>'+pct(x.moods[0].count,x.feedbackCount)+'<small>'+x.feedbackCount+'反馈</small></span></div>').join('')+'</div><small>达成 = 实际时长不少于计划时长；仅含明确目标的计时记录。心流分母为主动反馈数。</small>';
-}
 function focusPatternMood(r){
  const colors=['#78916e','#b4c2a6','#c3ad85','#a799bf'];
  return r.feedbackCount?'<div class="review-share-track">'+r.moods.map((m,i)=>'<i style="width:'+m.count/r.feedbackCount*100+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="pattern-four">'+r.moods.map((m,i)=>'<div><small style="color:'+colors[i]+'">'+m.label+'</small><strong>'+m.count+'次</strong></div>').join('')+'</div><small>另有 '+(r.count-r.feedbackCount)+' 次没有填写体验，不纳入比例。</small>':'<p class="muted">暂无主动填写的体验反馈。</p>';
@@ -1361,14 +1356,14 @@ function focusPatternReport(days=30,tab='time',metric='count'){
  const nav=patternFocusTabs('patterns')+focusPatternToolbar(r,days,tab,metric);
  const stats=focusPatternOverview(r);
  const tabs='<div class="focus-pattern-tabs" role="group" aria-label="分析维度">'+[['time','时段'],['duration','时长'],['context','体验']].map(([key,label])=>'<button type="button" class="'+(key===tab?'active':'')+'" aria-pressed="'+(key===tab)+'" onclick="focusPatternReport('+days+',\''+key+'\',\''+metric+'\')">'+label+'</button>').join('')+'</div>';
- const pct=(n,d)=>d?jf(n/d*100)+'%':'—',observations=[];let body='';
+ const pct=(n,d)=>d?jf(n/d*100)+'%':'—';let body='';
  if(tab==='time'){
 
  body='<section class="journal-card pattern-section focus-slot-section"><div class="flex between"><h3>专注时段分布</h3></div>'+focusPatternSlotChart(r.slots,metric)+'<small class="focus-slot-coverage">'+r.timedCount+'/'+r.count+' 次专注具有明确开始时间</small></section>';
  body=body.replace('</section>','<small class="muted">'+esc(focusPatternSlotObservation(r,metric))+'</small></section>');
 
  }else if(tab==='duration'){
- const sorted=r.buckets.filter(x=>x.count>=patternMinimum).sort((a,b)=>b.count-a.count);if(sorted.length&&(!sorted[1]||sorted[0].count>sorted[1].count))observations.push(sorted[0].label+'是已记录样本中最常见的单次时长（'+sorted[0].count+'次）。');
+
  body=patternSection('单次专注时长分布',patternSimpleRows(r.buckets,'count',' 次')+'<small>含补录；记录时长不等于专注效率。</small>');
  body+=patternSection('计划时长与目标达成',patternSummary([['目标达成',pct(r.achieved,r.plannedCount),r.plannedCount+'次有目标'],['提前结束',r.early,'次'],['超时专注',r.over,'次']])+(r.plannedCount?'<small>仅统计有明确目标的计时记录。</small>':'<small>暂无明确计划时长的计时记录。</small>'));
  }else{
@@ -1376,7 +1371,6 @@ function focusPatternReport(days=30,tab='time',metric='count'){
  }
  modal('活动档案',nav+focusPatternFilterMarkup(r,days,tab,metric)+stats+tabs+body+'<div class="trace-report-entry">'+trace+'</div><details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>只分析有效专注记录，不以未记录时段为零。时段按实际开始时间分类，不拆分跨时段专注；不明确的时间、计划及反馈分别排除。至少3次有效样本才进行组间观察，关联不等于因果。</p></details>','focus-pattern-sheet');
 }
-function focusPatternObjectRow(x){return '<div class="pattern-table-row"><strong>'+esc(x.label)+'</strong><span>'+x.count+'</span><span>'+patternValue(x.average,'m')+'</span><span>'+patternValue(x.flow,'%')+'<small>'+x.feedbackCount+'反馈</small></span></div>'}
 
 
 
