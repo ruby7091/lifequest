@@ -3979,7 +3979,7 @@ test('timeline focus shortcut selects a saved today task without starting or rep
  assert.equal(a.run("agendaFocusShortcut(state.tasks[2],true)"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],calendarKey:'cal'})"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],done:date()})"),'');
- assert.equal(a.run("taskFocusEntry('work')"),true);assert.deepEqual(a.json('[state.timer.task,state.timer.cat,state.timer.duration,state.timer.remaining,state.timer.end,page]'),['work',0,45,2700,null,'focus']);
+ assert.equal(a.run("taskFocusEntry('work')"),true);assert.deepEqual(a.json('[state.timer.task,state.timer.cat,state.timer.duration,state.timer.remaining,state.timer.end,page]'),['work',0,90,5400,null,'focus']);
  a.run("state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+100000;var oldEnd=state.timer.end");
  assert.equal(a.run("taskFocusEntry('read')"),false);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.equal(a.run("taskFocusEntry('work')"),true);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.match(a.run("agendaFocusShortcut(state.tasks[0])"),/data-focus-active="true".*返回专注/);
  assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/专注中/);
@@ -5189,5 +5189,8 @@ test('task focus continuation suggests only remaining same-day planned minutes, 
  a.run('setDuration(12)');assert.equal(a.run('state.timer.duration'),12);
  a.run("state.log.push({id:'next',type:'focus',taskId:'vocab',date:day,minutes:5})");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).remaining'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
  a.run("state.tasks[0].minutes=null");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).remaining'),null);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
- a.run("state.tasks[0].minutes=15;state.log=[]");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).recorded'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
+ a.run("state.tasks[0].minutes=15;state.log=[]");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).recorded'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),15);
+ a.run("setDuration(7)");assert.equal(a.run('state.timer.duration'),7);
+ a.run("state.tasks[0].minutes=240");assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),180);
+ a.run("state.tasks[0].minutes=0;setDuration(25)");assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),25);
 });
