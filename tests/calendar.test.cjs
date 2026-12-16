@@ -5427,3 +5427,13 @@ test('reward classification row keeps add action only in shop and preserves prod
  const a=app();let html=a.run('rewardView()');assert.match(html,/reward-page-tabs"><div class="reward-header-tabs"[\s\S]*?aria-label="新建商品"[\s\S]*?class="two shopgrid"/);assert.doesNotMatch(html,/我的商品/);
  a.run("chooseRewardTab('bag')");html=a.run('rewardView()');assert.doesNotMatch(html,/aria-label="新建商品"/);assert.match(html,/可用物品/);
 });
+
+test('home cloud and toolbox use centered inline SVG icons and sync updates preserve the cloud SVG',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),cloud=a.run('homeCloudMarkup()'),tools=a.run('homeToolsButton()');
+ for(const html of [cloud,tools]){assert.match(html,/<svg viewBox="0 0 24 24"/);assert.match(html,/stroke-width="1.7"/)}
+ assert.doesNotMatch(css,/#drive-indicator\.home-cloud-button:before/);
+ assert.match(css,/\.home-page-heading \.page-heading-actions>button>svg\{display:block;width:24px;height:24px;flex:0 0 24px/);
+ assert.match(css,/#drive-indicator\.home-cloud-button,\.home-page-heading \.home-tools\{display:flex;align-items:center;justify-content:center;width:44px;height:44px/);
+ a.run("var node=el('drive-indicator'),statusLabel={textContent:''};node.innerHTML=homeCloudMarkup();node.querySelector=()=>statusLabel;driveAutoIndicator()");
+ assert.match(a.run("node.innerHTML"),/<svg/);assert.equal(a.run('statusLabel.textContent'),a.run('driveIndicatorText()'));
+});
