@@ -170,7 +170,6 @@ function reflectLogsByDay(logs){const byDay=new Map();for(const l of logs){let r
 function reflectEnergyDay(day,logs=state.log){let d=state.rhythm.days[day],entries=energyLedgerOrder(day,logs),known=!!d&&Number.isFinite(d.initial)&&Number.isFinite(d.cap)&&d.cap>0,cap=known?Math.max(1,Math.min(200,d.cap)):null,initial=known?Math.max(0,Math.min(cap,d.initial)):null,adjust=known?Number(d.adjust)||0:null,raw=known?epRound(Math.min(cap,initial+adjust)):null,low=known?Math.min(initial,raw):null,recovery=0,drain=0,calibration=0;for(const l of entries){if(l.type==='energy_calibration')calibration+=l.energy;else if(l.energy>0)recovery+=l.energy;else drain-=l.energy;if(known){raw=epRound(Math.min(cap,raw+l.energy));low=Math.min(low,raw)}}const activityLogs=logs.filter(l=>l.date===day&&['task','focus','energy_event','behavior','behavior_activity'].includes(l.type)&&Number.isFinite(l.energy)),linked=new Set(activityLogs.filter(l=>l.type==='behavior'||l.type==='behavior_activity').map(l=>l.behaviorId+':'+l.behaviorEntryId)),ids=new Set(activityLogs.map(l=>l.id).filter(Boolean));let manualNeutral=0;for(const b of state.behaviors||[])for(const e of b.entries||[])if(e.day===day&&e.energy===0&&!linked.has(b.id+':'+e.id)&&!ids.has(e.logId))manualNeutral++;const activityEntries=activityLogs.length+manualNeutral,neutral=activityLogs.filter(l=>l.energy===0).length+manualNeutral,observedEntries=entries.length+neutral;return {day,known,initial,cap,adjust,raw,low,recovery:epRound(recovery),drain:epRound(drain),calibration:epRound(calibration),entries:observedEntries,activityEntries,neutral,checked:!!(d?.checkedAt||d?.notes||d?.season&&d.season!=='auto'),season:/^[0-3]$/.test(String(d?.season))?Number(d.season):null}}
 function reflectEnergy(days=7,today=date()){days=days===30?30:7;return reflectEnergyRange(jfrom(jord(today)-days+1),today)}
 function reflectEnergyRange(from,today){let n=jord(today),days=n-jord(from)+1,logs=state.log.filter(l=>reflectIn(l.date,from,today)&&Number.isFinite(l.energy)&&l.type!=='behavior_week'),byDay=reflectLogsByDay(logs),rows=Array.from({length:days},(_,i)=>{const day=jfrom(n-days+1+i);return reflectEnergyDay(day,byDay.get(day)||[])}),known=rows.filter(x=>x.known),sources=new Map();for(const l of logs){if(l.type==='energy_calibration'||l.energy===0)continue;let name=String(l.type==='focus'?focusRecordTitle(l):l.text||'未命名活动').trim()||'未命名活动',v=sources.get(name)||{name,recovery:0,drain:0,recoveryCount:0,drainCount:0};if(l.energy>0){v.recovery+=l.energy;v.recoveryCount++}else{v.drain-=l.energy;v.drainCount++}sources.set(name,v)}let avg=k=>known.length?epRound(known.reduce((s,r)=>s+r[k],0)/known.length):null;return {rows,known:known.length,averageInitial:avg('initial'),averageEnd:avg('raw'),overdraw:known.filter(r=>r.low<0).length,recovery:epRound(rows.reduce((s,r)=>s+r.recovery,0)),drain:epRound(rows.reduce((s,r)=>s+r.drain,0)),sources:[...sources.values()]}}
-function reflectEnergyChart(r){let all=r.rows.filter(x=>x.known).flatMap(x=>[x.initial,x.raw,0]),max=Math.max(1,...all),min=Math.min(0,...all),x=i=>23+i*284/Math.max(1,r.rows.length-1),y=v=>12+(max-v)/(max-min||1)*112;function line(key,color){let parts=[],seg=[];for(let i=0;i<r.rows.length;i++){let d=r.rows[i];if(d.known)seg.push([x(i),y(d[key])]);else if(seg.length){parts.push(seg);seg=[]}}if(seg.length)parts.push(seg);return parts.map(p=>'<polyline points="'+p.map(a=>a.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="1.8"/>'+p.map(a=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="2.5" fill="'+color+'"/>').join('')).join('')}return '<svg viewBox="0 0 320 147" class="reflect-line" role="img" aria-label="已记录起始和剩余能量变化，缺失日期不连线"><line x1="23" x2="307" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="3" y="'+(y(0)+3)+'" font-size="9" fill="currentColor">0</text>'+line('initial','var(--green)')+line('raw','#bd9457')+'<text x="23" y="143" font-size="9" fill="currentColor">'+r.rows[0].day.slice(5)+'</text><text x="307" y="143" text-anchor="end" font-size="9" fill="currentColor">'+r.rows[r.rows.length-1].day.slice(5)+'</text></svg>'}
 // Coverage-aware ledger observation. A budget alone is not an observed activity day.
 function energyTrendInsight(rows,today=date()){
  const observed=rows.filter(d=>d.day<=today&&d.known&&d.entries>0&&Number.isFinite(d.low)&&Number.isFinite(d.raw));
@@ -743,9 +742,15 @@ function activityPortraitDetail(g,p,element,source,back,footer='',title='活动�
  modal(title,identity+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+footer,'activity-pattern-sheet');
 }
 
-function reviewDailyTrend(r,compact=false,metric='minutes'){
+function reviewDailyEnergyLabel(d,today=date()){
+ const saved=state.rhythm.days[d.day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===d.day;
+ const initial=confirmed?'起始 '+jf(d.initial)+' EP':'起始未确认';
+ const remaining=d.known&&d.entries>0&&d.day<today?'剩余 '+jf(d.raw)+' EP':d.day===today&&d.known&&d.entries>0?'今日尚未结束':'剩余未记录';
+ return !d.known&&!d.entries?'能量未记录':initial+' · '+remaining;
+}
+function reviewDailyTrend(r,compact=true,metric='minutes'){
  const rows=r.daily,max=Math.max(1,...rows.map(d=>d.minutes||0)),bar='<div class="review-daily-bars" role="img" aria-label="每日已记录投入时长，缺失不视为零">'+rows.map(d=>'<div class="review-daily-bar" title="'+esc(d.day+' · '+(d.minutes===null?'未记录时长':jf(d.minutes)+' 分钟'))+'"><i class="'+(d.minutes===null?'missing':'')+'" style="height:'+(d.minutes===null?0:Math.max(3,d.minutes/max*100))+'%"></i></div>').join('')+'</div><div class="review-daily-labels"><small>'+r.p.from.slice(5)+'</small><small>'+r.p.to.slice(5)+'</small></div>';
- return '<div class="journal-card"><h3>每日趋势</h3><small>已记录投入 · '+rows.filter(d=>d.minutes!==null).length+'/'+r.days+' 天有时长</small>'+(rows.some(d=>d.minutes!==null)?bar:'<p class="muted">本期暂无明确时长记录。</p>')+'<small>空白表示没有时长记录，不代表没有行动。</small>'+(compact?'':'<h4>能量节律</h4>'+(r.energy.known?reflectEnergyChart({rows}):'<p class="muted">暂无已保存的每日能量预算。</p>')+'<div class="reflect-legend"><span>● 起始能量</span><span>● 记录剩余</span></div>')+'<details class="garden-archive"><summary>逐日记录</summary>'+rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.minutes===null?'时长未记录':jf(d.minutes/60)+' h')+'</strong><small>'+(d.known?d.initial+' → '+d.raw+' EP':'能量未记录')+'</small></div></div>'+(compact&&d.minutes!==null?recordTraceButton(()=>recordTraceInvestment(r.mode,'minutes',null,d.day),()=>reviewDailyReport(r.mode,metric),'查看当日投入'):'' )).join('')+'</details></div>';
+ return '<div class="journal-card"><h3>每日趋势</h3><small>已记录投入 · '+rows.filter(d=>d.minutes!==null).length+'/'+r.days+' 天有时长</small>'+(rows.some(d=>d.minutes!==null)?bar:'<p class="muted">本期暂无明确时长记录。</p>')+'<small>空白表示没有时长记录，不代表没有行动。</small>'+'<details class="garden-archive"><summary>逐日记录</summary>'+rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.minutes===null?'时长未记录':jf(d.minutes/60)+' h')+'</strong><small>'+reviewDailyEnergyLabel(d)+'</small></div></div>'+(compact&&d.minutes!==null?recordTraceButton(()=>recordTraceInvestment(r.mode,'minutes',null,d.day),()=>reviewDailyReport(r.mode,metric),'查看当日投入'):'' )).join('')+'</details></div>';
 }
 function journeyRhythmData(p){
  const count=jord(p.to)-jord(p.from)+1,rows=Array.from({length:Math.max(0,count)},(_,i)=>{const d=journeyBoundaryStats(jfrom(jord(p.from)+i)),before=journeyRestBefore(d.day),after=journeyRestBefore(jfrom(jord(d.day)+1));return {...d,rest:before?.minutes??null,restBands:[before&&[Math.max(0,before.start),before.end],after&&[Math.max(0,after.start+1440),Math.min(1440,after.end+1440)]].filter(x=>x&&x[1]>x[0])}}),complete=rows.filter(d=>d.minutes!==null),avg=key=>complete.length?Math.round(complete.reduce((s,d)=>s+d[key],0)/complete.length):null,rest=rows.filter(d=>d.rest!==null),restTotal=rest.length?rest.reduce((s,d)=>s+d.rest,0):null;
@@ -881,7 +886,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
   return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p):'');
  }).join('');
  const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+(metric==='minutes'?elementDonut(c.values,metric,'已记录投入',reflectMetricValue(total,metric),'review-element'):'<div class="reflect-summary"><div><small>'+(metric==='xp'?'获得经验':'完成任务')+'</small><strong aria-label="'+(metric==='xp'?'获得经验':'完成任务')+' '+reflectMetricValue(total,metric)+'">'+reflectMetricValue(total,metric)+'</strong></div></div>')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
- const daily='<button type="button" class="ghost review-tab-entry" onclick="reviewDailyReport(\''+r.mode+'\',\''+metric+'\')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
+ const daily='<button type="button" class="ghost review-tab-entry" onclick="recordTraceInvoke('+recordTraceRegister(()=>reviewDailyReport(r.mode,metric),back,'返回投入')+')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
  body=bars+(metric==='minutes'?vitalityMarkup(p,r.mode,r.activityRows):'')+daily;
  }else if(tab==='rhythm'){
  body=journeyRhythmMarkup(p,r.mode)+'<button class="ghost review-tab-entry full" onclick="energyReportForReview(\''+r.mode+'\',\''+metric+'\')"><strong>查看本期能量节律</strong><span aria-hidden="true">›</span></button>';
@@ -897,7 +902,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
 const deepReviewFields=[['memory','最值得记住的事情','收获、快乐、经历，或值得珍藏的瞬间。'],['feeling','感受与发现','这一段时间过得怎么样？什么滋养了我，什么让我疲惫？'],['change','想做出的改变','想保持什么、减少什么，或者尝试什么？']];
 function reviewDailyReport(mode='week',metric='minutes'){
  const r=reviewData(mode,date(),false);if(!reflectMetrics.some(x=>x[0]===metric))metric='minutes';
- modal('每日趋势与逐日记录','<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+reviewDailyTrend(r,true,metric)+'<button class="ghost full" onclick="periodReview(\''+r.mode+'\',\''+metric+'\',\'effort\')">返回投入</button>','review-report-sheet');
+ modal('每日趋势与逐日记录','<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+reviewDailyTrend(r,true,metric)+'<button class="ghost full" onclick="'+(recordTraceActive()?'closeModal()':"periodReview('"+r.mode+"','"+metric+"','effort')")+'">返回投入</button>','review-report-sheet');
 }
 
 function deepReviewKey(kind,start){return kind+':'+start}
@@ -1155,7 +1160,7 @@ function deepReviewTask(form){
 }
 
 /* Read-only rhythm and focus reports: shared segmented controls, flat sections. */
-const energyNavState={activity:['30days','all','average','subjective'],element:'all',trend:[7,'drain'],rhythm:30,rhythmKind:'outer',innerDays:90,mode:'30days',tab:'activity',context:null};
+const energyNavState={activity:['30days','all','average','subjective'],element:'all',rhythm:30,innerDays:90,mode:'30days',tab:'activity',context:null};
 function energyPeriodOptions(items,mode){return items.some(x=>x[0]===mode)?items:items.concat(atlasPeriods.filter(x=>x[0]===mode))}
 function energyBackMarkup(){const c=energyNavState.context;return c?'<button class="ghost full" onclick="energyBackToReview()" data-return-review="'+c.mode+'">返回旅程复盘 ›</button>':''}
 function energyBackToReview(){const c=energyNavState.context;if(!c)return;if(recordTraceActive())return closeModal();energyNavState.context=null;periodReview(c.mode,c.metric,'rhythm')}
@@ -1191,11 +1196,11 @@ function patternSimpleRows(rows,metric='average',unit=' min',color='#8da584'){
  const max=Math.max(1,...rows.map(r=>Math.abs(r[metric]??0))),signed=rows.some(r=>r[metric]<0);
  return rows.map(r=>{const v=r[metric],n=r.count;return '<div class="pattern-row"><div class="pattern-row-head"><div><strong>'+esc(r.label)+'</strong>'+(r.detail?'<small>'+esc(r.detail)+'</small>':'')+'</div><small>'+n+(r.unit||' 次')+(n>0&&n<patternMinimum?' · 样本少':'')+'</small><strong>'+patternValue(v,unit)+'</strong></div>'+(v===null?'':signed?'<div class="review-energy-track"><i style="left:'+(v<0?50-Math.abs(v)/max*50:50)+'%;width:'+Math.abs(v)/max*50+'%;background:'+color+'"></i></div>':'<div class="pattern-positive-track"><i style="width:'+Math.max(0,v/max*100)+'%;background:'+color+'"></i></div>')+'</div>'}).join('');
 }
-function rhythmDetailsTable(rows,daily){
+function rhythmDetailsTable(rows,daily,groupLabel='星期'){
  const cell=(value,count)=>value===null?'<td class="muted">暂无记录</td>':
   '<td><strong>'+patternValue(value,' EP')+'</strong>'+(daily?'':'<small>'+count+' 天有记录</small>')+'</td>';
  const body=rows.map(x=>'<tr><th scope="row">'+esc(daily?reportDateText(x.day)+' '+x.weekday:x.label)+'</th>'+cell(x.initial,x.initialCount)+cell(x.end,x.endCount)+'</tr>').join('');
- const labels=daily?['日期','起始能量','记录剩余']:['星期','平均起始','平均记录剩余'];
+ const labels=daily?['日期','起始能量','记录剩余']:[groupLabel,'平均起始','平均记录剩余'];
  return '<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+
   '<table class="rhythm-weekday-table"><thead><tr>'+labels.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></details>';
 }
@@ -1268,7 +1273,7 @@ function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode
  f.onsubmit=e=>{e.preventDefault();const data=new FormData(f),selected=data.getAll('day').filter(d=>rows.some(r=>r.day===d)),mode=String(data.get('mode'));if(!selected.length){toast('请选择需要处理的日期');return;}if(seasonHistoryApply(selected,mode)){seasonHistoryReport(days,filter,fromReport,cal.month,mode);toast('已修改 '+new Set(selected).size+' 天四季归属');}};
 }
 function innerRhythmReport(days=90,standalone=false,mode=null){
- if(!standalone){if(!mode){energyNavState.context=null;mode=([30,60,90].includes(days)?days:90)+'days'}energyNavState.mode=mode;energyNavState.tab='season';energyNavState.rhythmKind='inner'}
+ if(!standalone){if(!mode){energyNavState.context=null;mode=([30,60,90].includes(days)?days:90)+'days'}energyNavState.mode=mode;energyNavState.tab='season'}
  const r=patternInnerRhythm(days,date(),standalone?null:atlasPeriod(mode));if(standalone)energyNavState.innerDays=r.days;
  const labels=['平均起始','平均记录剩余','平均活动消耗','平均活动恢复'],metrics=['initial','end','drain','recovery'],counts=['initialCount','endCount','activityCount','activityCount'];
  const groups=r.groups.map(g=>({...g,label:['冬','春','夏','秋'][g.i],color:seasonInfo[g.i][3]}));
@@ -1286,8 +1291,24 @@ function innerRhythmReport(days=90,standalone=false,mode=null){
  const note='<p class="muted">已结束经期以实际起止记录为准；当前经期进行中按内在四季暂归冬季，确认结束后自动重新归类。其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。历史经期缺少结束记录、当前经期超过确认宽限或超出周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。手动归属优先于历史推算，排除及未确认日期不参与四季均值。账面能量不代表生理测量，差异不等于因果。'+(r.excluded?' 有 '+r.excluded+' 天已手动排除。':'')+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
  modal(standalone?'四季能量规律':'个人能量图谱',head+patternSection(standalone?'四季能量对比':'四季能量规律', ongoingNote+'<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary><div class="season-detail-list">'+details+'</div></details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP')+(standalone?'':energyBackMarkup()),'atlas-report-sheet');
 }
-function rhythmPatternReport(days=30,context=null,mode=null){
- energyNavState.rhythmKind='outer';energyNavState.tab='rhythm';
+function rhythmDisplayGroups(r){
+ if(r.days<=90)return null;
+ const groups=new Map(),stride=Math.max(1,Math.ceil(r.days/365/5));
+ const monthly=r.days>365;
+ for(const d of r.rows){
+  const dateKey=monthly?d.day.slice(0,7):bweek(d.day);
+  const key=monthly&&stride>1?String(Math.floor((Number(dateKey.slice(0,4))*12+Number(dateKey.slice(5,7))-1)/stride)*stride):dateKey;
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);
+ }
+ return {label:monthly?'按月汇总能量节律':'按周汇总能量节律',unit:monthly?'月':'周',rows:[...groups.values()].map(rs=>({label:monthly?rs[0].day.slice(0,7)+(stride>1?'…':''):rs[0].day.slice(5),initial:patternMean(rs.map(d=>d.initialValue)),end:patternMean(rs.map(d=>d.endValue)),initialCount:rs.filter(d=>d.initialValue!==null).length,endCount:rs.filter(d=>d.endValue!==null).length}))};
+}
+function rhythmLedgerMarkup(r,days,mode,limit=60){
+ const rows=r.rows.slice().reverse().filter(d=>d.known||d.entries),shown=rows.slice(0,limit);
+ const body=shown.map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.known?jf(d.initial)+(d.entries?' → '+jf(d.raw):'')+' EP':'预算未记录')+'</strong><small>'+(d.activityEntries?'恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.neutral?' · 持平 '+d.neutral+' 次':''):'暂无活动能量记录')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('');
+ return '<details class="journal-card atlas-calibration" data-trace-detail="rhythm-ledger" '+(limit>60?'open':'')+'><summary><strong>账面能量与原始流水</strong><span>'+rows.length+' 天</span></summary>'+body+(rows.length>limit?'<button class="ghost full" onclick="rhythmPatternReport('+days+',energyNavState.context,\''+mode+'\','+(limit+60)+')">查看更多记录 ›</button>':'')+'</details>';
+}
+function rhythmPatternReport(days=30,context=null,mode=null,ledgerLimit=60){
+ energyNavState.tab='rhythm';
  if(!mode){energyNavState.context=context;mode=context?context.mode:(rhythmPeriods.includes(days)?days:30)+'days'}
  energyNavState.mode=mode;
  const r=patternRhythm(days,date(),atlasPeriod(mode));if(rhythmPeriods.includes(r.days))energyNavState.rhythm=r.days;
@@ -1295,19 +1316,20 @@ function rhythmPatternReport(days=30,context=null,mode=null){
  const periods=reportSegments(choices,mode,v=>!energyNavState.context&&/^(7|14|30)days$/.test(v)?'rhythmPatternReport('+Number(v.slice(0,-4))+')':"energySelectPeriod('"+v+"')",'report-periods');
  const head=patternEnergyTabs('rhythm')+periods+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+energyTrendInsightMarkup(r.rows);
  const rows=r.rows.map(({day,initialValue,endValue})=>({day,label:Number(day.slice(5,7))+'/'+Number(day.slice(8)),weekday:rhythmWeekdayNames[new Date(day+'T12:00:00').getDay()],initial:initialValue,end:endValue,initialCount:Number(initialValue!==null),endCount:Number(endValue!==null)}));
- const rhythm=r.count?patternRhythmChart(rows,false,'逐日能量节律')+rhythmDetailsTable(rows,true):'<p class="muted">这个周期暂无可用的能量记录。</p>';
- const overview=patternSection('逐日能量节律',rhythm,'EP');
+ const grouped=rhythmDisplayGroups(r),displayRows=grouped?.rows||rows,title=grouped?.label||'逐日能量节律';
+ const rhythm=r.count?patternRhythmChart(displayRows,false,title)+rhythmDetailsTable(displayRows,!grouped,grouped?'周期':'星期')+(grouped?'<small>长周期自动汇总，保留完整日期范围；每组均值仅使用有效记录。</small>':''):'<p class="muted">这个周期暂无可用的能量记录。</p>';
+ const overview=patternSection(title,rhythm,'EP');
  const sum=k=>epRound(r.rows.reduce((n,x)=>n+x[k],0));
  const hasActivity=r.rows.some(d=>d.activityEntries>0),totals=patternSummary([['活动恢复',hasActivity?sum('recovery'):'—','EP'],['活动消耗',hasActivity?sum('drain'):'—','EP'],['已确认起始',r.initialCount,'天']]);
  const weekdays=r.weekdays.map((row,i)=>({...row,label:rhythmWeekdayNames[(i+1)%7]}));
  const weekdaySummary=r.days>=28&&r.count?'<details class="atlas-calibration"><summary><strong>按星期汇总</strong></summary>'+patternRhythmChart(weekdays)+rhythmWeekdayInsight(r.weekdays)+rhythmDetailsTable(weekdays,false)+'</details>':'';
 
- const trend=patternRhythmChart(r.weeks,true)+'<small>自然周均值，缺失不连线；首尾周可能不完整。</small>';
+ const trend=grouped?'':patternRhythmChart(r.weeks,true)+'<small>自然周均值，缺失不连线；首尾周可能不完整。</small>';
  const more='<details class="journal-card atlas-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+weekdaySummary+
 
-  '<details class="atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>'+
+  (grouped?'':'<details class="atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>')+
   '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>逐日图仅显示主动确认的起始及已结束日的有效剩余；默认预算不计入起始均值。活动恢复与消耗依据实际流水累计，不包含校准。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。明确持平计入有效反馈，缺失不计入。不同日期上限可能不同；关联不等于因果。</p></details></details>';
- const ledger='<details class="journal-card atlas-calibration"><summary><strong>账面能量与原始流水</strong></summary>'+r.rows.slice().reverse().filter(d=>d.known||d.entries).map(d=>'<div class="statline"><span>'+esc(d.day)+'</span><div class="reflect-day"><strong>'+(d.known?jf(d.initial)+(d.entries?' → '+jf(d.raw):'')+' EP':'预算未记录')+'</strong><small>'+(d.activityEntries?'恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.neutral?' · 持平 '+d.neutral+' 次':''):'暂无活动能量记录')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('')+'</details>';
+ const ledger=rhythmLedgerMarkup(r,days,mode,ledgerLimit);
  const back=energyBackMarkup();
  modal('个人能量图谱',head+overview+totals+ledger+atlasCalibrationMarkup(r.p,()=>rhythmPatternReport(days,energyNavState.context,mode))+more+back,'atlas-report-sheet');
 }
