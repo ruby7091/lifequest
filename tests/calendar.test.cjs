@@ -4208,6 +4208,23 @@ test('circular imprints layout is deterministic, horizontal, in bounds, non-over
  assert.equal(a.run('imprintCloudLayout([]).length'),0);
 });
 
+test('imprint keyword colors remain consistent across ranks, comparisons and highlighted notes',()=>{
+ const a=app();
+ a.run("state.lifeNotes=[{id:'tone',day:date(),title:'颜色',note:'独处，阅读，散步，心流，接纳，成长。',tags:[]}];var report=imprintData(),tone=imprintTone('独处')");
+ const cloud=a.run('imprintCloud(report)'),tone=a.run('tone');
+ const colorForWord=new RegExp('data-imprint-tone="'+tone+'"[^>]*aria-label="独处 · 1 篇手记"');
+ assert.match(cloud,colorForWord);
+ assert.equal(new Set(Array.from(cloud.matchAll(/data-imprint-tone="([^"]+)"/g),m=>m[1])).size,6);
+ a.run("report.current.ranked.reverse()");
+ assert.match(a.run('imprintCloud(report)'),colorForWord);
+ assert.match(a.run('imprintCompareMarkup(report)'),new RegExp('data-imprint-tone="'+tone+'"><strong>独处</strong>'));
+ a.run("imprintDetail('month','独处')");
+ const detail=a.run("el('modal').innerHTML");
+ assert.match(detail,new RegExp('class="journal-list" data-imprint-tone="'+tone+'"'));
+ assert.match(detail,/<mark class="imprint-marker">独处<\/mark>/);
+ assert.equal(a.run("imprintTone('ＲＥＡＤ')"),a.run("imprintTone('read')"));
+});
+
 
 test('imprint marker uses exact shared spans, avoids overlapping Chinese phrases, and preserves line breaks',()=>{
  const a=app(),raw='🌱越来越享受独处。\n\n孤独处境；独处！自我接纳，接纳。';
