@@ -4546,7 +4546,7 @@ test('journey weekly summary uses original linked quantities and durations once,
  assert.match(week,/英文阅读 · 本周记录/);assert.match(week,/午间阅读/);assert.match(week,/完成任务/);
  assert.match(week,/有记录 1 天/);assert.doesNotMatch(week,/75 分钟|80 分钟/);
  a.run("journeyHistory('book')");
- assert.match(a.run("el('modal').innerHTML"),/学习记录/);
+ assert.match(a.run("el('modal').innerHTML"),/投入记录/);
  assert.match(a.run("el('modal').innerHTML"),/75 分钟/);
 });
 test('journey weekly original links return to the same scope and recalculate a revised behavior',()=>{
@@ -5311,7 +5311,7 @@ test('inbox displays overdue then unscheduled, hides empty groups and excludes f
 test('cumulative journeys use optional advisory deadline and actual cumulative series',()=>{
  const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('阅读'),goalType:'cumulative',unit:'小时',total:100,baseline:5,start:jfrom(n-35),target:'',records:[{id:'r1',day:jfrom(n-31),minutes:60},{id:'r2',day:d,minutes:120}]};state.journeys=[p];state.log=[]");
  assert.equal(a.run('jforecast(p).done'),8);assert.equal(a.run('jforecast(p).minutes'),180);assert.equal(a.run('journeyCumulativeSeries(p)[0].hours'),1);assert.equal(a.run('journeyCumulativeSeries(p).at(-1).hours'),3);assert.equal(a.run('jforecast(p).finish'),'');
- assert.match(a.run('journeyView()'),/积累轨迹/);assert.doesNotMatch(a.run('journeyView()'),/下一次学习|每周 .*计划节奏/);
+ assert.match(a.run('journeyView()'),/积累轨迹/);assert.doesNotMatch(a.run('journeyView()'),/下一次投入|每周 .*计划节奏/);
  a.run("p.target=jfrom(n-1)");assert.equal(a.run('journeyCanRecord(p)'),true);assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/已超过截止日期/);
 });
 test('habit garden harvests at 30 met days, persists harvests and keeps new cycle active',()=>{
@@ -5324,4 +5324,11 @@ test('habit garden harvests at 30 met days, persists harvests and keeps new cycl
 test('habit garden uses four met weeks and retains prior plants on goal changes',()=>{
  const a=app();a.run("var d=date(),n=jord(d),mon=n-(new Date(n*JDAY).getUTCDay()+6)%7,p={...journeyDefault('运动'),id:'habitweek',goalType:'ongoing',goalPeriod:'week',goalMinutes:300,goalSince:jfrom(mon-28),start:jfrom(mon-28),total:0,unit:'分钟',records:Array.from({length:4},(_,i)=>({id:'w'+i,day:jfrom(mon-i*7),minutes:300,quantity:0}))};state.journeys=[p];state.log=[];save()");
  assert.equal(a.run('gardenHabitStats(p).harvested'),1);a.run("gardenHabitRebase(p);p.goalPeriod='day';p.goalMinutes=30;p.goalSince=d;save()");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);
+});
+
+test('all journey goal modes use activity-neutral action labels',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.journeys=[{...journeyDefault('运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:d,total:0},{...journeyDefault('阅读'),id:'read',goalType:'cumulative',unit:'小时',total:100},{...journeyDefault('创作'),id:'create',total:20}];");
+ const h=a.run('journeyView()');assert.equal((h.match(/>开始专注<\/button>/g)||[]).length,3);assert.doesNotMatch(h,/开始本次学习|学习记录与笔记|下一次学习/);
+ a.run("journeyRecordForm('sport')");assert.match(a.run("el('modal').innerHTML"),/投入日期/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/学习日期|学习时长/);
+ a.run("journeyHistory('sport')");assert.match(a.run("el('modal').innerHTML"),/投入记录/);
 });
