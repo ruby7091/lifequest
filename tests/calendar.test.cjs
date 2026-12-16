@@ -1653,7 +1653,7 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('now marker has no horizontal stroke and retains the red clock color',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837/);assert.doesNotMatch(css,/\.agenda-now-in-slot\{[^}]*border-top:/);assert.doesNotMatch(css,/\.agenda-marker\.now:after\{/);assert.match(css,/\.agenda-current-slot \.agenda-times \.agenda-now-clock\{[^}]*color:var\(--agenda-now-color\)/)});
 
- test('journey editor groups fields, keeps date inputs native and weekday values intact',()=>{const a=app();a.run('journeyForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/进度与计量/);assert.match(html,/时间安排/);assert.match(html,/学习计划/);assert.match(html,/class="journey-date-control"/);assert.match(html,/type="date" name="start"[^>]* required/);assert.match(html,/type="date" name="target"/);assert.equal((html.match(/name="weekday"/g)||[]).length,7);assert.match(html,/class="weekday-grid" role="group"/);assert.match(html,/name="level"/);const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#jform \.fieldgrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/#jform \.journey-date-control input\[type=date\]\{[^}]*width:100%!important[^}]*min-width:0!important/)});
+ test('journey editor groups fields, keeps date inputs native and weekday values intact',()=>{const a=app();a.run('journeyForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/目标设置/);assert.match(html,/旅程设置/);assert.match(html,/data-journey-date-mode="complete"/);assert.match(html,/class="journey-date-control"/);assert.match(html,/type="date" name="start"[^>]* required/);assert.match(html,/type="date" name="target"/);assert.equal((html.match(/name="weekday"/g)||[]).length,7);assert.match(html,/class="weekday-grid" role="group"/);assert.match(html,/name="level"/);const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#jform \.fieldgrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/#jform \.journey-date-control input\[type=date\]\{[^}]*width:100%!important[^}]*min-width:0!important/)});
 
  test('minimal garden card shows six growth stages and reveals species emoji only on completion',()=>{const a=app();a.run("var gp={...journeyDefault('例'),plant:'sunflower',total:8,baseline:6}");let html=a.run('gardenCard(gp)');assert.match(html,/garden-minimal/);assert.match(html,/生长 · 4\/6/);assert.match(html,/下一阶段：含苞/);assert.match(html,/aria-valuenow="4"/);assert.equal((html.match(/class="reached"/g)||[]).length,3);assert.equal((html.match(/class="current"/g)||[]).length,1);assert.doesNotMatch(html,/🌻|garden-illustration|尚无学习记录/);a.run("gp.plant='phoenix'");html=a.run('gardenCard(gp)');assert.match(html,/成形 · 4\/6/);assert.match(html,/下一阶段：蜕变/);assert.doesNotMatch(html,/garden-illustration/);a.run("gp.baseline=8;gp.plant='sunflower'");html=a.run('gardenCard(gp)');assert.match(html,/🌻/);assert.match(html,/盛放 · 6\/6/);assert.match(html,/最终形态已揭晓/);assert.match(html,/aria-valuenow="6"/)});
 
@@ -3324,13 +3324,13 @@ test('cumulative hours derive progress from all actual records and do not need q
  assert.equal(a.run('jforecast(p).remaining'),0);
  }finally{a.run('Date.now=oldNow')}
 });
-test('ongoing period rates distinguish unknown and partial weeks, growth remains active after 28 distinct days',()=>{
+test('ongoing period rates distinguish unknown and partial weeks, growth follows target cycles rather than any recorded day',()=>{
  const a=app();a.run("var today=date(),n=jord(today),start=jfrom(n-35),p={...journeyDefault('持续'),id:'habit',goalType:'ongoing',goalPeriod:'day',goalMinutes:120,goalSince:jfrom(n-6),start,total:0,unit:'分钟'};state.journeys=[p];state.log=[];p.records=[{day:jfrom(n-6),minutes:120,quantity:0},{day:jfrom(n-5),minutes:30,quantity:0},{day:today,minutes:60,quantity:0}]");
  let r=a.json('journeyPeriodStats(p)');assert.equal(r.known,2);assert.equal(r.unknown,4);assert.equal(r.met,1);assert.equal(r.rate,50);assert.equal(r.current.minutes,60);
  a.run("p.goalPeriod='week';p.goalMinutes=300;p.goalSince=jfrom(n-(new Date(n*JDAY).getUTCDay()+6)%7-3)");r=a.json('journeyPeriodStats(p)');assert.equal(r.known,0);assert.equal(r.rate,null);assert.equal(r.rows.filter(x=>x.partial).length,1);
  a.run("p.records=Array.from({length:28},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:1,quantity:0}));save()");
- assert.equal(a.run('gardenState(p).stageIndex'),5);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('gardenMature(p)'),true);assert.equal(a.run('journeyCanRecord(p)'),true);
- assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/持续生长/);assert.equal(a.run("state.gardenCollection.includes(p.plant)"),true);
+ assert.equal(a.run('gardenState(p).stageIndex'),0);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('gardenMature(p)'),false);assert.equal(a.run('journeyCanRecord(p)'),true);
+ assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/持续培育/);
 });
 
 test('journey editor saves an ongoing goal without hidden finite fields, and reload preserves it',()=>{
@@ -4546,7 +4546,7 @@ test('journey weekly summary uses original linked quantities and durations once,
  assert.match(week,/英文阅读 · 本周记录/);assert.match(week,/午间阅读/);assert.match(week,/完成任务/);
  assert.match(week,/有记录 1 天/);assert.doesNotMatch(week,/75 分钟|80 分钟/);
  a.run("journeyHistory('book')");
- assert.match(a.run("el('modal').innerHTML"),/学习记录/);
+ assert.match(a.run("el('modal').innerHTML"),/投入记录/);
  assert.match(a.run("el('modal').innerHTML"),/75 分钟/);
 });
 test('journey weekly original links return to the same scope and recalculate a revised behavior',()=>{
@@ -5306,4 +5306,29 @@ test('inbox displays overdue then unscheduled, hides empty groups and excludes f
  a.run("setTaskScope('all')");assert.ok(a.json("visibleTasks().map(t=>t.id)").includes('later'));
  a.run("state.tasks=state.tasks.filter(t=>t.id!=='late')");h=a.run('homeInbox()');assert.doesNotMatch(h,/待改期/);assert.match(h,/待安排/);
  a.run("state.tasks=state.tasks.filter(t=>t.id!=='wait')");assert.match(a.run('homeInbox()'),/暂无待安排或待改期任务/);assert.doesNotMatch(a.run('homeInbox()'),/management-inbox-group/);
+});
+
+test('cumulative journeys use optional advisory deadline and actual cumulative series',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('阅读'),goalType:'cumulative',unit:'小时',total:100,baseline:5,start:jfrom(n-35),target:'',records:[{id:'r1',day:jfrom(n-31),minutes:60},{id:'r2',day:d,minutes:120}]};state.journeys=[p];state.log=[]");
+ assert.equal(a.run('jforecast(p).done'),8);assert.equal(a.run('jforecast(p).minutes'),180);assert.equal(a.run('journeyCumulativeSeries(p)[0].hours'),1);assert.equal(a.run('journeyCumulativeSeries(p).at(-1).hours'),3);assert.equal(a.run('jforecast(p).finish'),'');
+ assert.match(a.run('journeyView()'),/积累轨迹/);assert.doesNotMatch(a.run('journeyView()'),/下一次投入|每周 .*计划节奏/);
+ a.run("p.target=jfrom(n-1)");assert.equal(a.run('journeyCanRecord(p)'),true);assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/已超过截止日期/);
+});
+test('habit garden harvests at 30 met days, persists harvests and keeps new cycle active',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('习惯'),id:'habitnew',goalType:'ongoing',goalPeriod:'day',goalMinutes:30,goalSince:jfrom(n-65),start:jfrom(n-65),total:0,unit:'分钟',records:Array.from({length:30},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:30,quantity:0}))};state.journeys=[p];state.log=[];save()");
+ assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('journeyCanRecord(p)'),true);assert.match(a.run('journeyView()'),/已培育 1 株/);
+ a.run("p.records.push({id:'extra',day:jfrom(n-32),minutes:30,quantity:0});save()");assert.equal(a.run('gardenHabitStats(p).units'),1);
+ a.run("p.records=[];save()");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);
+ const b=app(a.json('state'));assert.equal(b.run('gardenHabitStats(state.journeys[0]).harvested'),1);
+});
+test('habit garden uses four met weeks and retains prior plants on goal changes',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),mon=n-(new Date(n*JDAY).getUTCDay()+6)%7,p={...journeyDefault('运动'),id:'habitweek',goalType:'ongoing',goalPeriod:'week',goalMinutes:300,goalSince:jfrom(mon-28),start:jfrom(mon-28),total:0,unit:'分钟',records:Array.from({length:4},(_,i)=>({id:'w'+i,day:jfrom(mon-i*7),minutes:300,quantity:0}))};state.journeys=[p];state.log=[];save()");
+ assert.equal(a.run('gardenHabitStats(p).harvested'),1);a.run("gardenHabitRebase(p);p.goalPeriod='day';p.goalMinutes=30;p.goalSince=d;save()");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);
+});
+
+test('all journey goal modes use activity-neutral action labels',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.journeys=[{...journeyDefault('运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:d,total:0},{...journeyDefault('阅读'),id:'read',goalType:'cumulative',unit:'小时',total:100},{...journeyDefault('创作'),id:'create',total:20}];");
+ const h=a.run('journeyView()');assert.equal((h.match(/>开始专注<\/button>/g)||[]).length,3);assert.doesNotMatch(h,/开始本次学习|学习记录与笔记|下一次学习/);
+ a.run("journeyRecordForm('sport')");assert.match(a.run("el('modal').innerHTML"),/投入日期/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/学习日期|学习时长/);
+ a.run("journeyHistory('sport')");assert.match(a.run("el('modal').innerHTML"),/投入记录/);
 });
