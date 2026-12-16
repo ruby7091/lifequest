@@ -2171,7 +2171,7 @@ const rhythmTabs=[['body','身心'],['season','四季'],['behavior','行为'],['
 function rhythmSelectTab(key){if(!rhythmTabs.some(([id])=>id===key))return;rhythmTab=key;for(const [id] of rhythmTabs){let panel=el('rhythm-panel-'+id),button=el('rhythm-tab-'+id);if(panel)panel.hidden=id!==key;button?.setAttribute?.('aria-pressed',String(id===key))}}
 function rhythmEntry(label,action,meta=''){return '<button class="rhythm-entry" type="button" onclick="'+action+'"><span class="grow">'+esc(label)+'</span>'+(meta?'<small>'+esc(meta)+'</small>':'')+'<span class="rhythm-entry-arrow" aria-hidden="true">›</span></button>'}
 function rhythmStateArchive(){modal('身心记录档案',rhythmJournal()+'<button class="ghost full" onclick="closeModal()">关闭</button>','journal-sheet')}
-function rhythmCycleArchive(){modal('月经周期记录',rhythmCycleJournal()+'<button class="ghost full" onclick="closeModal()">关闭</button>','journal-sheet')}
+function rhythmCycleArchive(){modal('月经周期记录',seasonCalendarEntry()+rhythmCycleJournal()+'<button class="ghost full" onclick="closeModal()">关闭</button>','journal-sheet')}
 
 function rhythmPeriodControls(c=state.rhythm.cycle){
  const p=rhythmPeriodStatus(c),startButton='<button type="button" class="full" onclick="recordStart()">记录今天为月经第一天</button>';
