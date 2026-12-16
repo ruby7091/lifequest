@@ -5280,3 +5280,20 @@ test('new tasks default to smart duration without overwriting manual or existing
  a.run("smartForm.elements.minutes.dataset.durationAuto='0';smartForm.elements.minutes.value='17';smartForm.elements.name.value='运动';autoTaskDuration(smartForm)");assert.equal(a.run("smartForm.elements.minutes.value"),'17');
  a.run("smartForm.elements.minutes.value='';autoTaskDuration(smartForm)");assert.equal(a.run("smartForm.elements.minutes.value"),'');
 });
+
+test('subtask entry shares task name heading and is collapsed by default',()=>{
+ const a=app();a.run("quickTaskForm()");const h=a.run("el('modal').innerHTML");
+ assert.match(h,/class="task-name-heading"[^]*?class="task-subtask-trigger"[^]*?aria-expanded="false"/);
+ assert.match(h,/id="quick-subtask-draft" hidden/);
+ assert.doesNotMatch(h,/class="task-subtask-draft-row"/);
+ assert.match(a.run("taskGroupDraftRow('第一项')"),/enterkeyhint="next"[^]*?onkeydown="subtaskDraftKey\(this,event\)"/);
+});
+test('subtask Enter moves to next row, appends at end, does not submit or interrupt IME',()=>{
+ const a=app();
+ a.run("var prevented=0,focused=0,added=0;var sf={elements:{subtaskDraft:{value:''}},querySelectorAll:()=>[{value:'第一项'}],querySelector:()=>null};var si={value:'第一项',form:sf,parentElement:{nextElementSibling:{querySelector:()=>({focus:()=>focused++})}}};var ev={key:'Enter',preventDefault:()=>prevented++};subtaskDraftKey(si,ev)");
+ assert.equal(a.run('prevented'),1);assert.equal(a.run('focused'),1);assert.equal(a.run('sf.elements.subtaskDraft.value'),'第一项');
+ a.run("si.parentElement.nextElementSibling=null;sf.querySelector=()=>({children:[],insertAdjacentHTML:()=>added++,lastElementChild:{querySelector:()=>({focus:()=>focused++})}});subtaskDraftKey(si,ev)");
+ assert.equal(a.run('added'),1);assert.equal(a.run('focused'),2);
+ a.run("subtaskDraftKey(si,{...ev,isComposing:true});subtaskDraftKey(si,{...ev,keyCode:229});si.value='';subtaskDraftKey(si,ev)");
+ assert.equal(a.run('prevented'),3);assert.equal(a.run('added'),1);
+});
