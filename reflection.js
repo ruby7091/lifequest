@@ -1016,10 +1016,6 @@ function seasonHistoryMonth(month,today=date()){
  });
  return {month,year,m,previous,next:nextMonth<=current?nextMonth:'',cells};
 }
-function seasonCalendarEntry(fromReport=false){
- const source=fromReport?'true':"'cycle'";
- return '<button class="season-calendar-entry" type="button" onclick="seasonHistoryReport(energyNavState.innerDays,\'all\','+source+')"><span class="season-calendar-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="grow"><strong>四季月历</strong><small>查看日期归属 · 修订历史</small></span><span aria-hidden="true">›</span></button>';
-}
 function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode='excluded'){
  days=[30,60,90].includes(days)?days:90;
  const cal=seasonHistoryMonth(month),rows=cal.cells.filter(r=>r&&!r.disabled);
