@@ -4539,7 +4539,9 @@ test('journey weekly summary uses original linked quantities and durations once,
  a.run("var day=date(),prior=addPlanDays(bweek(day),-1),future=addPlanDays(day,1),p={...journeyDefault('英文阅读'),id:'book',unit:'页',total:300,baseline:110,start:prior,records:[{id:'old',day:prior,minutes:75,quantity:4},{id:'future',day:future,minutes:80,quantity:5},{id:'rf',day,minutes:60,quantity:10,focusId:'focusnew'}]};state.journeys=[p];state.log=[{id:'tasknew',type:'task',date:day,text:'英文阅读',minutes:45,linkedJourneyId:'book',linkedJourneyMode:'quantity',linkedJourneyQuantity:8},{id:'focusnew',type:'focus',date:day,minutes:60,journeyId:'book'}];state.behaviors=[{...bdefault(),id:'reading',name:'午间阅读'}];behaviorAdd('reading',{minutes:30,linkedJourneyId:'book',linkedJourneyQuantity:6})");
  assert.deepEqual(a.json("((w)=>[w.minutes,w.quantity,w.days,w.rows.length])(journeyWeek(p))"),[135,24,1,3]);
  const card=a.run("journeyProjectSummary(p,jforecast(p),46)");
- assert.match(card,/本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
+ assert.doesNotMatch(card,/本周 <strong>24 页/);
+ assert.match(a.run("journeyWeekMarkup(p)"),/本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
+ assert.match(a.run("journeyView()"),/journey-fold-body"><div class="journey-week-line"><small>本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
  assert.match(card,/event.preventDefault\(\);event.stopPropagation\(\);journeyHistory\(&quot;book&quot;,&quot;week&quot;\)/);
  a.run("journeyHistory('book','week')");
  const week=a.run("el('modal').innerHTML");
