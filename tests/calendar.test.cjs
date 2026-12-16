@@ -4893,6 +4893,12 @@ test('manual imprint phrases support three or more characters, exact highlights,
  assert.equal(a.run("imprintKeywordSave('阅读','自我接纳')"),true);
  assert.equal(a.run("imprintData().current.byTerm.has('阅读')"),false);
  assert.equal(a.run("imprintData().current.byTerm.get('自我接纳').length"),1);
+ a.run("imprintKeywordManage('month','阅读')");
+ const management=a.run("el('modal').innerHTML");
+ assert.doesNotMatch(management,/阅读|已隐藏/);
+ assert.match(management,/<option value="自我接纳"/);
+ assert.match(management,/移除原关键词/);
+
  assert.equal(a.run("imprintKeywordSave('阅读','','restore')"),true);
  assert.equal(a.run("imprintData().current.byTerm.has('阅读')"),true);
  assert.equal(a.run("imprintKeywordSave('','<b>')"),false);
