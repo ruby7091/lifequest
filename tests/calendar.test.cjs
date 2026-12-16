@@ -4820,3 +4820,10 @@ test('season history exclusions and manual corrections are reversible and preser
  a.run("seasonHistoryReport(90,'3',true)");assert.match(a.run("el('modal').innerHTML"),/四季历史管理/);
  a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/历史管理/);
 });
+
+test('season history entry is nested inside seasonal report details rather than season homepage',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true");
+ const home=a.run('rhythmView()');assert.match(home,/四季能量规律/);assert.doesNotMatch(home,/四季历史管理/);
+ a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");
+ assert.match(html,/<summary><strong>数据明细<\/strong><\/summary>[\s\S]*?历史管理 ›<\/button>[\s\S]*?<\/details>/);
+});
