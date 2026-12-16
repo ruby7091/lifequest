@@ -45,15 +45,15 @@ function patternActivityAnalysis(samples,logs=state.log){
 function patternPeriod(days,today=date()){return {from:jfrom(jord(today)-days+1),to:today}}
 function patternMean(values){const v=values.filter(Number.isFinite);return v.length?epRound(v.reduce((s,x)=>s+x,0)/v.length):null}
 const rhythmPeriods=[7,14,30];
-function patternRhythmDays(days,today){
- const p=patternPeriod(days,today),byDay=new Map();
+function patternRhythmDays(days,today,range=null){
+ const p=range||patternPeriod(days,today),byDay=new Map();days=jord(p.to)-jord(p.from)+1;
  for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
  const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&logs.some(l=>l.type!=='behavior_week'&&Number.isFinite(l.energy));return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
  return {p,rows};
 }
-function patternRhythm(days=30,today=date()){
+function patternRhythm(days=30,today=date(),range=null){
  days=rhythmPeriods.includes(days)?days:30;
- const {p,rows}=patternRhythmDays(days,today);
+ const {p,rows}=patternRhythmDays(days,today,range);days=rows.length;
  const summary=rs=>({count:rs.filter(r=>r.initialValue!==null||r.endValue!==null).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue))});
  const weekdays=Array.from({length:7},(_,i)=>({label:'周'+'一二三四五六日'[i],...summary(rows.filter(r=>(new Date(r.day+'T12:00:00').getDay()+6)%7===i))}));
  const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
