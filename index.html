@@ -2255,6 +2255,18 @@ function rhythmPeriodEndForm(){
  el('cycleform').onsubmit=e=>{e.preventDefault();const end=String(new FormData(e.target).get('end')||'');if(state.rhythm.cycle.start!==p.start||rhythmPeriodEnd(p.start)||!end||!rhythmPeriodPut(p.start,p.start,end)){toast('请检查实际结束日期。');return}if(save()){closeModal();render();toast('已记录月经结束')}};
  return true;
 }
+function rhythmPeriodAddForm(){
+ if(!state.rhythm.cycle.enabled)return false;
+ const month=seasonCycleArchiveMonth||date().slice(0,7);
+ modal('补录经期','<form id="cycleform">'+rhythmPeriodDateField('月经开始日','start','','',true)+rhythmPeriodDateField('月经结束日','end','')+'<p class="muted">请填写实际日期。若不记得结束日，可以留空；补录后重新计算四季归属，原始能量记录及手动修订不变。</p><button class="primary full" type="submit">保存补录</button><button class="ghost full" type="button" onclick="rhythmCycleArchive()">返回四季月历</button></form>');
+ el('cycleform').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),start=String(f.get('start')||''),end=String(f.get('end')||'');
+  const r=state.rhythm,previous={starts:r.starts.slice(),ends:{...r.ends},start:r.cycle.start};
+  if(!rhythmPeriodPut('',start,end)){toast('请检查日期，不能重复、重叠或晚于今天。');return}
+  if(!save()){r.starts=previous.starts;r.ends=previous.ends;r.cycle.start=previous.start;return}
+  closeModal();render();rhythmCycleArchive(start.slice(0,7)||month);toast('已补录经期');
+ };
+ return true;
+}
 function rhythmPeriodEdit(start,archive=false){
  const r=state.rhythm;if(!validPlanDay(start)||!r.starts.includes(start)&&r.cycle.start!==start)return false;
  modal('修改经期记录','<form id="cycleform">'+rhythmPeriodDateField('月经开始日','start',start,'',true)+rhythmPeriodDateField('月经结束日','end',rhythmPeriodEnd(start))+'<p class="muted">经期尚未结束时，结束日期可留空。</p><button class="primary full" type="submit">保存修改</button></form>');
