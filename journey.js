@@ -141,9 +141,14 @@ function journeyWeekTotals(p,w){
  const secondary=quantity?(w.minutes>0?journeyWeekDuration(w.minutes):''):'有记录 '+w.days+' 天';
  return '<strong>'+esc(main)+'</strong>'+(secondary?' <span>· '+esc(secondary)+'</span>':'');
 }
+function journeyLinkedTasks(p){return (state.tasks||[]).filter(t=>t.linkedJourneyId===p.id&&!isTaskGroup(t)&&(!done(t)||recurring(t)))}
+function journeyLinkedTaskMarkup(p){
+ const tasks=journeyLinkedTasks(p);if(!tasks.length)return '';
+ return '<details class="journey-plan journey-linked-tasks"><summary>关联任务 · '+tasks.length+' 项</summary>'+tasks.map(t=>'<div class="statline"><strong>'+esc(t.name)+'</strong><small>'+esc(repeatLabel(t))+'</small></div>').join('')+'<p class="muted">完成时保留关联并填写实际投入，才计入旅程进度。</p></details>';
+}
 function journeyWeekMarkup(p){
- const w=journeyWeek(p);
- if(!w.rows.length)return '<div class="journey-week-line"><small>本周暂无记录</small></div>';
+ const w=journeyWeek(p),linked=journeyLinkedTasks(p).length;
+ if(!w.rows.length)return '<div class="journey-week-line"><small>本周暂无记录'+(linked?' · 关联 '+linked+' 项任务':'')+'</small>'+(linked?'<button class="ghost journey-week-open" type="button" onclick="event.preventDefault();event.stopPropagation();journeyHistory(&quot;'+esc(p.id)+'&quot;,&quot;all&quot;)">查看关联 <span aria-hidden="true">›</span></button>':'')+'</div>';
  return '<div class="journey-week-line"><small>本周 '+journeyWeekTotals(p,w)+'</small><button class="ghost journey-week-open" type="button" aria-label="'+esc(p.name+' · 查看本周记录')+'" onclick="event.preventDefault();event.stopPropagation();journeyHistory(&quot;'+esc(p.id)+'&quot;,&quot;week&quot;)">查看记录 <span aria-hidden="true">›</span></button></div>';
 }
 function journeyProjectSummary(p,f,percent){
@@ -286,7 +291,7 @@ function journeyHistory(id,scope='all'){
  const totals=weekly&&rows.length?'<div class="journey-week-totals">'+journeyWeekTotals(p,w)+(journeyLinkUnit(p)==='quantity'?'<small>有记录 '+w.days+' 天</small>':'')+'</div>':'';
  const empty=rows.length?'':'<p class="journal-empty">'+(weekly?'本周暂无记录。':'暂无投入记录。')+'</p>';
  modal(p.name+(weekly?' · 本周记录':' · 投入记录'),
-  reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+range+totals+overview+
+  reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+range+totals+overview+journeyLinkedTaskMarkup(p)+
   '<div class="journal-list">'+journalGroups(rows,r=>r.day,r=>weekly?journeyWeekRecordCard(p,r,back):journeyJournalCard(p,r))+'</div>'+empty+
   (weekly?'':'<p class="journal-empty">历史进度可以修订；修订不会重新结算奖励。</p>')+
   '<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');

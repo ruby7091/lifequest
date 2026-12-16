@@ -3382,7 +3382,7 @@ test('energy association summaries follow remembered behavior and explicit choic
 test('task association pickers are compact, direct and do not request actual quantity during planning',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',total:10}];quickTaskForm()");
  let html=a.run("el('modal').innerHTML");assert.match(html,/关联设置/);assert.match(html,/name="behaviorIds"/);assert.match(html,/data-association-mode="planning"/);assert.match(html,/data-energy-tag-panel[^>]*hidden/);assert.doesNotMatch(html,/确认选择|data-journey-quantity/);
- a.run("taskForm(null,{...quickTaskDraft('阅读',30),behaviorIds:['read'],linkedJourneyId:'book'})");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/<option value="book" selected/);assert.match(html,/行为 1 · 旅程 1/);assert.match(html,/data-energy-tag="behavior" data-id="read" aria-pressed="true"/);assert.match(html,/data-energy-tag="journey" data-id="book" aria-pressed="true"/);assert.doesNotMatch(html,/data-journey-quantity/);
+ a.run("taskForm(null,{...quickTaskDraft('阅读',30),behaviorIds:['read'],linkedJourneyId:'book'})");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/<option value="book" selected/);assert.match(html,/行为 1 · 教材/);assert.match(html,/data-energy-tag="behavior" data-id="read" aria-pressed="true"/);assert.match(html,/data-energy-tag="journey" data-id="book" aria-pressed="true"/);assert.doesNotMatch(html,/data-journey-quantity/);
  a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read'],linkedJourneyId:'book'}];taskCompletionForm('readtask')");html=a.run("el('modal').innerHTML");assert.match(html,/value="read" selected/);assert.match(html,/data-journey-quantity ><span>实际完成量/);
 });
 test('task direct behavior and journey associations settle once, preserve history, and survive correction and undo',()=>{
@@ -5331,4 +5331,29 @@ test('all journey goal modes use activity-neutral action labels',()=>{
  const h=a.run('journeyView()');assert.equal((h.match(/>开始专注<\/button>/g)||[]).length,3);assert.doesNotMatch(h,/开始本次学习|学习记录与笔记|下一次学习/);
  a.run("journeyRecordForm('sport')");assert.match(a.run("el('modal').innerHTML"),/投入日期/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/学习日期|学习时长/);
  a.run("journeyHistory('sport')");assert.match(a.run("el('modal').innerHTML"),/投入记录/);
+});
+
+test('recurring task shows saved journey in task editor, timeline and management, and records each occurrence',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('每周运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:addPlanDays(d,-7),start:addPlanDays(d,-7),total:0},t={...quickTaskDraft('锻炼',30),id:'exercise',repeat:'daily',done:'',linkedJourneyId:'sport'};state.log=[];state.journeys=[p];state.tasks=[t]");
+ assert.match(a.run('agendaTaskContent(t,{flex:true})'),/agenda-journey-link[^]*?每周运动/);
+ assert.match(a.run('managementTaskRow(t)'),/agenda-journey-link[^]*?每周运动/);
+ a.run("taskForm('exercise')");assert.match(a.run("el('modal').innerHTML"),/data-energy-link-summary[^>]*>每周运动/);
+ assert.equal(a.run("taskLinkDraft({elements:{linkedJourneyId:{value:'sport'}}},t).linkedJourneyId"),'sport');
+ assert.equal(a.run("complete('exercise',{minutes:30,energy:-2})"),true);assert.equal(a.run('state.log[0].linkedJourneyId'),'sport');assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),30);
+ a.run("state.log[0].date=addPlanDays(d,-1);t.done=addPlanDays(d,-1)");
+ assert.equal(a.run("complete('exercise',{minutes:45,energy:-2})"),true);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),75);assert.equal(a.run('t.linkedJourneyId'),'sport');
+ a.run("var old=state.log[0];t.linkedJourneyId='';");assert.match(a.run('historyTaskContent(old)'),/每周运动/);assert.doesNotMatch(a.run('taskJourneyMeta(t)'),/agenda-journey-link/);
+});
+
+test('two-day interval task is visible as a journey association before completion and contributes actual minutes on each occurrence',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('每周中等强度运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:addPlanDays(d,-10),start:addPlanDays(d,-10),total:0},t={...quickTaskDraft('运动 30 分钟',30,'interval'),id:'exercise',repeat:'interval',intervalDays:2,intervalStart:addPlanDays(d,-8),done:'',linkedJourneyId:'sport'};state.log=[];state.journeys=[p];state.tasks=[t]");
+ assert.equal(a.run('journeyRecords(p).length'),0);assert.match(a.run('journeyWeekMarkup(p)'),/本周暂无记录 · 关联 1 项任务/);
+ a.run("journeyHistory('sport')");assert.match(a.run("el('modal').innerHTML"),/关联任务 · 1 项/);assert.match(a.run("el('modal').innerHTML"),/运动 30 分钟/);assert.match(a.run("el('modal').innerHTML"),/每隔 2 天/);
+ assert.equal(a.run('scheduledToday(t,addPlanDays(d,-1))'),false);assert.equal(a.run('scheduledToday(t,addPlanDays(d,-2))'),true);
+ assert.equal(a.run("complete('exercise',{minutes:25,energy:-2})"),true);
+ a.run("state.log[0].date=addPlanDays(d,-2);t.done=addPlanDays(d,-2)");
+ assert.equal(a.run("complete('exercise',{minutes:35,energy:-2})"),true);
+ assert.equal(a.run('journeyRecords(p).length'),2);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),60);
+ assert.equal(a.run("journeyRecords(p).every(r=>r.sourceType==='task')"),true);
+ a.run("t.linkedJourneyId=''");assert.equal(a.run('journeyLinkedTasks(p).length'),0);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),60);
 });
