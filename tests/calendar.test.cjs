@@ -4131,7 +4131,7 @@ test('elemental resonance excludes unknown, future and current days and requires
 test('living energy observations use subjective samples and include zero and mixed feedback honestly',()=>{
  const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [4,5,0].entries())state.log.push({type:'energy_event',id:'lv'+i,date:'2026-12-08',text:'散步',cat:3,energy});");
  const rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
- const e=rows.find(x=>x.kind==='能量节律');assert.ok(e);assert.match(e.body,/3 次主动反馈中，2 次/);assert.equal(e.evidence.length,3);
+ const e=rows.find(x=>x.kind==='能量节律');assert.ok(e);assert.match(e.body,/3 次主动反馈中，恢复 2 次、持平 1 次、消耗 0 次/);assert.equal(e.evidence.length,3);
 });
 
 test('journal imprints count each literal term once per note, support Chinese and English, and exclude saved reviews',()=>{
@@ -4930,4 +4930,13 @@ test('subjective energy insights distinguish equal averages, neutral feedback an
  const before=a.json('state'),groups=a.json("reviewEnergyAtlas(d,d,'subjective').map(g=>({name:g.name,average:g.average,...atlasFeedbackProfile(g)}))");
  const g=n=>groups.find(x=>x.name===n);assert.equal(g('阅读').average,g('社交').average);assert.equal(g('阅读').direction,'recovery');assert.equal(g('社交').direction,'mixed');assert.equal(g('午睡').direction,'neutral');assert.equal(g('散步').direction,'small');assert.equal(g('阅读').median,2);assert.equal(g('社交').recovery,3);
  a.run("energyAtlas('30days','all','average','subjective')");const h=a.run("el('modal').innerHTML"),main=h.slice(0,h.indexOf('<details class="journal-card atlas-more"'));assert.match(main,/变化不定/);assert.match(main,/恢复 50% · 3 次/);assert.match(main,/样本不足/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('living energy insight agrees with majority direction even when an extreme sample reverses the average',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [1,1,1,-20].entries())state.log.push({type:'energy_event',id:'major'+i,date:'2026-12-08',text:'阅读',energy})");
+ const before=a.json('state'),e=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13').find(x=>x.kind==='能量节律')");assert.match(e.title,/恢复/);assert.match(e.body,/3 次为恢复（75%）/);assert.match(e.body,/中位数/);assert.deepEqual(a.json('state'),before);
+});
+test('ledger insight excludes missing budget and empty days, includes current overdraft but not current low remaining',()=>{
+ const a=app();const x=a.json("energyTrendInsight([{day:'2026-12-10',known:true,entries:1,low:-2,raw:3,initial:30},{day:'2026-12-11',known:true,entries:0,low:0,raw:0,initial:30},{day:'2026-12-12',known:false,entries:1,low:-2,raw:0,initial:30},{day:'2026-12-13',known:true,entries:1,low:-1,raw:-1,initial:30},{day:'2026-12-14',known:true,entries:1,low:-1,raw:-1,initial:30}],'2026-12-13')");assert.equal(x.observed,2);assert.deepEqual(x.over,['2026-12-10','2026-12-13']);assert.equal(x.complete,1);assert.deepEqual(x.low,['2026-12-10']);
 });
