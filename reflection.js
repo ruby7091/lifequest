@@ -400,15 +400,28 @@ function imprintOpen(mode='month',origin='journal',metric='minutes'){
 function imprintBack(){if(imprintReturn){const {mode,metric}=imprintReturn;imprintReturn=null;periodReview(mode,metric,'overview')}else lifeJournal(lifeFilter,lifeJournalPeriod)}
 function imprintKeywordManage(mode='month',term='',tab='imprints'){
  const r=imprintData(mode),settings=imprintKeywordSettings(),selected=settings.hidden.includes(term)?'':term;
- const terms=[...new Set([selected,...r.current.ranked.map(w=>w.term),...r.prior.ranked.map(w=>w.term),...settings.custom].filter(Boolean))];
- const options='<option value="">新增关键词</option>'+terms.map(t=>'<option value="'+esc(t)+'" '+(t===selected?'selected':'')+'>'+esc(t)+'</option>').join('');
- const list=settings.custom.length?'<div class="imprint-managed-list">'+settings.custom.map(t=>'<div class="flex between"><span>'+esc(t)+' <small>自定义</small></span><button type="button" class="ghost" onclick="'+imprintAction('imprintKeywordRestore',mode,t,tab)+'">恢复默认</button></div>').join('')+'</div>':'';
- modal('关键词管理','<form id="imprint-keyword-form"><label class="field">原关键词<select name="old">'+options+'</select></label><label class="field">新关键词<input name="next" type="text" maxlength="30" value="'+esc(selected)+'" placeholder="例如：松弛感、自我接纳"></label><p class="muted">支持 2–12 个汉字或英文单词。修改适用于所有统计周期，关键词按手记原文匹配。</p><button class="primary full" type="submit">保存关键词</button><button type="button" class="ghost full" id="imprint-hide-term">移除原关键词</button></form>'+list+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',mode,tab)+'">返回</button>','journal-sheet');
- const f=el('imprint-keyword-form');
- f.onsubmit=e=>{e.preventDefault();const data=new FormData(f);if(imprintKeywordSave(data.get('old'),data.get('next'))){imprintReport(mode,tab);toast('关键词已更新')}else toast('请输入有效关键词')};
- el('imprint-hide-term').onclick=()=>{const data=new FormData(f);if(imprintKeywordSave(data.get('old'),'','hide')){imprintReport(mode,tab);toast('已移除关键词')}else toast('请先选择原关键词')};
+ const custom=new Set(settings.custom);
+ const detected=[...new Set([selected,...r.current.ranked.map(w=>w.term),...r.prior.ranked.map(w=>w.term)].filter(t=>t&&!custom.has(t)))];
+ const group=(label,terms)=>terms.length?'<optgroup label="'+label+'">'+terms.map(t=>'<option value="'+esc(t)+'"'+(t===selected?' selected':'')+'>'+esc(t)+'</option>').join('')+'</optgroup>':'';
+ const options='<option value="">新增关键词</option>'+group('自动提取',detected)+group('自定义词',settings.custom);
+ const actions='<div class="imprint-keyword-actions"><button type="button" class="ghost" id="imprint-hide-term">移除原关键词</button><button type="button" class="ghost" id="imprint-restore-term"'+(custom.has(selected)?'':' hidden')+'>恢复默认</button></div>';
+ modal('关键词管理','<form id="imprint-keyword-form"><label class="field">原关键词<select id="imprint-keyword-selection" name="old">'+options+'</select></label><label class="field">新关键词<input name="next" type="text" maxlength="30" value="'+esc(selected)+'" placeholder="例如：松弛感、自我接纳"></label><p class="muted">支持 2–12 个汉字或英文单词。修改适用于所有统计周期，关键词按手记原文匹配。</p><button class="primary full" type="submit">保存关键词</button>'+actions+'</form><button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',mode,tab)+'">返回</button>','journal-sheet');
+ const form=el('imprint-keyword-form'),selection=el('imprint-keyword-selection'),restore=el('imprint-restore-term');
+ selection.onchange=()=>{restore.hidden=!custom.has(selection.value)};
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(imprintKeywordSave(selection.value,new FormData(form).get('next'))){imprintReport(mode,tab);toast('关键词已更新')}
+  else toast('请输入有效关键词');
+ };
+ el('imprint-hide-term').onclick=()=>{
+  if(imprintKeywordSave(selection.value,'','hide')){imprintReport(mode,tab);toast('已移除关键词')}
+  else toast('请先选择原关键词');
+ };
+ restore.onclick=()=>{
+  const value=selection.value;
+  if(custom.has(value)&&imprintKeywordSave(value,'','restore'))imprintKeywordManage(mode,'',tab);
+ };
 }
-function imprintKeywordRestore(mode,term,tab='imprints'){if(imprintKeywordSave(term,'','restore'))imprintKeywordManage(mode,'',tab)}
 function imprintReport(mode='month',tab='imprints'){
  if(tab==='notes'){lifeJournal(lifeFilter,mode);return}
  if(!imprintTabs.some(x=>x[0]===tab))tab='imprints';

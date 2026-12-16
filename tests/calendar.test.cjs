@@ -4896,7 +4896,14 @@ test('manual imprint phrases support three or more characters, exact highlights,
  a.run("imprintKeywordManage('month','阅读')");
  const management=a.run("el('modal').innerHTML");
  assert.doesNotMatch(management,/阅读|已隐藏/);
+ assert.match(management,/<optgroup label="自定义词">/);
  assert.match(management,/<option value="自我接纳"/);
+ assert.match(management,/id="imprint-restore-term" hidden/);
+ assert.equal((management.match(/恢复默认/g)||[]).length,1);
+ a.run("el('imprint-keyword-selection').value='松弛感';el('imprint-keyword-selection').onchange()");
+ assert.equal(a.run("el('imprint-restore-term').hidden"),false);
+ a.run("el('imprint-keyword-selection').value='';el('imprint-keyword-selection').onchange()");
+ assert.equal(a.run("el('imprint-restore-term').hidden"),true);
  assert.match(management,/移除原关键词/);
 
  assert.equal(a.run("imprintKeywordSave('阅读','','restore')"),true);
@@ -4905,6 +4912,10 @@ test('manual imprint phrases support three or more characters, exact highlights,
  assert.deepEqual(a.json('state.lifeNotes'),before);
  const b=app(a.json('state'));assert.equal(b.run("imprintTerms('专注力').has('专注力')"),true);
  a.run("imprintKeywordManage('month','专注力')");assert.match(a.run("el('modal').innerHTML"),/保存关键词/);
+ assert.match(a.run("el('modal').innerHTML"),/id="imprint-restore-term">恢复默认/);
+ a.run("el('imprint-keyword-selection').value='松弛感';el('imprint-restore-term').onclick()");
+ assert.deepEqual(a.json('imprintKeywordSettings().custom'),['专注力','自我接纳']);
+
  a.run("imprintDetail('month','专注力')");assert.match(a.run("el('modal').innerHTML"),/修改关键词/);
 });
 test('cloud sizes use finer gradation with equal counts and preserve frequency order',()=>{
