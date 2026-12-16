@@ -1973,7 +1973,7 @@ test('rhythm status keeps historical adjustment and uses compact records after s
  assert.match(html,/rhythm-state-summary/);assert.doesNotMatch(html,/<details class="rhythm-state-advanced">|name="adjust"/);
  a.run('rhythmStateEdit()');const editing=a.run('rhythmView()');assert.match(editing,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(editing,/name="adjust"/);assert.match(editing,/旧版额外调整 \+3 EP/);a.run('rhythmStateCancel()');
  a.run('rhythmStateArchive()');const archived=a.run("el('modal').innerHTML");assert.match(archived,/class="journal-note">睡眠不错\n精神良好/);
- assert.match(archived,/当前 33 \/ 30 EP/);a.run('rhythmCycleArchive()');const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
+ assert.match(archived,/当前 33 \/ 30 EP/);a.run("rhythmCycleArchive('2026-11')");const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
  assert.doesNotMatch(html,/未填写感受/);
  assert.equal(a.run("saveRhythmDay({cap:20,initial:30,notes:'bad',season:'auto'})"),false);
  assert.equal(a.run('dayRecord().initial'),30);
@@ -4821,14 +4821,15 @@ test('season history exclusions and manual corrections are reversible and preser
  a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/四季月历/);
 });
 
-test('season calendar is directly accessible in cycle archive and energy report',()=>{
- const a=app();a.run("state.rhythm.cycle.enabled=true");
+test('cycle history opens as a month calendar with month-specific period records and direct report shortcut',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true;state.rhythm.starts=['2026-10-29','2026-11-25'];state.rhythm.ends={'2026-10-29':'2026-11-03','2026-11-25':'2026-11-29'}");
  const home=a.run('rhythmView()');assert.match(home,/四季能量规律/);assert.doesNotMatch(home,/四季历史管理/);
- a.run('rhythmCycleArchive()');const archive=a.run("el('modal').innerHTML");assert.match(archive,/四季月历/);assert.match(archive,/seasonHistoryReport\(energyNavState.innerDays,'all','cycle'\)/);
- a.run("seasonHistoryReport(90,'all','cycle')");assert.match(a.run("el('modal').innerHTML"),/onclick="rhythmCycleArchive\(\)"/);
- a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");
- assert.ok(html.indexOf('四季月历')<html.indexOf('四季能量状态'));assert.match(html,/class="season-detail-list"/);assert.doesNotMatch(html,/class="rhythm-weekday-table"/);assert.match(html,/暂无有效能量记录/);
+ a.run("rhythmCycleArchive('2026-11')");const archive=a.run("el('modal').innerHTML");assert.match(archive,/周期历史记录/);assert.match(archive,/class="season-history-grid"/);assert.match(archive,/本月经期起止记录/);assert.match(archive,/2026年10月29日/);assert.match(archive,/2026年11月25日/);assert.doesNotMatch(archive,/class="season-calendar-entry"/);
+ assert.equal(a.run('seasonCycleArchiveMonth'),'2026-11');
+ a.run("rhythmCycleArchive('2026-10')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/2026年11月25日/);
+ a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('四季月历')<html.indexOf('四季能量状态'));assert.match(html,/class="season-detail-list"/);assert.doesNotMatch(html,/class="rhythm-weekday-table"/);
 });
+
 
 
 test('season history monthly calendar aligns Monday-first dates and prevents editing today or the future',()=>{
