@@ -1124,11 +1124,12 @@ test('timeline-first home shows compact summaries and expands flexible tasks dir
  const before=a.json('state');a.run("todayPending()");const sheet=a.run('todayPendingSummary()');assert.match(sheet,/任务板/);assert.match(sheet,/taskCompletionForm\('flex'\)/);assert.match(sheet,/灵活 1/);assert.doesNotMatch(sheet,/today-pending-tabs/);
  assert.match(sheet,/aria-expanded="true"/);assert.equal(a.run("el('modal').innerHTML"),'');assert.ok(a.run('timelineHome()').indexOf('today-pending-panel')<a.run('timelineHome()').indexOf('id="today-journey-timeline"'));a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/aria-expanded="false"/);assert.doesNotMatch(a.run('todayPendingSummary()'),/taskCompletionForm/);assert.equal(a.run('homeMode'),'timeline');assert.deepEqual(a.json('state'),before);
 });
-test('themed date selector keeps native date input and return-to-today behavior',()=>{
- const a=app();const today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/type="date"/);assert.match(html,new RegExp('type="date" value="'+today+'"'));assert.doesNotMatch(html,/type="date" min=/);assert.doesNotMatch(html,/回到今天/);
- a.run('setPlanningDay(addPlanDays(date(),1))');assert.match(a.run('dateStrip()'),/回到今天/);assert.match(a.run('dateStrip()'),/aria-pressed="true"/);assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),1)'));
- a.run('setPlanningDay(date())');assert.equal(a.run('previewDay()'),today);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.planning-date \.planning-date-chip input\[type=date\]\{[^}]*opacity:0/);
+test('themed date selector opens a month grid and supports return-to-today',()=>{
+ const a=app(),today=a.run('date()'),html=a.run('dateStrip()');assert.match(html,/planning-date-chip/);assert.match(html,/aria-expanded="false"/);assert.doesNotMatch(html,/type="date"|回到今天|前七天|后七天/);
+ a.run('planningMonthToggle()');let open=a.run('dateStrip()');assert.match(open,/aria-expanded="true"/);assert.match(open,/id="planning-month"/);assert.match(open,new RegExp('aria-label="'+today+'" aria-current="date" aria-pressed="true"'));
+ a.run('planningMonthMove(-1)');assert.equal(a.run('planningMonthView'),a.run('planningMonthShift(date(),-1)'));a.run('planningMonthMove(1)');
+ a.run('planningMonthChoose(addPlanDays(date(),1))');assert.match(a.run('dateStrip()'),/回到今天/);assert.equal(a.run('planningMonthOpen'),false);assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),1)'));
+ a.run('planningMonthChoose(date())');assert.equal(a.run('previewDay()'),today);
 });
 
 test('element emoji extraction preserves complete clusters and plain labels fall back to line icons',()=>{
@@ -1382,7 +1383,7 @@ test('shop omits duplicate balance hero and keeps global wallet and virtual rewa
  const view=a.run('shopView()'),wallet=a.run("el('wallet').innerHTML");
  assert.doesNotMatch(view,/class="hero"|可用金币/);
  assert.match(view,/所有奖励均为自定义虚拟兑换券，不涉及真实付款。/);
- assert.match(view,/我的商品/);assert.match(view,/shop-redeem/);
+ assert.doesNotMatch(view,/我的商品/);assert.match(view,/aria-label="新建商品"/);assert.match(view,/shop-redeem/);
  assert.equal(wallet,a.run("resourceIcon('coin')+' 57'"));
  assert.equal(a.run('state.coins'),57);
 });
@@ -2676,7 +2677,7 @@ test('explicit energy behavior selections override name rules without duplicate 
 test('compact home calendar places week arrows around month picker and retains seven selectable days',()=>{
  const a=app(),html=a.run('dateStrip()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.doesNotMatch(html,/旅程日期/);assert.match(html,/\d{4}年\d{1,2}月/);
- assert.ok(html.indexOf('前七天')<html.indexOf('planning-date-chip'));assert.ok(html.indexOf('后七天')<html.indexOf('planning-week-nav'));
+ assert.doesNotMatch(html,/前七天|后七天/);assert.ok(html.indexOf('planning-date-chip')<html.indexOf('home-journey-switch-row'));assert.ok(html.indexOf('home-journey-switch-row')<html.indexOf('planning-week-nav'));
  assert.equal((html.match(/aria-pressed=/g)||[]).length,7);
  assert.match(css,/\.planning-date \.planning-week-nav\{display:block\}/);
  a.run('shiftPlanningWeek(1)');assert.match(a.run('dateStrip()'),/回到今天/);
@@ -5410,6 +5411,19 @@ test('primary page heading cleanup keeps only relevant balances and preserves to
  for(const [view,title] of [['tasksView','今日旅程'],['focusView','专注工坊'],['journeyView','我的旅程'],['rhythmView','身心节律'],['shopView','心愿商店'],['bagView','我的仓库'],['profileView','成长档案']]){
   const html=a.run(view+'()');assert.match(html,/class="page-heading /);assert.match(html,new RegExp('<h1>'+title+'</h1>'));assert.equal(html.includes('id="wallet"'),['shopView','bagView'].includes(view));assert.equal(html.includes('id="focus-tomato-wallet"'),view==='focusView');assert.equal(html.includes('id="drive-indicator"'),view==='tasksView');
  }
- const home=a.run('tasksView()');assert.match(home,/home-journey-switch-row[\s\S]*?role="switch"/);assert.ok(home.indexOf('home-journey-switch-row')<home.indexOf('class="planning-date"'));assert.ok(home.includes(a.run('dateStrip()')));
+ const home=a.run('tasksView()');assert.match(home,/home-journey-switch-row[\s\S]*?role="switch"/);assert.ok(home.indexOf('home-journey-switch-row')>home.indexOf('class="planning-date"'));assert.ok(home.includes(a.run('dateStrip()')));
  assert.match(a.run('focusView()'),/focusArchive\(\)/);a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/driveView\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
+});
+
+test('week swipe preserves rolling date navigation without treating vertical scroll as a swipe',()=>{
+ const a=app(),before=a.json('state'),day=a.run('date()');
+ a.run("planningWeekDown({pointerId:1,clientX:160,clientY:100,button:0});planningWeekUp({pointerId:1,clientX:60,clientY:105})");assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),7)'));
+ a.run("planningWeekSelect(date())");assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),7)'));
+ a.run("planningWeekDown({pointerId:2,clientX:60,clientY:100});planningWeekUp({pointerId:2,clientX:110,clientY:200})");assert.equal(a.run('previewDay()'),a.run('addPlanDays(date(),7)'));
+ a.run("planningWeekDown({pointerId:3,clientX:60,clientY:100});planningWeekUp({pointerId:3,clientX:160,clientY:105})");assert.equal(a.run('previewDay()'),day);
+ assert.deepEqual(a.json('state'),before);
+});
+test('reward classification row keeps add action only in shop and preserves product grid',()=>{
+ const a=app();let html=a.run('rewardView()');assert.match(html,/reward-page-tabs"><div class="reward-header-tabs"[\s\S]*?aria-label="新建商品"[\s\S]*?class="two shopgrid"/);assert.doesNotMatch(html,/我的商品/);
+ a.run("chooseRewardTab('bag')");html=a.run('rewardView()');assert.doesNotMatch(html,/aria-label="新建商品"/);assert.match(html,/可用物品/);
 });
