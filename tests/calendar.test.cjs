@@ -5036,3 +5036,16 @@ test('unified activity archive shares navigation, keeps source records and filte
  a.run('focusPatternReport()');assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="focusPatternReport\(\)">专注规律/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('period ledger groups each day without changing calibration or same-time ordering, and never caches stale records',()=>{
+ const a=app();a.run("var today=date(),y=addPlanDays(today,-1),at=+new Date(today+'T09:00:00');state.rhythm.days[today]={initial:30,cap:50,adjust:0};state.rhythm.days[y]={initial:25,cap:50,adjust:0};state.log=[{id:'c',type:'energy_calibration',date:today,time:at,energy:0,calibrationTarget:20},{id:'a',type:'energy_event',date:today,time:at,energy:-5,text:'上课'},{id:'y',type:'energy_event',date:y,energy:3,text:'休息'}]");
+ const before=a.json('state');assert.deepEqual(a.json("reflectLogsByDay(state.log).get(today).map(x=>x.id)"),['c','a']);
+ let expected=a.json("reflectEnergyDay(today,state.log)"),actual=a.json("reviewData('week').daily.find(x=>x.day===today)");delete actual.minutes;assert.deepEqual(actual,expected);
+ assert.deepEqual(a.json("energyToday(energyLedgerOrder(today),plannedActivities())"),a.json("energyToday()"));
+ assert.deepEqual(a.json("lifeEntries(y,today)"),a.json("lifeEntries().filter(n=>reflectIn(n.day,y,today))"));
+ assert.deepEqual(a.json('state'),before);a.run("state.log[1].energy=-10");assert.equal(a.run("reviewData('week').daily.find(x=>x.day===today).drain"),10);
+});
+test('journey reference avoids scanning history when neither risk nor a selected goal is relevant',()=>{
+ const a=app();a.run("var e={raw:26,initial:30,forecastPoints:[25],unknown:0};state.elementVitalityGoals=[0,0,0,0,0,0,0];var savedChosen=dailyChosen,savedJourney=dailyJourney,savedAtlas=reviewEnergyAtlas,savedVitality=vitalityData;dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});reviewEnergyAtlas=()=>{throw Error('unneeded atlas')};vitalityData=()=>{throw Error('unneeded vitality')}");
+ try{assert.equal(a.run("journeyReferenceMarkup(e,{mode:1},[])"),'');assert.equal(a.run("journeyReferenceEligibility(e,[],1).recovery"),false);assert.equal(a.run("journeyReferenceEligibility({...e,raw:5},[],1).recovery"),true)}finally{a.run("dailyChosen=savedChosen;dailyJourney=savedJourney;reviewEnergyAtlas=savedAtlas;vitalityData=savedVitality")}
+});

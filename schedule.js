@@ -299,12 +299,17 @@ function journeyReferenceSeasonEvidence(group,season,today,phaseFor=patternInner
  const p=atlasFeedbackProfile({samples}),days=new Set(samples.map(s=>s.day)).size;
  return p.count>=8&&days>=3?{count:p.count,recovery:p.recovery,drain:p.drain,neutral:p.neutral,days}:null;
 }
+function journeyReferenceEligibility(e,plans,mode){
+ if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return {recovery:false,goal:false};
+ const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
+ return {recovery:e.raw<0||low||forecastRisk||mode>=2,goal:!e.unknown&&!forecastRisk&&!low&&e.raw>=e.initial*.6&&plans.length<=2&&(mode===0||mode===1)};
+}
 function journeyReferenceData(e,plans,profiles,mode,context={}){
  if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return null;
  const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
- const candidates=profiles.map(g=>({g,p:atlasFeedbackProfile(g)})).filter(({g,p})=>p.direction==='recovery'&&p.count>=8&&p.median>0&&new Set(g.samples.map(s=>s.day)).size>=3).sort((a,b)=>b.p.recovery/b.p.count-a.p.recovery/a.p.count||b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN')).slice(0,2);
+ const eligibility=journeyReferenceEligibility(e,plans,mode),candidates=(eligibility.recovery?profiles:[]).map(g=>({g,p:atlasFeedbackProfile(g)})).filter(({g,p})=>p.direction==='recovery'&&p.count>=8&&p.median>0&&new Set(g.samples.map(s=>s.day)).size>=3).sort((a,b)=>b.p.recovery/b.p.count-a.p.recovery/a.p.count||b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN')).slice(0,2);
  const count=plans.length,unknown=e.unknown||0;
- const goalAllowed=!unknown&&!forecastRisk&&!low&&e.raw>=e.initial*.6&&count<=2&&(mode===0||mode===1);
+ const goalAllowed=eligibility.goal;
  const goal=goalAllowed?context.goal||null:null;
  let summary='',basis='';
  if(e.raw<0||forecastRisk||low||mode===3){
@@ -317,10 +322,11 @@ function journeyReferenceData(e,plans,profiles,mode,context={}){
 }
 let journeyReferenceOpen=false,journeyReferenceDay='';
 function rememberJourneyReference(node){if(node.isConnected){journeyReferenceOpen=node.open;journeyReferenceDay=date()}}
-function journeyReferenceMarkup(e,d){
+function journeyReferenceMarkup(e,d,plans=null){
  if(previewDay()!==date()||!dailyChosen()||!dailyJourney().wake||dailyJourney().sleep)return '';
- const today=date(),from=jfrom(jord(today)-30),to=jfrom(jord(today)-1),profiles=reviewEnergyAtlas(from,to,'subjective'),plans=plannedActivities();
- const week=vitalityData({from:bweek(today),to:today},today),goal=journeyReferenceGoal(week.rows,vitalityGoals(),plans,today),phase=patternInnerPhase(today,today);
+ const today=date();plans=plans??plannedActivities();const eligibility=journeyReferenceEligibility(e,plans,d.mode),goals=vitalityGoals(),needGoal=eligibility.goal&&goals.some(v=>v>0);
+ if(!eligibility.recovery&&!needGoal)return '';
+ const profiles=eligibility.recovery?reviewEnergyAtlas(jfrom(jord(today)-30),jfrom(jord(today)-1),'subjective'):[],goal=needGoal?journeyReferenceGoal(vitalityData({from:bweek(today),to:today},today).rows,goals,plans,today):null,phase=profiles.length?patternInnerPhase(today,today):null;
  const r=journeyReferenceData(e,plans,profiles,d.mode,{goal,seasonEvidence:g=>journeyReferenceSeasonEvidence(g,phase?.i,today)});
 
  if(!r)return '';
@@ -329,7 +335,7 @@ function journeyReferenceMarkup(e,d){
 }
 let homeEnergyExpanded=false;
 function rememberHomeEnergy(node){if(node.isConnected)homeEnergyExpanded=node.open}
-function compactHomeEnergy(active,n,earned){let e=energyToday(),d=dayRecord(),risk=Math.min(e.raw,...e.forecastPoints)<0;return '<section class="home-energy-compact"><details class="home-energy-details" '+(homeEnergyExpanded?'open ':'')+'ontoggle="rememberHomeEnergy(this)"><summary><span class="home-energy-main">'+resourceIcon('ep')+' <strong>'+e.remaining+'</strong><small> / '+e.initial+' EP</small></span><button type="button" class="ghost energy-event-quick" aria-label="记录能量变化" onclick="event.preventDefault();event.stopPropagation();energyEventForm()">±</button><span class="home-energy-caret" aria-hidden="true">›</span>'+(e.raw<0?'<span class="home-energy-alert">今日实际能量已超支。</span>':'')+'</summary><div class="home-energy-detail"><div class="bar"><span style="width:'+dailyEnergyPercent(e)+'%"></span></div><div class="flex between"><small>'+dailyIcons[d.mode]+' '+dailyModes[d.mode]+'状态 · 今日任务 '+n+'/'+active.length+'</small><small>'+resourceIcon('coin')+' +'+earned+'</small></div><div class="home-energy-actions"><button type="button" class="ghost" onclick="dailyModeForm()">调整状态</button><button type="button" class="ghost" onclick="energyCalibrationForm()">校准能量</button><button type="button" class="ghost" onclick="switchPage(\'rhythm\')">能量与节律 ›</button></div>'+'</div></details></section>'+journeyReferenceMarkup(e,d)}
+function compactHomeEnergy(active,n,earned){let plans=plannedActivities(),e=energyToday(null,plans),d=dayRecord();return '<section class="home-energy-compact"><details class="home-energy-details" '+(homeEnergyExpanded?'open ':'')+'ontoggle="rememberHomeEnergy(this)"><summary><span class="home-energy-main">'+resourceIcon('ep')+' <strong>'+e.remaining+'</strong><small> / '+e.initial+' EP</small></span><button type="button" class="ghost energy-event-quick" aria-label="记录能量变化" onclick="event.preventDefault();event.stopPropagation();energyEventForm()">±</button><span class="home-energy-caret" aria-hidden="true">›</span>'+(e.raw<0?'<span class="home-energy-alert">今日实际能量已超支。</span>':'')+'</summary><div class="home-energy-detail"><div class="bar"><span style="width:'+dailyEnergyPercent(e)+'%"></span></div><div class="flex between"><small>'+dailyIcons[d.mode]+' '+dailyModes[d.mode]+'状态 · 今日任务 '+n+'/'+active.length+'</small><small>'+resourceIcon('coin')+' +'+earned+'</small></div><div class="home-energy-actions"><button type="button" class="ghost" onclick="dailyModeForm()">调整状态</button><button type="button" class="ghost" onclick="energyCalibrationForm()">校准能量</button><button type="button" class="ghost" onclick="switchPage(\'rhythm\')">能量与节律 ›</button></div>'+'</div></details></section>'+journeyReferenceMarkup(e,d,plans)}
 
 /* V0.11: capture and planning are independent; null duration is not zero. */
 function validTaskMinutes(v){return v===null||v===undefined||Number.isInteger(v)&&v>=0&&v<=1440}
