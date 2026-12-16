@@ -1365,8 +1365,8 @@ test('rhythm retains shared EP crystal and reflection menu has seven distinct ou
  const a=app(),ep=a.run("resourceIcon('ep')"),rhythm=a.run('rhythmCard()'),history=a.run('reflectionLinks()');
  assert.match(ep,/class="resource-icon resource-ep"/);assert.match(ep,/#B9ABD1/);
  assert.ok(rhythm.includes('<strong>'+ep+' 今日能量</strong>'));
- assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','atlas','journal','behavior','tasks','focus','rewards']);
- assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,7);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,7);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
+ assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','portrait','atlas','journal','behavior','tasks','focus','rewards']);
+ assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,8);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,8);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
  assert.ok(!rhythm.includes('⚡ 今日能量'));assert.ok(!history.includes('<span>⚡</span>'));
 });
 
@@ -2111,7 +2111,7 @@ test('completion feeling grid groups recovery and neutral on left, drain on righ
 });
 
 
-test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','energyAtlas()','lifeJournal()',"openBehaviorFrom('profile')",'taskArchive()','focusArchive()','rewardLedger()'])assert.ok(html.includes('onclick="'+fn+'"'));});
+test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','monthlyLifePortrait()','energyAtlas()','lifeJournal()',"openBehaviorFrom('profile')",'taskArchive()','focusArchive()','rewardLedger()'])assert.ok(html.includes('onclick="'+fn+'"'));});
 
 
 test('decimal precision agrees across task feedback and manual energy events, preserves point values and stored history',()=>{
@@ -3843,10 +3843,10 @@ test('energy findings respect selected direction while preserving the full perio
 
 test('profile review presents seven equally structured single-line destinations with unique icons',()=>{
  const a=app(),before=a.json('state'),html=a.run("profileView('review')"),menu=a.run('reflectionLinks()');
- assert.equal((menu.match(/<button type="button" onclick=/g)||[]).length,7);
- assert.equal((menu.match(/<div><strong>[^<]+<\/strong><\/div><b>›<\/b><\/button>/g)||[]).length,7);
+ assert.equal((menu.match(/<button type="button" onclick=/g)||[]).length,8);
+ assert.equal((menu.match(/<div><strong>[^<]+<\/strong><\/div><b>›<\/b><\/button>/g)||[]).length,8);
  assert.doesNotMatch(menu,/<small>/);assert.doesNotMatch(html,/profile-record-links/);
- assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,7);
+ assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,8);
  assert.deepEqual(a.json('state'),before);
 });
 
@@ -4979,5 +4979,16 @@ test('monthly life portrait entry preserves review navigation and displays empty
 
 
 test('yearly life portrait counts actual dates across months, excludes future months and preserves monthly navigation',()=>{
- const a=app();a.run("var year=date().slice(0,4),start=year+'-01-01';state.log=[{id:'yr1',type:'task',taskId:'t',date:start,text:'阅读',cat:4,minutes:60,note:'阅读'},{id:'yr2',type:'focus',taskId:'t',date:start,focusTitle:'阅读',cat:4,minutes:60},{id:'yr3',type:'task',date:year+'-02-01',text:'未来或次月',cat:1,minutes:20}];state.journeys=[];state.behaviors=[];state.lifeNotes=[];state.periodReviews=[];");const before=a.json('state'),p=a.json("yearlyLifePortraitData(year,year+'-01-15')");assert.equal(p.totalMinutes,60);assert.equal(p.recordDays,1);assert.equal(p.months[0].days,1);assert.equal(p.months[1].future,true);assert.equal(p.months[1].days,0);assert.equal(p.notes.length,1);assert.equal(a.run("yearlyLifePortraitData(String(Number(year)+1))"),null);a.run("yearlyLifePortrait(year)");const h=a.run("el('modal').innerHTML");assert.match(h,/life-portrait-book/);assert.match(h,/life-year-months/);const hit=h.match(/class="life-year-month" onclick="recordTraceInvoke\((\d+)\)" aria-label="1月/);assert.ok(hit);assert.equal(a.run('recordTraceInvoke('+hit[1]+')'),true);const month=a.run("el('modal').innerHTML");assert.match(month,/月度生命图谱/);assert.match(month,/life-portrait-book/);assert.match(month,/monthly-life-elements/);assert.match(month,/life-portrait-activity/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/年度生命图谱/);assert.deepEqual(a.json('state'),before);
+ const a=app();a.run("var year=date().slice(0,4),start=year+'-01-01';state.log=[{id:'yr1',type:'task',taskId:'t',date:start,text:'阅读',cat:4,minutes:60,note:'阅读'},{id:'yr2',type:'focus',taskId:'t',date:start,focusTitle:'阅读',cat:4,minutes:60},{id:'yr3',type:'task',date:year+'-02-01',text:'未来或次月',cat:1,minutes:20}];state.journeys=[];state.behaviors=[];state.lifeNotes=[];state.periodReviews=[];");const before=a.json('state'),p=a.json("yearlyLifePortraitData(year,year+'-01-15')");assert.equal(p.totalMinutes,60);assert.equal(p.recordDays,1);assert.equal(p.months[0].days,1);assert.equal(p.months[1].future,true);assert.equal(p.months[1].days,0);assert.equal(p.notes.length,1);assert.equal(a.run("yearlyLifePortraitData(String(Number(year)+1))"),null);a.run("yearlyLifePortrait(year)");const h=a.run("el('modal').innerHTML");assert.match(h,/life-portrait-book/);assert.match(h,/life-year-months/);const hit=h.match(/class="life-year-month" onclick="recordTraceInvoke\((\d+)\)" aria-label="1月/);assert.ok(hit);assert.equal(a.run('recordTraceInvoke('+hit[1]+')'),true);const month=a.run("el('modal').innerHTML");assert.match(month,/月度生命图谱/);assert.match(month,/life-portrait-book/);assert.match(month,/monthly-life-elements/);assert.doesNotMatch(month,/life-portrait-activity/);assert.match(month,/珍藏的瞬间/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/年度生命图谱/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('life portrait is a first-level review destination and month-year tabs stay above the album',()=>{
+ const a=app(),before=a.json('state');const menu=a.run('reflectionLinks()');assert.match(menu,/onclick="monthlyLifePortrait\(\)"[\s\S]*?<strong>生命图谱<\/strong>/);a.run('monthlyLifePortrait()');let h=a.run("el('modal').innerHTML");assert.ok(h.indexOf('life-portrait-tabs')<h.indexOf('life-portrait-book'));assert.match(h,/lifePortraitSwitchToYear/);a.run("lifePortraitSwitchToYear(date().slice(0,7)+'-01')");h=a.run("el('modal').innerHTML");assert.match(h,/年度生命图谱/);assert.match(h,/life-portrait-tabs/);assert.deepEqual(a.json('state'),before);
+});
+
+
+test('treasured memories store original references, update with edits and never auto-select recent notes',()=>{
+ const a=app();a.run("var day=date(),start=day.slice(0,7)+'-01';state.log=[];state.behaviors=[];state.journeys=[];state.periodReviews=[];state.lifeNotes=[{id:'note1',day,title:'小事',note:'原始手记',tags:[],cat:null},{id:'note2',day,title:'另一件事',note:'未选中的手记',tags:[],cat:null}];delete state.lifeTreasureRefs;");
+ assert.equal(a.run("monthlyLifePortraitData(start).treasured.length"),0);assert.equal(a.run("lifeTreasureSet({type:'personal',id:'note1',parent:''},true)"),true);assert.equal(a.run("lifeTreasureSet({type:'personal',id:'note1',parent:''},true)"),true);assert.deepEqual(a.json('state.lifeTreasureRefs'),[{type:'personal',id:'note1',parent:''}]);a.run("state.lifeNotes[0].note='修改后的手记';monthlyLifePortrait(start)");let html=a.run("el('modal').innerHTML");assert.match(html,/珍藏的瞬间/);assert.match(html,/修改后的手记/);assert.match(html,/从本月手记中珍藏/);assert.doesNotMatch(html,/life-portrait-activity/);assert.equal(a.run("monthlyLifePortraitData(start).treasured[0].note"),'修改后的手记');assert.equal(a.run("lifeTreasureSet({type:'personal',id:'missing',parent:''},true)"),false);assert.equal(a.run("lifeTreasureSet({type:'personal',id:'note1',parent:''},false)"),true);assert.equal(a.run('state.lifeNotes.length'),2);assert.equal(a.run("monthlyLifePortraitData(start).treasured.length"),0);assert.equal(a.run("lifeTreasureClean([{type:'bad',id:'a'},{type:'personal',id:'note1'},{type:'personal',id:'note1'}]).length"),1);
 });
