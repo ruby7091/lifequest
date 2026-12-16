@@ -6,7 +6,7 @@ const source=fs.readFileSync(require.resolve('../reflection.js'),'utf8');
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const fixture=()=>{
  const state={cats:['金 · 工作','木 · 创造','水 · 身心','火 · 活力','土 · 积淀','暗 · 独处','混沌 · 探索'],log:[],journeys:[],behaviors:[],xp:0,coins:0};
- const ctx=vm.createContext({state,date:()=> '2026-12-10',jord:d=>typeof d==='string'?Date.parse(d+'T00:00:00Z')/86400000:NaN,jfrom:n=>new Date(n*86400000).toISOString().slice(0,10),energyEventDuration:l=>l.minutes||null,esc:s=>String(s),save:()=>true});
+ const ctx=vm.createContext({state,date:()=> '2026-12-10',jord:d=>typeof d==='string'?Date.parse(d+'T00:00:00Z')/86400000:NaN,jfrom:n=>new Date(n*86400000).toISOString().slice(0,10),energyEventDuration:l=>l.minutes||null,energyEventStart:l=>l.energyStartedAt??null,recordedActual:l=>l.actualPlacement??null,focusRecordTitle:l=>l.focusTitle||l.text||'专注',esc:s=>String(s),save:()=>true});
  vm.runInContext(source.slice(source.indexOf('const reflectColors'),source.indexOf('function reflectElements(')),ctx);
  vm.runInContext(source.slice(source.indexOf('function vitalityGoals('),source.indexOf('function periodReview(')),ctx);
  return {state,ctx,run:s=>vm.runInContext(s,ctx),json:s=>JSON.parse(JSON.stringify(vm.runInContext(s,ctx)))};
