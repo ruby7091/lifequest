@@ -4940,3 +4940,8 @@ test('living energy insight agrees with majority direction even when an extreme 
 test('ledger insight excludes missing budget and empty days, includes current overdraft but not current low remaining',()=>{
  const a=app();const x=a.json("energyTrendInsight([{day:'2026-12-10',known:true,entries:1,low:-2,raw:3,initial:30},{day:'2026-12-11',known:true,entries:0,low:0,raw:0,initial:30},{day:'2026-12-12',known:false,entries:1,low:-2,raw:0,initial:30},{day:'2026-12-13',known:true,entries:1,low:-1,raw:-1,initial:30},{day:'2026-12-14',known:true,entries:1,low:-1,raw:-1,initial:30}],'2026-12-13')");assert.equal(x.observed,2);assert.deepEqual(x.over,['2026-12-10','2026-12-13']);assert.equal(x.complete,1);assert.deepEqual(x.low,['2026-12-10']);
 });
+
+
+test('journey reference requires meaningful conditions and sufficient subjective recovery records without changing state',()=>{
+ const a=app();const before=a.json('state');a.run("var e={raw:7,initial:30,forecastPoints:[2,-1],unknown:1},p=[{},{}],g={name:'阅读',samples:Array.from({length:8},(_,i)=>({energy:i===0?-1:2,day:'2026-12-'+(10+i%3) }))};");const r=a.json('journeyReferenceData(e,p,[g],1)');assert.equal(r.count,2);assert.equal(r.unknown,1);assert.equal(r.candidates[0].recovery,7);assert.equal(r.candidates[0].days,3);assert.equal(a.run("journeyReferenceData({...e,raw:22,forecastPoints:[20]},p,[g],1)"),null);assert.equal(a.run("journeyReferenceData(e,p,[{...g,samples:g.samples.slice(0,3)}],1).candidates.length"),0);assert.equal(a.run("journeyReferenceData(e,p,[{...g,samples:g.samples.map(s=>({...s,day:'2026-12-10'}))}],1).candidates.length"),0);assert.deepEqual(a.json('state'),before);
+});
