@@ -981,18 +981,28 @@ function rhythmWeekdayInsight(weekdays){
 function rhythmKindTabs(kind){
  return reportSegments([['outer','外在节律'],['inner','内在节律']],kind,v=>v==='inner'?'innerRhythmReport(energyNavState.innerDays)':'rhythmPatternReport(energyNavState.rhythm)','report-filters');
 }
+function innerRhythmChart(groups,flow=false){
+ const series=flow?[{key:'recovery',count:'activityCount',label:'平均恢复',color:'#8da584',sign:1},{key:'drain',count:'activityCount',label:'平均消耗',color:'#bd826c',sign:-1}]:[{key:'initial',count:'initialCount',label:'平均起始',color:'#8da584',sign:1},{key:'end',count:'endCount',label:'平均记录剩余',color:'#bd9457',sign:1}];
+ const value=(g,k)=>g[k.count]>=patternMinimum&&Number.isFinite(g[k.key])?g[k.key]*k.sign:null;
+ const values=groups.flatMap(g=>series.map(k=>value(g,k))).filter(Number.isFinite);
+ if(!values.length)return '<p class="muted">样本不足，暂无可绘制数据。</p>';
+ const min=Math.min(0,...values),max=Math.max(1,...values),left=34,right=310,top=22,bottom=140,step=(right-left)/groups.length,y=v=>top+(max-v)/(max-min)*(bottom-top),zero=y(0);
+ const grid=[min,0,max].filter((v,i,a)=>a.indexOf(v)===i).map(v=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" opacity="'+(v===0?.3:.1)+'"/><text x="28" y="'+(y(v)+3)+'" text-anchor="end" font-size="9" fill="currentColor">'+jf(v)+'</text>').join('');
+ const bars=groups.map((g,i)=>{const x=left+(i+.5)*step;return series.map((k,j)=>{const v=value(g,k);if(v===null)return '';const w=18,cx=x+(j?11:-11),yy=y(v);return '<rect x="'+(cx-w/2)+'" y="'+Math.min(yy,zero)+'" width="'+w+'" height="'+Math.max(1,Math.abs(yy-zero))+'" rx="3" fill="'+k.color+'"><title>'+esc(g.label+' · '+k.label+' '+jf(v)+' EP · '+g[k.count]+' 天')+'</title></rect><text x="'+cx+'" y="'+(v<0?yy+12:yy-5)+'" font-size="10" text-anchor="middle" fill="currentColor">'+esc(jf(v))+'</text>'}).join('')+'<text x="'+x+'" y="166" text-anchor="middle" font-size="12" fill="currentColor">'+esc(g.label)+'</text>'}).join('');
+ return '<svg class="pattern-report-chart" viewBox="0 0 324 178" role="img" aria-label="'+(flow?'四季能量收支':'四季能量状态')+'，样本不足留空">'+grid+bars+'</svg><div class="pattern-legend">'+series.map(k=>'<span><i style="background:'+k.color+'"></i>'+k.label+'</span>').join('')+'</div>';
+}
 function innerRhythmReport(days=90){
  const r=patternInnerRhythm(days);energyNavState.innerDays=r.days;energyNavState.rhythmKind='inner';
  const labels=['平均起始','平均记录剩余','平均活动消耗','平均活动恢复'],metrics=['initial','end','drain','recovery'],counts=['initialCount','endCount','activityCount','activityCount'];
  const groups=r.groups.map(g=>({...g,label:seasonInfo[g.i][1].replace('内在',''),color:seasonInfo[g.i][3]}));
  const ordered=[1,2,3,0].map(i=>groups[i]);
  const head=patternEnergyTabs('rhythm')+rhythmKindTabs('inner')+reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'innerRhythmReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
- const chart=patternRhythmChart(ordered.map(g=>({...g,initial:g.initialCount>=patternMinimum?g.initial:null,end:g.endCount>=patternMinimum?g.end:null})),false,'四季平均能量');
+ const chart=innerRhythmChart(ordered),flow=innerRhythmChart(ordered,true);
  const fmt=(g,k,n)=>g[n]<patternMinimum?'样本不足':patternValue(g[k],' EP');
  const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天估算</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
  const table='<div style="overflow-x:auto"><table class="rhythm-weekday-table"><thead><tr><th>四季</th>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
  const note='<p class="muted">经期以实际开始和结束记录为准；其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。缺少结束记录或超过预计周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。账面能量不代表生理测量，差异不等于因果。'+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
- modal('个人能量图谱',head+patternSection('四季能量规律',chart+table+note,'EP'),'atlas-report-sheet');
+ modal('个人能量图谱',head+patternSection('四季能量规律', '<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+table+'</details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
 }
 function rhythmPatternReport(days=30){
  energyNavState.rhythmKind='outer';
