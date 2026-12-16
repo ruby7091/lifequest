@@ -4792,6 +4792,6 @@ test('inner rhythm charts show signed activity flows and hide insufficient sampl
  const a=app();
  a.run("var seasonGroups=[{label:'春',initial:30,end:10,recovery:4,drain:9,initialCount:3,endCount:3,activityCount:3},{label:'夏',initial:40,end:20,recovery:8,drain:7,initialCount:1,endCount:1,activityCount:1}]");
  const h=a.run('innerRhythmChart(seasonGroups,true)');assert.match(h,/四季能量收支/);assert.match(h,/春 · 平均消耗 -9 EP/);assert.match(h,/春 · 平均恢复 4 EP/);assert.doesNotMatch(h,/夏 · 平均恢复/);
- assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
+ assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);const stateChart=a.run('innerRhythmChart(seasonGroups)');assert.match(stateChart,/fill="#7e9d73" fill-opacity="1"/);assert.match(stateChart,/fill="#7e9d73" fill-opacity="0.42"/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
  a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.match(html,/<h4>四季能量状态<\/h4>/);assert.match(html,/<h4>四季能量收支<\/h4>/);assert.match(html,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
 });
