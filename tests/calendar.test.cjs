@@ -4265,9 +4265,9 @@ test('review activity groups merge exact names, count point records, and preserv
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00');state.tasks=[];state.journeys=[];state.behaviors=[];state.log=[{id:'course',type:'task',text:'上课',cat:0,date:d,minutes:180,actualPlacement:{start:at('09:00'),end:at('12:00'),kind:'actual'}},{id:'commute1',type:'energy_event',text:'通勤',date:d,energy:-3,energyStartedAt:at('11:50'),time:at('12:10')},{id:'commute2',type:'energy_event',text:'通勤',date:d,energy:-3,energyStartedAt:at('12:20'),time:at('12:33')},{id:'point',type:'energy_event',text:'通勤',date:d,energy:-1,time:at('13:00')},{id:'rest',type:'energy_event',text:'休息',date:d,cat:2,energy:3,energyStartedAt:at('10:00'),time:at('10:20')},{id:'restOverlap',type:'energy_event',text:'休息',date:d,cat:2,energy:2,energyStartedAt:at('10:10'),time:at('10:30')},{id:'other',type:'energy_event',text:'上班通勤',date:d,energy:-1,energyStartedAt:at('12:40'),time:at('12:45')}];");
  const before=a.json('state');a.run("var clock=Date.now;Date.now=()=>at('23:59')");
  try{
-  const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,208);assert.equal(r.values[0].minutes,150);assert.equal(r.values[2].minutes,30);assert.equal(r.values[7].minutes,28);
+  const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,208);assert.equal(r.values[0].minutes,180);assert.equal(r.values[2].minutes,0);assert.equal(r.values[7].minutes,28);
   const g=a.json("reviewActivityGroups(d,d,7)");assert.equal(g.length,2);assert.equal(g[0].name,'通勤');assert.equal(g[0].count,3);assert.equal(g[0].minutes,23);assert.equal(g[0].rawMinutes,33);assert.equal(g[0].records.filter(x=>x.rawMinutes===0).length,1);
-  const rest=a.json("reviewActivityGroups(d,d,2)")[0];assert.equal(rest.count,2);assert.equal(rest.minutes,30);assert.equal(rest.rawMinutes,40);
+  const rest=a.json("reviewActivityGroups(d,d,2)")[0];assert.equal(rest.count,2);assert.equal(rest.minutes,0);assert.equal(rest.rawMinutes,40);
   a.run("periodReview('week','minutes','effort')");let h=a.run("el('modal').innerHTML");assert.match(h,/未分类/);assert.match(h,/review-element-open/);
   a.run("reviewElementActivities('week','minutes',7)");h=a.run("el('modal').innerHTML");assert.match(h,/通勤/);assert.match(h,/3 次记录/);assert.match(h,/23 min/);assert.match(h,/原记录 33 min/);assert.match(h,/时间点/);assert.match(h,/返回投入/);
   assert.deepEqual(a.json('state'),before);
@@ -4288,3 +4288,8 @@ test('energy event element is optional, can be cleared, and does not alter energ
   const b=app(a.json('state'));assert.equal(b.run('reflectElements(date(),date()).values[7].minutes'),30);
  }finally{a.run("Date.now=clock")}
 });
+
+ test('review overlap preserves actual task attribution and marks conflicting uncovered slices',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'t',type:'task',cat:0,date:d,minutes:60,actualPlacement:{start:at('09:00'),end:at('10:00')}},{id:'a',type:'energy_event',text:'阅读',cat:4,date:d,energyStartedAt:at('09:50'),time:at('10:20')},{id:'b',type:'energy_event',text:'散步',cat:3,date:d,energyStartedAt:at('10:10'),time:at('10:30')}];");
+ try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,90);assert.equal(r.values[0].minutes,60);assert.equal(r.values[4].minutes,10);assert.equal(r.values[3].minutes,10);assert.equal(r.values[7].minutes,10);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);}finally{a.run('Date.now=clock')}
+ });
