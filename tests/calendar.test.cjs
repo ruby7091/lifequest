@@ -3771,7 +3771,7 @@ test('unified energy atlas exposes three sibling tabs, folds statistics and pres
  for(const label of ['活动图谱','能量节律','四季规律'])assert.ok(html.includes(label),label);
  a.run('energyReport(30)');html=a.run("el('modal').innerHTML");assert.match(html,/状态校准/);assert.doesNotMatch(html,/主要能量活动/);
  a.run('rhythmPatternReport(60)');html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/>节律发现</);assert.match(html,/逐日能量节律/);
- a.run("energyTabOpen('activity')");html=a.run("el('modal').innerHTML");assert.match(html,/aria-pressed="true" onclick="energyAtlas\('7days','all','total','subjective'\)"/);
+ a.run("energyTabOpen('activity')");html=a.run("el('modal').innerHTML");assert.match(html,/aria-pressed="true" onclick="energyAtlas\('30days','all','total','subjective'\)"/);
  assert.deepEqual(a.json('state'),before);
 });
 
@@ -4357,7 +4357,7 @@ test('review energy summary links to the very same date range in the detailed at
  a.run("periodReview('lastmonth','xp','rhythm')");let h=a.run("el('modal').innerHTML");
  assert.match(h,/energyReportForReview\('lastmonth','xp'\)/);assert.doesNotMatch(h,/class="reflect-line"/);
  a.run("energyReportForReview('lastmonth','xp')");h=a.run("el('modal').innerHTML");
- assert.ok(h.includes(a.run("reportDateRange(reviewPeriod('lastmonth'))")));assert.match(h,/periodReview\('lastmonth','xp','rhythm'\)/);
+ assert.ok(h.includes(a.run("reportDateRange(reviewPeriod('lastmonth'))")));assert.match(h,/data-return-review="lastmonth"/);a.run('energyBackToReview()');assert.match(a.run("el('modal').innerHTML"),/periodReview\('lastmonth','xp','rhythm'\)/);
  assert.deepEqual(a.json('state'),before);
 });
 
@@ -5059,4 +5059,32 @@ test('period ledger groups each day without changing calibration or same-time or
 test('journey reference avoids scanning history when neither risk nor a selected goal is relevant',()=>{
  const a=app();a.run("var e={raw:26,initial:30,forecastPoints:[25],unknown:0};state.elementVitalityGoals=[0,0,0,0,0,0,0];var savedChosen=dailyChosen,savedJourney=dailyJourney,savedAtlas=reviewEnergyAtlas,savedVitality=vitalityData;dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});reviewEnergyAtlas=()=>{throw Error('unneeded atlas')};vitalityData=()=>{throw Error('unneeded vitality')}");
  try{assert.equal(a.run("journeyReferenceMarkup(e,{mode:1},[])"),'');assert.equal(a.run("journeyReferenceEligibility(e,[],1).recovery"),false);assert.equal(a.run("journeyReferenceEligibility({...e,raw:5},[],1).recovery"),true)}finally{a.run("dailyChosen=savedChosen;dailyJourney=savedJourney;reviewEnergyAtlas=savedAtlas;vitalityData=savedVitality")}
+});
+
+
+test('neutral feedback is observed in atlas and rhythm, missing and calibration-only activity are not zero samples',()=>{
+ const a=app();a.run("var now=date(),day=n=>addPlanDays(now,-n),at=(d,h)=>+new Date(d+'T'+h+':00');state.rhythm.days={};for(let n=1;n<=5;n++){let d=day(n);state.rhythm.days[d]={initial:30,cap:50,adjust:0,checkedAt:at(d,'08:00')}}state.log=[{id:'neutral',type:'energy_event',date:day(1),text:'阅读',energy:0,time:at(day(1),'12:00')},{id:'missing',type:'focus',date:day(2),minutes:30,energy:null},{id:'cal',type:'energy_calibration',date:day(3),energy:0,calibrationTarget:30,time:at(day(3),'12:00')},{id:'zeroend',type:'energy_event',date:day(5),text:'备课',energy:-30,time:at(day(5),'12:00')}];state.behaviors=[{...bdefault(),id:'b1',name:'散步',entries:[{id:'b0',day:day(4),count:1,minutes:10,energy:0},{id:'b2',day:day(2),count:1,minutes:10,energy:null}]}]");
+ const before=a.json('state'),r=a.json('patternRhythm(7)'),rows=Object.fromEntries(r.rows.map(x=>[x.day,x]));
+ const get=n=>rows[a.run('day('+n+')')];
+ assert.equal(get(1).endValue,30);assert.equal(get(1).neutral,1);assert.equal(get(1).activityEntries,1);
+ assert.equal(get(2).endValue,null);assert.equal(get(2).entries,0);assert.equal(get(2).activityEntries,0);
+ assert.equal(get(3).endValue,30);assert.equal(get(3).activityEntries,0);assert.equal(get(3).neutral,0);
+ assert.equal(get(4).endValue,30);assert.equal(get(4).neutral,1);assert.equal(get(5).endValue,0);
+ assert.equal(a.run('reflectEnergy(7).rows.find(x=>x.day===day(1)).entries'),1);
+ assert.equal(a.run('reflectEnergy(7).sources.length'),1);
+ assert.equal(a.run("reviewEnergySamples(day(5),now).filter(x=>x.energy===0).length"),2);
+ assert.equal(a.run("reviewEnergyText(undefined)"),'—');
+ a.run('rhythmPatternReport(7)');assert.match(a.run("el('modal').innerHTML"),/持平 1 次/);assert.match(a.run("el('modal').innerHTML"),/暂无活动能量记录/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('energy navigation keeps the exact review range and origin through tabs, filters, details and return',()=>{
+ const a=app();a.run("var p=reviewPeriod('lastmonth'),d=p.from;state.log=[{id:'sample',type:'energy_event',date:d,text:'阅读',cat:4,energy:0,time:+new Date(d+'T10:00:00')},{id:'anchor',type:'energy_calibration',date:d,energy:0,calibrationBefore:30,calibrationTarget:30,time:+new Date(d+'T12:00:00')}];state.behaviors=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};periodReview('lastmonth','xp','rhythm')");
+ const before=a.json('state'),range=a.run('reportDateRange(p)');
+ a.run("energyReportForReview('lastmonth','xp');energyTabOpen('activity');atlasSelectElement('4')");
+ let h=a.run("el('modal').innerHTML");assert.ok(h.includes(range));assert.match(h,/阅读/);assert.match(h,/data-return-review="lastmonth"/);
+ const detail=Number(h.match(/onclick="recordTraceInvoke\((\d+)\)"[^>]*><strong>阅读<\/strong>/)?.[1]);assert.ok(detail);a.run('recordTraceInvoke('+detail+')');assert.match(a.run("el('modal').innerHTML"),/活动能量档案/);a.run('closeModal()');assert.equal(a.run('energyNavState.element'),'4');assert.ok(a.run("el('modal').innerHTML").includes(range));
+ a.run("energyTabOpen('season')");assert.ok(a.run("el('modal').innerHTML").includes(range));a.run("energyTabOpen('rhythm')");h=a.run("el('modal').innerHTML");assert.ok(h.includes(range));
+ const cal=Number(h.match(/onclick="recordTraceInvoke\((\d+)\)">详情/)?.[1]);assert.ok(cal);a.run('recordTraceInvoke('+cal+')');assert.match(a.run("el('modal').innerHTML"),/当前能量校准/);a.run('closeModal()');assert.ok(a.run("el('modal').innerHTML").includes(range));
+ a.run("energySelectPeriod('week');energyTabOpen('activity')");assert.ok(a.run("el('modal').innerHTML").includes(a.run("reportDateRange(reviewPeriod('week'))")));a.run('energyBackToReview()');h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('lastmonth','xp','rhythm'\)/);assert.equal(a.run('recordTraceActive()'),false);
+ a.run("rhythmPatternReport(14);energyTabOpen('activity');energyTabOpen('season');energyTabOpen('rhythm')");assert.equal(a.run('energyNavState.mode'),'14days');assert.ok(a.run("el('modal').innerHTML").includes(a.run("reportDateRange(atlasPeriod('14days'))")));assert.deepEqual(a.json('state'),before);
 });
