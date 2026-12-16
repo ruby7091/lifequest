@@ -5212,3 +5212,25 @@ test('overdue associated focus opens existing overtime correction instead of com
  assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);
  assert.equal(a.run('state.tasks[0].done'),'');
 });
+
+test('task groups transfer original plan to first child, preserve reminders and exclude parent from schedule and settlement',()=>{
+ const a=app();a.run("state.tasks=[{id:'parent',...quickTaskDraft('寒假讲义',60),planDay:date(),planTime:'09:00',planInbox:false,done:'',reminderKey:'imported'}];state.log=[]");
+ const before=a.json('[state.coins,state.xp,state.completions,state.log]');
+ assert.equal(a.run("taskGroupAdd('parent','课程框架')"),true);
+ assert.equal(a.run("taskGroupAdd('parent','课程讲义')"),true);
+ assert.equal(a.run("state.tasks[0].reminderKey"),'imported');assert.equal(a.run("plannedForDay(state.tasks[0])"),false);assert.equal(a.run("taskToday(state.tasks[0])"),false);
+ assert.deepEqual(a.json("taskGroupChildren(state.tasks[0]).map(t=>[t.name,t.planTime,t.minutes,t.planInbox])"),[['课程框架','09:00',60,false],['课程讲义','',null,true]]);
+ assert.equal(a.run("valid(state)"),true);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);
+ assert.equal(a.run("taskGroupClose('parent')"),false);assert.equal(a.run("taskGroupAdd(taskGroupChildren(state.tasks[0])[0].id,'nested')"),false);
+ assert.equal(a.run("taskGroupMove('parent',state.tasks[2].id,-1)"),true);assert.equal(a.run("taskGroupChildren(state.tasks[0])[0].name"),'课程讲义');
+ assert.match(a.run("todayPendingSummary()"),/进行中 1/);
+ const restored=app(a.json('state'));assert.equal(restored.run("taskGroupChildren(state.tasks[0]).length"),2);assert.equal(restored.run("valid(state)"),true);
+});
+test('parent totals reuse activity deduplication and closing does not write ledger or rewards',()=>{
+ const a=app();a.run("state.tasks=[{id:'parent',...quickTaskDraft('寒假讲义',60),planInbox:true,done:'',subtaskIds:['childa','childb']},{id:'childa',...quickTaskDraft('课程框架',60),done:date()},{id:'childb',...quickTaskDraft('讲义',30),done:''}];var d=date(),prior=addPlanDays(d,-1);state.log=[{id:'old',type:'focus',taskId:'parent',date:prior,minutes:10,text:'准备',coins:0,xp:0},{id:'fa',type:'focus',taskId:'childa',date:d,minutes:40,text:'框架',coins:0,xp:0},{id:'ta',type:'task',taskId:'childa',date:d,minutes:60,text:'框架',coins:0,xp:0},{id:'fb',type:'focus',taskId:'childb',date:d,minutes:30,text:'讲义',coins:0,xp:0}]");
+ assert.deepEqual(a.json('taskGroupProgress(state.tasks[0])'),{completed:1,total:2,minutes:100});
+ a.run("state.tasks[2].done=date()");const before=a.json('[state.coins,state.xp,state.completions,state.log]');
+ assert.equal(a.run("taskGroupClose('parent')"),true);assert.equal(a.run('done(state.tasks[0])'),true);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);assert.equal(a.run("taskGroupClose('parent')"),false);
+ assert.equal(a.run("taskGroupReopen('parent')"),true);assert.equal(a.run('done(state.tasks[0])'),false);
+});
