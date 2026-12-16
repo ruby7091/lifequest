@@ -718,7 +718,16 @@ function taskBehaviorSelection(form,old={}){
 }
 function taskLinkDraft(form,old={}){
  const ids=taskBehaviorSelection(form,old),field=form?.elements?.linkedJourneyId;
- return {...(ids!==undefined?{behaviorIds:ids}:{}),linkedJourneyId:field?journeyLinkProject(field.value,date(),old.linkedJourneyId||'')?.id||'':old.linkedJourneyId||''};
+ const linkedJourneyId=field?journeyLinkProject(field.value,date(),old.linkedJourneyId||'')?.id||'':old.linkedJourneyId||'';
+ const draft=old.completionDraft,changed=linkedJourneyId!==(old.linkedJourneyId||'')||form?.dataset?.journeyTouched==='1';
+ let completionDraft;
+ if(draft&&changed){completionDraft={...draft};for(const key of ['linkedJourneyId','linkedJourneyQuantity','linkedJourneyMode','journeyTemplateId'])delete completionDraft[key]}
+ return {...(ids!==undefined?{behaviorIds:ids}:{}),linkedJourneyId,...(completionDraft?{completionDraft}:{})};
+}
+function taskCompletionJourneySelection(form,t,day,d=correctionDraft(t)){
+ const field=form?.elements?.linkedJourneyId;
+ if(form?.dataset?.journeyTouched==='1')return field?.value||'';
+ return field?.value||journeyCompletionLinkDefault(t,day,d);
 }
 function taskCompletionAssociations(t,day,d=correctionDraft(t)){
  const ids=Array.isArray(d.behaviorIds)?energyEventBehaviorIds(d.behaviorIds,d):energyEventBehaviorIds(t.behaviorIds);
