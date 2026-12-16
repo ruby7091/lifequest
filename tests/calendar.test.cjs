@@ -5386,3 +5386,20 @@ test('compact journey namecards hide empty records and healthy labels while reta
  a.run("state.log=[{id:'sportrecord',date:d,type:'task',minutes:30,linkedJourneyId:'sport',linkedJourneyMode:'minute'}]");summary=a.run('journeyProjectSummary(p,journeyPeriodStats(p),20)');assert.match(summary,/查看记录/);assert.match(summary,/本周 30 \/ 150 分钟/);assert.doesNotMatch(summary,/有记录 1 天|状态稳定/);
  assert.match(a.run('journeyView()'),/journey-fold-body"><div class="journey-week-line"/);
 });
+
+test('journey type tabs filter cards without changing aggregate counts, history, or other fold preferences',()=>{
+ const a=app();
+ a.run("var d=date();state.journeys=[{...journeyDefault('完成任务'),id:'completeone',total:8,baseline:2},{...journeyDefault('累计阅读'),id:'accumone',goalType:'cumulative',unit:'小时',total:100},{...journeyDefault('持续运动'),id:'ongoingone',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,total:0}];state.log=[];journeyFoldPreferences().set('completeone',true);journeyFoldPreferences().set('accumone',false);journeyFoldPreferences().set('ongoingone',false)");
+ const before=a.json('state');
+ let html=a.run('journeyView()');assert.match(html,/aria-label="旅程类型筛选"/);assert.match(html,/aria-pressed="true" onclick="journeySetTypeFilter\('all'\)">全部/);assert.match(html,/3 个进行中/);
+ for(const [type,id] of [['complete','completeone'],['cumulative','accumone'],['ongoing','ongoingone']]){
+  a.run("journeySetTypeFilter("+JSON.stringify(type)+")");html=a.run('journeyView()');
+  assert.match(html,new RegExp('data-journey-fold="'+id+'"'));assert.equal((html.match(/data-journey-fold="/g)||[]).length,1);
+  assert.match(html,/3 个进行中/);assert.match(html,/data-journey-fold-all/);
+ }
+ a.run("var cards=[{open:false,dataset:{journeyFold:'ongoingone',foldOpen:'false'}}],btn={textContent:'',closest:()=>root},root={querySelector:()=>btn,querySelectorAll:()=>cards};journeyFoldAll(btn)");
+ assert.equal(a.run("journeyFoldPreferences().get('ongoingone')"),true);assert.equal(a.run("journeyFoldPreferences().get('completeone')"),true);assert.equal(a.run("journeyFoldPreferences().get('accumone')"),false);
+ a.run("journeySetTypeFilter('all')");html=a.run('journeyView()');assert.equal((html.match(/data-journey-fold="/g)||[]).length,3);assert.deepEqual(a.json('state'),before);
+ a.run("state.journeys=state.journeys.filter(p=>p.id!=='accumone');journeySetTypeFilter('cumulative')");html=a.run('journeyView()');assert.match(html,/暂无累计型旅程/);assert.doesNotMatch(html,/data-journey-fold-all|data-journey-fold="/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-fold-all:after\{[^}]*box-shadow:none/);assert.match(css,/\.journey-type-tabs>button\[aria-pressed=true\]/);
+});
