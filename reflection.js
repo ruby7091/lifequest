@@ -184,7 +184,7 @@ function energyTrendInsightMarkup(rows){
  const remaining=x.complete?'已过去的 '+x.complete+' 个有正起始能量的记录日中，'+x.low.length+' 天记录剩余不超过当日起始能量的20%。':'尚无可比较的已过去日期。';
  return '<section class="journal-card atlas-findings"><h3>能量观察</h3><p>'+esc(body)+'</p><p>'+esc(remaining)+'</p>'+(x.over.length?'<small>超支日期：'+esc(x.over.map(reportDateText).join('、'))+'</small>':'')+'<p><small>仅描述账面记录；今日不计入低剩余比较，缺失不视为零，不代表真实疲劳程度。</small></p></section>';
 }
-function energyReportForReview(mode='week',metric='minutes'){return energyReport(7,'drain',{mode:reviewPeriods.some(x=>x[0]===mode)?mode:'week',metric:reflectMetrics.some(x=>x[0]===metric)?metric:'minutes'})}
+function energyReportForReview(mode='week',metric='minutes'){const context={mode:reviewPeriods.some(x=>x[0]===mode)?mode:'week',metric:reflectMetrics.some(x=>x[0]===metric)?metric:'minutes'};return recordTraceInvoke(recordTraceRegister(()=>energyReport(7,'drain',context),()=>{energyNavState.context=null;periodReview(context.mode,context.metric,'rhythm')},'返回旅程复盘'))}
 function energyReport(days=7,key='drain',context=null){return rhythmPatternReport(rhythmPeriods.includes(days)?days:7,context)}
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
 function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);if(s.lifeTreasureRefs!==undefined)s.lifeTreasureRefs=lifeTreasureClean(s.lifeTreasureRefs);deepReviewMigrate(s);return s}
@@ -649,7 +649,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
  const p=atlasPeriod(mode),groups=reviewEnergyAtlas(p.from,p.to,source,energyNavState.element),baseMetric=metric==='gross'?'average':metric,stable=groups.filter(g=>reviewAtlasClass(g,baseMetric)!=='small'),small=groups.filter(g=>reviewAtlasClass(g,baseMetric)==='small');
  const recovery=stable.filter(g=>g[baseMetric]>0).sort((a,b)=>b[baseMetric]-a[baseMetric]),drain=stable.filter(g=>g[baseMetric]<0).sort((a,b)=>a[baseMetric]-b[baseMetric]),neutral=stable.filter(g=>g[baseMetric]===0),events=groups.reduce((sum,g)=>sum+g.samples.filter(x=>x.kind==='手动能量事件').length,0),samples=groups.reduce((sum,g)=>sum+g.count,0);
  const pending=small.filter(g=>filter==='all'||filter==='small'||(g[baseMetric]!==null&&(filter==='recovery'?g[baseMetric]>0:filter==='drain'?g[baseMetric]<0:filter==='neutral'&&g[baseMetric]===0)));
- const call=(m,f,k,s)=>"energyAtlas('"+m+"','"+f+"','"+k+"','"+s+"')",detail=g=>"energyAtlasDetail('"+mode+"','"+filter+"','"+metric+"','"+source+"',"+groups.indexOf(g)+")";
+ const call=(m,f,k,s)=>"energyAtlas('"+m+"','"+f+"','"+k+"','"+s+"')",detail=g=>"recordTraceInvoke("+recordTraceRegister(()=>energyAtlasDetail(mode,filter,metric,source,groups.indexOf(g)),()=>energyAtlas(mode,filter,metric,source),'返回个人能量图谱')+")";
  const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
  const tabs=energyNavState.context?reviewPeriods.concat(reviewPeriods.some(x=>x[0]===mode)?[]:[atlasPeriods.find(x=>x[0]===mode)]):energyPeriodOptions(atlasPeriods.slice(0,3),mode);
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
@@ -721,7 +721,7 @@ function energyAtlasDetail(mode='month',filter='all',metric='average',source='su
  if(!atlasPeriods.some(x=>x[0]===mode)||!['all','recovery','drain','neutral','small'].includes(filter)||!atlasMetrics.some(x=>x[0]===metric)||!atlasSources.some(x=>x[0]===source)||!Number.isInteger(index)||index<0)return;
  const p=atlasPeriod(mode),g=reviewEnergyAtlas(p.from,p.to,source,energyNavState.element)[index];if(!g)return;
  const key=normalizeTaskName(g.name),element=energyNavState.element,back=()=>{energyNavState.element=element;const groups=reviewEnergyAtlas(p.from,p.to,source,element),i=groups.findIndex(x=>normalizeTaskName(x.name)===key);if(i>=0)energyAtlasDetail(mode,filter,metric,source,i);else energyAtlas(mode,filter,metric,source)};
- const footer='<button class="ghost full" onclick="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',\''+source+'\')">返回个人能量图谱 ›</button>';
+ const footer='<button class="ghost full" onclick="'+(recordTraceActive()?'closeModal()':"energyAtlas('"+mode+"','"+filter+"','"+metric+"','"+source+"')")+'">返回个人能量图谱 ›</button>';
  activityPortraitDetail(g,p,element,source,back,footer);
 }
 function activityPortraitDetail(g,p,element,source,back,footer='',title='活动能量档案'){
@@ -1161,7 +1161,7 @@ function deepReviewTask(form){
 const energyNavState={activity:['30days','all','average','subjective'],element:'all',trend:[7,'drain'],rhythm:30,rhythmKind:'outer',innerDays:90,mode:'30days',tab:'activity',context:null};
 function energyPeriodOptions(items,mode){return items.some(x=>x[0]===mode)?items:items.concat(atlasPeriods.filter(x=>x[0]===mode))}
 function energyBackMarkup(){const c=energyNavState.context;return c?'<button class="ghost full" onclick="energyBackToReview()" data-return-review="'+c.mode+'">返回旅程复盘 ›</button>':''}
-function energyBackToReview(){const c=energyNavState.context;if(!c)return;energyNavState.context=null;periodReview(c.mode,c.metric,'rhythm')}
+function energyBackToReview(){const c=energyNavState.context;if(!c)return;if(recordTraceActive())return closeModal();energyNavState.context=null;periodReview(c.mode,c.metric,'rhythm')}
 function energySelectPeriod(mode){if(!atlasPeriods.some(x=>x[0]===mode))return;energyNavState.mode=mode;return energyTabOpen(energyNavState.tab)}
 function atlasSelectElement(value){energyNavState.element=/^[0-7]$/.test(value)?value:'all';energyAtlas(...energyNavState.activity)}
 function atlasElementSelect(){return '<label class="atlas-source-label">元素筛选<select onchange="atlasSelectElement(this.value)">'+[['all','全部元素'],...Array.from({length:8},(_,i)=>[String(i),reflectName(i)])].map(([v,n])=>'<option value="'+v+'" '+(energyNavState.element===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'}
