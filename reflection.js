@@ -918,20 +918,23 @@ function patternSection(title,body,meta=''){return '<section class="journal-card
 function patternSummary(items){return '<div class="reflect-summary atlas-summary pattern-report-summary">'+items.map(([label,value,unit])=>'<div><small>'+label+'</small><strong>'+value+'</strong><small>'+unit+'</small></div>').join('')+'</div>'}
 function patternValue(v,unit=''){return v===null?'—':jf(v)+unit}
 function patternLegend(){return '<div class="pattern-legend"><span><i style="background:#8da584"></i>起始能量</span><span><i style="background:#bd9457"></i>记录剩余</span></div>'}
+const rhythmWeekdayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function patternRhythmChart(rows,trend=false,label='每周能量节律'){
  const values=rows.flatMap(r=>[r.initial,r.end]).filter(Number.isFinite);if(!values.length)return '<p class="muted">暂无有效样本。</p>';
- const daily=rows.some(row=>row.weekday),height=daily?165:151;
- const min=Math.min(0,...values),max=Math.max(1,...values),left=34,right=316,step=(right-left)/rows.length,y=v=>12+(max-v)/(max-min)*110,x=i=>left+(i+.5)*step,zero=y(0),colors=['#8da584','#bd9457'],keys=['initial','end'];
- let grid=[min,0,max].filter((v,i,a)=>a.indexOf(v)===i).map(v=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" opacity=".12"/><text x="28" y="'+(y(v)+3)+'" text-anchor="end" font-size="9" fill="currentColor">'+jf(v)+'</text>').join('');
+ const daily=rows.some(row=>row.weekday),wide=daily&&rows.length>14,height=daily?165:151;
+ const width=wide?68+26*rows.length:324;
+ const min=Math.min(0,...values),max=Math.max(1,...values),left=34,right=width-(wide?34:8),step=(right-left)/rows.length,y=v=>12+(max-v)/(max-min)*110,x=i=>left+(i+.5)*step,zero=y(0),colors=['#8da584','#bd9457'],keys=['initial','end'];
+ let grid=[min,0,max].filter((v,i,a)=>a.indexOf(v)===i).map(v=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" opacity=".12"/><text x="28" y="'+(y(v)+3)+'" text-anchor="end" font-size="9" fill="currentColor">'+jf(v)+'</text>'+(wide?'<text x="'+(right+6)+'" y="'+(y(v)+3)+'" font-size="9" fill="currentColor">'+jf(v)+'</text>':'')).join('');
  let marks=keys.map((key,k)=>{if(trend){let parts=[],seg=[];rows.forEach((r,i)=>{if(r[key]===null){if(seg.length)parts.push(seg);seg=[]}else seg.push([x(i),y(r[key])])});if(seg.length)parts.push(seg);return parts.map(a=>'<polyline points="'+a.map(p=>p.join(',')).join(' ')+'" stroke="'+colors[k]+'" stroke-width="2" fill="none"/>'+a.map(p=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="2.5" fill="'+colors[k]+'"/>').join('')).join('')}
  return rows.map((r,i)=>{const v=r[key];if(v===null)return '';const w=Math.min(13,step*.32),yy=y(v),dayLabel=r.weekday?r.label+' '+r.weekday:r.label;return '<rect x="'+(x(i)+(k?1:-w-1))+'" y="'+Math.min(yy,zero)+'" width="'+w+'" height="'+Math.max(1,Math.abs(yy-zero))+'" rx="2" fill="'+colors[k]+'"><title>'+esc(dayLabel+' · '+(k?'记录剩余':'起始能量')+' '+jf(v)+' EP · '+r[key+'Count']+' 天')+'</title></rect>'}).join('')}).join('');
  const axisText=(i,y,size,value,extra='')=>'<text x="'+x(i)+'" y="'+y+'" font-size="'+size+'" text-anchor="middle" fill="currentColor"'+extra+'>'+esc(value)+'</text>';
- const showDate=i=>rows.length<=7||i===rows.length-1||(i%2===0&&i<rows.length-2);
+ const showDate=i=>wide||rows.length<=7||i===rows.length-1||(i%2===0&&i<rows.length-2);
  const labels=rows.map((r,i)=>{
   const value=showDate(i)?axisText(i,daily?155:142,trend||rows.length>7?8:10,r.label):'';
-  return daily?axisText(i,139,11,rows.length>7?r.weekday.slice(-1):r.weekday,' class="rhythm-axis-weekday"')+value:value;
+  return daily?axisText(i,139,11,r.weekday,' class="rhythm-axis-weekday"')+value:value;
  }).join('');
- return '<svg class="pattern-report-chart" viewBox="0 0 324 '+height+'" role="img" aria-label="'+(trend?'周度能量趋势，缺失不连线':esc(label+'，无记录留空'))+'">'+grid+marks+labels+'</svg>'+patternLegend();
+ const chart='<svg class="pattern-report-chart" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+(trend?'周度能量趋势，缺失不连线':esc(label+'，无记录留空'))+'">'+grid+marks+labels+'</svg>';
+ return (wide?'<div class="rhythm-chart-scroll" dir="rtl" tabindex="0" role="region" aria-label="近30天逐日能量，可左右滑动" style="--rhythm-chart-width:'+width+'px">'+chart+'</div><p class="muted rhythm-chart-hint">左右滑动查看全部日期</p>':chart)+patternLegend();
 }
 function patternSimpleRows(rows,metric='average',unit=' min',color='#8da584'){
  const max=Math.max(1,...rows.map(r=>Math.abs(r[metric]??0))),signed=rows.some(r=>r[metric]<0);
@@ -954,14 +957,15 @@ function rhythmPatternReport(days=30){
  const r=patternRhythm(days);energyNavState.rhythm=r.days;
  const head=patternEnergyTabs('rhythm')+reportSegments(rhythmPeriods.map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'rhythmPatternReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+
   patternSummary([['有效记录',r.count,'天'],['平均起始',patternValue(r.initial),r.initialCount?'EP · '+r.initialCount+' 天有记录':'暂无记录'],['平均记录剩余',patternValue(r.end),r.endCount?'EP · '+r.endCount+' 天有记录':'暂无记录']]);
- const daily=r.days<=14,title=daily?'逐日能量节律':'每周能量节律';
- const rows=daily?r.rows.map(({day,initialValue,endValue})=>({day,label:Number(day.slice(5,7))+'/'+Number(day.slice(8)),weekday:'周'+'日一二三四五六'[new Date(day+'T12:00:00').getDay()],initial:initialValue,end:endValue,initialCount:Number(initialValue!==null),endCount:Number(endValue!==null)})):r.weekdays;
- const rhythm=r.count?patternRhythmChart(rows,false,title)+(daily?'':rhythmWeekdayInsight(r.weekdays))+rhythmDetailsTable(rows,daily):'<p class="muted">这个周期暂无可用的能量记录。</p>';
- const overview=patternSection(title,rhythm,'EP');
+ const rows=r.rows.map(({day,initialValue,endValue})=>({day,label:Number(day.slice(5,7))+'/'+Number(day.slice(8)),weekday:rhythmWeekdayNames[new Date(day+'T12:00:00').getDay()],initial:initialValue,end:endValue,initialCount:Number(initialValue!==null),endCount:Number(endValue!==null)}));
+ const rhythm=r.count?patternRhythmChart(rows,false,'逐日能量节律')+rhythmDetailsTable(rows,true):'<p class="muted">这个周期暂无可用的能量记录。</p>';
+ const overview=patternSection('逐日能量节律',rhythm,'EP');
+ const weekdays=r.weekdays.map((row,i)=>({...row,label:rhythmWeekdayNames[(i+1)%7]}));
+ const weekdaySummary=r.days===30&&r.count?'<details class="atlas-calibration"><summary><strong>按星期汇总</strong></summary>'+patternRhythmChart(weekdays)+rhythmWeekdayInsight(r.weekdays)+rhythmDetailsTable(weekdays,false)+'</details>':'';
  const cross='<small>前一日账面状态与次日已确认起始能量</small>'+patternSimpleRows(r.cross.map(x=>({...x,unit:' 组'})),'average',' EP','#a799bf')+
   '<div class="statline"><span>次日起始能量平均差异</span><strong>'+(r.difference===null?'样本不足':epText(r.difference)+' EP')+'</strong></div><small>两组均至少3组才比较差异；未记录不等于未超支。</small>';
  const trend=patternRhythmChart(r.weeks,true)+'<small>自然周均值，缺失不连线；首尾周可能不完整。</small>';
- const more='<details class="journal-card atlas-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
+ const more='<details class="journal-card atlas-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+weekdaySummary+
   '<details class="atlas-calibration"><summary><strong>跨日能量关联</strong></summary>'+cross+'</details>'+
   '<details class="atlas-calibration"><summary><strong>近期节律变化</strong></summary>'+trend+'</details>'+
   '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p>主动确认起始需有当日确认时间；其余默认预算不计入起始均值。记录剩余为账面流水推算，不代表睡前感受，今日未结束不纳入。跨日比较仅相邻日期，前一日须有预算和能量流水。不同日期上限可能不同；关联不等于因果。</p></details></details>';

@@ -44,7 +44,7 @@ function patternActivityAnalysis(samples,logs=state.log){
 /* V0.19.2/3: period rhythm and focus observation. All functions are read-only. */
 function patternPeriod(days,today=date()){return {from:jfrom(jord(today)-days+1),to:today}}
 function patternMean(values){const v=values.filter(Number.isFinite);return v.length?epRound(v.reduce((s,x)=>s+x,0)/v.length):null}
-const rhythmPeriods=[7,14,30,60,90];
+const rhythmPeriods=[7,14,30];
 function patternRhythm(days=30,today=date()){
  days=rhythmPeriods.includes(days)?days:30;
  const p=patternPeriod(days,today),byDay=new Map();
