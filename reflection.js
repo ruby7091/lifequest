@@ -1002,35 +1002,44 @@ function seasonHistoryApply(days,mode,today=date()){
  if(previous===undefined)delete state.rhythm.seasonOverrides;else state.rhythm.seasonOverrides=previous;
  return false;
 }
-function seasonHistoryReport(days=90,filter='all',fromReport=false){
+function seasonHistoryMonth(month,today=date()){
+ const current=today.slice(0,7);
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||'')||month>current||!validPlanDay(month+'-01'))month=current;
+ const year=Number(month.slice(0,4)),m=Number(month.slice(5)),first=month+'-01',offset=(new Date(first+'T12:00:00').getDay()+6)%7;
+ const nextMonth=addPlanDays(first,32).slice(0,7),next=nextMonth+'-01',length=jord(next)-jord(first),previous=addPlanDays(first,-1).slice(0,7);
+ const cells=Array.from({length:Math.ceil((offset+length)/7)*7},(_,i)=>{
+  const n=i-offset+1;if(n<1||n>length)return null;
+  const day=month+'-'+String(n).padStart(2,'0');
+  if(day>=today)return {day,n,disabled:true};
+  const override=patternSeasonOverride(day),phase=patternInnerPhase(day,today),auto=patternInnerPhase(day,today,state.rhythm,true);
+  return {day,n,override,phase,auto,key:override==='excluded'?'excluded':phase?String(phase.i):'unknown'};
+ });
+ return {month,year,m,previous,next:nextMonth<=current?nextMonth:'',cells};
+}
+function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode='excluded'){
  days=[30,60,90].includes(days)?days:90;
- if(!['all','0','1','2','3','unknown','excluded'].includes(filter))filter='all';
- const today=date(),rows=patternRhythmDays(days,today).rows.filter(r=>r.day<today).reverse().map(r=>{
-  const override=patternSeasonOverride(r.day),phase=patternInnerPhase(r.day,today),auto=patternInnerPhase(r.day,today,state.rhythm,true);
-  const key=override==='excluded'?'excluded':phase?String(phase.i):'unknown';
-  return {...r,override,phase,auto,key};
- }).filter(r=>filter==='all'||r.key===filter);
- const options=[['all','全部'],['1','春季'],['2','夏季'],['3','秋季'],['0','冬季'],['unknown','未确认'],['excluded','已排除']];
+ const cal=seasonHistoryMonth(month),rows=cal.cells.filter(r=>r&&!r.disabled);
  const actions=[['excluded','排除出四季统计'],['unknown','标记未确认'],['1','改为春季'],['2','改为夏季'],['3','改为秋季'],['0','改为冬季'],['auto','恢复自动推算']];
- const row=r=>{
+ if(!actions.some(([v])=>v===mode))mode='excluded';
+ const tile=r=>{
+  if(!r)return '<span class="season-history-empty" aria-hidden="true"></span>';
+  if(r.disabled)return '<span class="season-history-disabled" aria-label="'+esc(r.day+' 不可修改')+'">'+r.n+'</span>';
   const label=r.key==='excluded'?'已排除':r.key==='unknown'?'未确认':seasonHistoryLabels[Number(r.key)],source=r.override!=='auto'?'手动修订'+(r.auto?' · 原推算 '+seasonHistoryLabels[r.auto.i]:''):r.phase?.ongoing?'经期进行中':r.phase?.estimated?'日期估算':r.phase?'实际经期':'无法归类';
-  const short=r.override!=='auto'?'手动':r.phase?.ongoing?'暂定':r.phase?.estimated?'估算':r.phase?'实际':'未确认';
-  return '<label class="season-history-date" style="--day-color:'+(r.phase?seasonInfo[r.phase.i][3]:'var(--muted)')+'" title="'+esc(source)+'"><input type="checkbox" name="day" value="'+esc(r.day)+'" aria-label="'+esc(r.day+' '+label+' '+source)+'"><span class="season-history-tile"><strong>'+Number(r.day.slice(8))+'日</strong><span>'+esc(label)+'</span><small>'+esc(short)+'</small></span></label>';
+  return '<label class="season-history-date" data-season="'+r.key+'" style="--day-color:'+(r.phase?seasonInfo[r.phase.i][3]:'var(--muted)')+'" title="'+esc(label+' · '+source)+'"><input type="checkbox" name="day" value="'+esc(r.day)+'" aria-label="'+esc(r.day+' '+label+' '+source)+'"><span class="season-history-tile">'+r.n+(r.override!=='auto'&&r.key!=='excluded'?'<i aria-hidden="true"></i>':'')+'</span></label>';
  };
- const months=[...new Set(rows.map(r=>r.day.slice(0,7)))];
- const dates=months.map(m=>'<section class="season-history-month"><h4>'+esc(m.slice(0,4)+'年'+Number(m.slice(5))+'月')+'</h4><div class="season-history-grid">'+rows.filter(r=>r.day.startsWith(m+'-')).map(row).join('')+'</div></section>').join('');
- const select='<label class="field">筛选季节<select id="season-history-filter">'+options.map(([v,l])=>'<option value="'+v+'" '+(v===filter?'selected':'')+'>'+l+'</option>').join('')+'</select></label>';
- const period=reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(days),v=>'seasonHistoryReport('+v+',\''+filter+'\','+fromReport+')','report-periods');
- const form='<form id="season-history-form" class="season-history-form"><div class="flex between"><small id="season-history-count" aria-live="polite">已选 0 / '+rows.length+' 天</small><label class="season-history-all"><input type="checkbox" id="season-history-all"> 全选</label></div><div class="season-history-actions"><label class="field">批量处理<select name="mode">'+actions.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label><button id="season-history-save" class="primary" type="submit" disabled>保存修改</button></div><div class="season-history-scroll" tabindex="0" role="region" aria-label="历史日期，多选后保存">'+dates+'</div></form>';
- modal('四季历史管理',period+select+'<p class="muted">点击日期多选，仅修改四季分析归属，原始记录不变。</p>'+(rows.length?form:'<p class="muted">没有符合筛选条件的历史日期。</p>')+'<button class="ghost full" type="button" onclick="'+(fromReport?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">返回</button>','journal-sheet');
- el('season-history-filter').onchange=e=>seasonHistoryReport(days,e.target.value,fromReport);
- if(rows.length){
-  const f=el('season-history-form'),all=el('season-history-all'),inputs=()=>Array.from(f.querySelectorAll('input[name="day"]'));
-  const refresh=()=>{const n=inputs().filter(x=>x.checked).length;el('season-history-count').textContent='已选 '+n+' / '+rows.length+' 天';el('season-history-save').disabled=n===0;all.checked=n===rows.length;all.indeterminate=n>0&&n<rows.length;};
-  all.onchange=e=>{inputs().forEach(x=>x.checked=e.target.checked);refresh();};
-  f.onchange=e=>{if(e.target.name==='day')refresh();};
-  f.onsubmit=e=>{e.preventDefault();const data=new FormData(f),selected=data.getAll('day').filter(d=>rows.some(r=>r.day===d));if(!selected.length){toast('请选择需要处理的日期');return;}if(seasonHistoryApply(selected,String(data.get('mode')))){seasonHistoryReport(days,filter,fromReport);toast('已修改 '+new Set(selected).size+' 天四季归属');}};
- }
+ const legend=[1,2,3,0].map(i=>'<span><i style="background:'+seasonInfo[i][3]+'"></i>'+seasonHistoryLabels[i].slice(0,1)+'</span>').join('')+'<span><i class="season-history-unknown"></i>未确认</span><span><i class="season-history-excluded"></i>已排除</span>';
+ const nav='<div class="season-history-nav"><button type="button" class="ghost" id="season-history-prev" aria-label="上个月">‹</button><strong>'+cal.year+'年'+cal.m+'月</strong><button type="button" class="ghost" id="season-history-next" aria-label="下个月" '+(cal.next?'':'disabled')+'>›</button></div>';
+ const calendar='<div class="season-history-month"><div class="season-history-grid">'+['一','二','三','四','五','六','日'].map(w=>'<span class="season-history-weekday">'+w+'</span>').join('')+cal.cells.map(tile).join('')+'</div></div><div class="season-history-legend">'+legend+'</div>';
+ const form='<form id="season-history-form" class="season-history-form">'+nav+calendar+'<div class="flex between"><small id="season-history-count" aria-live="polite">已选 0 天</small><button class="ghost" type="button" id="season-history-clear" disabled>取消选择</button></div><label class="field">批量处理<select name="mode">'+actions.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label><button id="season-history-save" class="primary full" type="submit" disabled>保存修改</button></form>';
+ modal('四季历史管理',form+'<p class="muted">点击历史日期多选，切换月份清空选择。仅修改四季分析归属，原始记录不变。</p><button class="ghost full" type="button" onclick="'+(fromReport?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">返回</button>','journal-sheet');
+ const f=el('season-history-form'),inputs=()=>Array.from(f.querySelectorAll('input[name="day"]'));
+ const refresh=()=>{const n=inputs().filter(x=>x.checked).length;el('season-history-count').textContent='已选 '+n+' 天';el('season-history-save').disabled=n===0;el('season-history-clear').disabled=n===0;};
+ const open=m=>seasonHistoryReport(days,filter,fromReport,m,f.elements.mode.value);
+ el('season-history-prev').onclick=()=>open(cal.previous);
+ el('season-history-next').onclick=()=>{if(cal.next)open(cal.next);};
+ el('season-history-clear').onclick=()=>{inputs().forEach(x=>x.checked=false);refresh();};
+ f.onchange=e=>{if(e.target.name==='day')refresh();};
+ f.onsubmit=e=>{e.preventDefault();const data=new FormData(f),selected=data.getAll('day').filter(d=>rows.some(r=>r.day===d)),mode=String(data.get('mode'));if(!selected.length){toast('请选择需要处理的日期');return;}if(seasonHistoryApply(selected,mode)){seasonHistoryReport(days,filter,fromReport,cal.month,mode);toast('已修改 '+new Set(selected).size+' 天四季归属');}};
 }
 function innerRhythmReport(days=90){
  const r=patternInnerRhythm(days);energyNavState.innerDays=r.days;energyNavState.rhythmKind='inner';
