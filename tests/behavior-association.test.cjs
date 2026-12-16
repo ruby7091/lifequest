@@ -33,7 +33,7 @@ test('next-day energy can use today but never substitutes missing confirmation',
  const a=fixture();a.r.rows[8].status='occurred';a.rhythm[9].initialValue=55;let m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,4);a.rhythm[9].initialValue=null;m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,3);
 });
 test('behavior report leads with actual feedback and retains the qualified comparison',()=>{
- assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/nav\+behaviorAssociationFeedback\(r,feedbackLink\)\+behaviorAssociationOverview\(r,b.name\)\+more/);assert.match(ref,/样本不足/);
+ assert.match(ref,/const r=patternBehaviorAssociation\(b,days,date\(\),null,'report'\)/);assert.match(ref,/nav\+behaviorAssociationFeedback\(r,feedbackLink\)\+behaviorAssociationOverview\(r,b.name\)\+more/);assert.match(ref,/样本不足/);
 });
 test('compact association UI has only one comparison and folded sample evidence',()=>{
  assert.doesNotMatch(ref,/class="association-compare-table"|class="association-calendar-details"|function behaviorAssociationComparison/);
