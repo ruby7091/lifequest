@@ -926,10 +926,10 @@ function deepReviewTask(form){
 }
 
 /* Read-only rhythm and focus reports: shared segmented controls, flat sections. */
-const energyNavState={activity:['30days','all','average','subjective'],element:'all',trend:[7,'drain'],rhythm:30};
+const energyNavState={activity:['30days','all','average','subjective'],element:'all',trend:[7,'drain'],rhythm:30,rhythmKind:'outer',innerDays:90};
 function atlasSelectElement(value){energyNavState.element=/^[0-7]$/.test(value)?value:'all';energyAtlas(...energyNavState.activity)}
 function atlasElementSelect(){return '<label class="atlas-source-label">元素筛选<select onchange="atlasSelectElement(this.value)">'+[['all','全部元素'],...Array.from({length:8},(_,i)=>[String(i),reflectName(i)])].map(([v,n])=>'<option value="'+v+'" '+(energyNavState.element===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'}
-function energyTabOpen(tab){if(tab==='activity')return energyAtlas(...energyNavState.activity);if(tab==='overview')return energyReport(...energyNavState.trend);return rhythmPatternReport(energyNavState.rhythm)}
+function energyTabOpen(tab){if(tab==='activity')return energyAtlas(...energyNavState.activity);if(tab==='overview')return energyReport(...energyNavState.trend);return energyNavState.rhythmKind==='inner'?innerRhythmReport(energyNavState.innerDays):rhythmPatternReport(energyNavState.rhythm)}
 function patternEnergyTabs(tab){return reportSegments([['activity','活动图谱'],['overview','能量趋势'],['rhythm','节律规律']],tab,v=>"energyTabOpen('"+v+"')",'energy-main-tabs')}
 function energyDirectionReport(p){
  const logs=state.log.filter(l=>reflectIn(l.date,p.from,p.to)&&Number.isFinite(l.energy)&&l.energy!==0&&!['behavior_week','energy_calibration'].includes(l.type)),sources=new Map();
@@ -978,9 +978,26 @@ function rhythmWeekdayInsight(weekdays){
  const low=ranked[0],next=ranked[1];
  return low&&next&&low.end<next.end?'<p class="rhythm-weekday-note">在各有至少 '+patternMinimum+' 天剩余记录的星期中，<strong>'+low.label+'平均剩余最低</strong>，为 '+patternValue(low.end,' EP')+'（'+low.endCount+' 天有记录）。</p>':'';
 }
+function rhythmKindTabs(kind){
+ return reportSegments([['outer','外在节律'],['inner','内在节律']],kind,v=>v==='inner'?'innerRhythmReport(energyNavState.innerDays)':'rhythmPatternReport(energyNavState.rhythm)','report-filters');
+}
+function innerRhythmReport(days=90){
+ const r=patternInnerRhythm(days);energyNavState.innerDays=r.days;energyNavState.rhythmKind='inner';
+ const labels=['平均起始','平均记录剩余','平均活动消耗','平均活动恢复'],metrics=['initial','end','drain','recovery'],counts=['initialCount','endCount','activityCount','activityCount'];
+ const groups=r.groups.map(g=>({...g,label:seasonInfo[g.i][1].replace('内在',''),color:seasonInfo[g.i][3]}));
+ const ordered=[1,2,3,0].map(i=>groups[i]);
+ const head=patternEnergyTabs('rhythm')+rhythmKindTabs('inner')+reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'innerRhythmReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
+ const chart=patternRhythmChart(ordered.map(g=>({...g,initial:g.initialCount>=patternMinimum?g.initial:null,end:g.endCount>=patternMinimum?g.end:null})),false,'四季平均能量');
+ const fmt=(g,k,n)=>g[n]<patternMinimum?'样本不足':patternValue(g[k],' EP');
+ const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天估算</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
+ const table='<div style="overflow-x:auto"><table class="rhythm-weekday-table"><thead><tr><th>四季</th>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+ const note='<p class="muted">经期以实际开始和结束记录为准；其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。缺少结束记录或超过预计周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。账面能量不代表生理测量，差异不等于因果。'+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
+ modal('个人能量图谱',head+patternSection('四季能量规律',chart+table+note,'EP'),'atlas-report-sheet');
+}
 function rhythmPatternReport(days=30){
+ energyNavState.rhythmKind='outer';
  const r=patternRhythm(days);energyNavState.rhythm=r.days;
- const head=patternEnergyTabs('rhythm')+reportSegments(rhythmPeriods.map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'rhythmPatternReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+
+ const head=patternEnergyTabs('rhythm')+rhythmKindTabs('outer')+reportSegments(rhythmPeriods.map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'rhythmPatternReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+
   patternSummary([['有效记录',r.count,'天'],['平均起始',patternValue(r.initial),r.initialCount?'EP · '+r.initialCount+' 天有记录':'暂无记录'],['平均记录剩余',patternValue(r.end),r.endCount?'EP · '+r.endCount+' 天有记录':'暂无记录']]);
  const rows=r.rows.map(({day,initialValue,endValue})=>({day,label:Number(day.slice(5,7))+'/'+Number(day.slice(8)),weekday:rhythmWeekdayNames[new Date(day+'T12:00:00').getDay()],initial:initialValue,end:endValue,initialCount:Number(initialValue!==null),endCount:Number(endValue!==null)}));
  const rhythm=r.count?patternRhythmChart(rows,false,'逐日能量节律')+rhythmDetailsTable(rows,true):'<p class="muted">这个周期暂无可用的能量记录。</p>';
