@@ -83,7 +83,7 @@ function recordTraceInvestmentRows(from,to,metric,activityRows=null){
  });
  const tasks=metric==='tasks',labels={task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量实践',overlap:'重叠待确认'};
  return (activityRows||reflectActivityRows(from,to,true,true).rows)
-  .filter(r=>tasks?r.source==='task':r.minutes>0||r.source==='energy_event'&&r.rawMinutes>0)
+  .filter(r=>tasks?r.source==='task':r.minutes>0||r.rawMinutes>0)
   .map(r=>({...r,label:labels[r.source]||'活动',amount:tasks?1:r.minutes,value:tasks?'1 项':jf(r.minutes)+' min'+(r.rawMinutes>r.minutes?'（原 '+jf(r.rawMinutes)+' min）':'')}));
 }
 function recordTraceInvestment(mode,metric,cat=null,day=null){
@@ -113,13 +113,13 @@ function reflectInvestmentRange(l){
 function reflectActivityRows(from,to,includeNames=false,includeRefs=false){
  let logs=state.log.filter(l=>reflectIn(l.date,from,to)),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
- for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',range:reflectInvestmentRange(l)||(linked.length===1&&reflectMinutes(linked[0].minutes)===mins?reflectInvestmentRange(linked[0]):null),...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})})}
- for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',range:reflectInvestmentRange(l),...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})})}
+ for(const l of tasks){let linked=l.taskId?byTask.get(l.taskId+':'+l.date)||[]:[],mins=reflectMinutes(l.minutes);for(const f of linked)usedFocus.add(f);if(!mins)mins=linked.reduce((sum,f)=>sum+reflectMinutes(f.minutes),0);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',activityKey:reflectInvestmentKey(l.text||'未命名任务'),sortId:String(l.id||''),range:reflectInvestmentRange(l)||(linked.length===1&&reflectMinutes(linked[0].minutes)===mins?reflectInvestmentRange(linked[0]):null),...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})})}
+ for(const l of focus)if(!usedFocus.has(l)){let mins=reflectMinutes(l.minutes);if(!mins)missing++;rows.push({cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range:reflectInvestmentRange(l),...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})})}
  for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeRefs?{ref:recordTraceRef('journey',r.id,p.id)}:{}),...(includeNames?{name:p.name||'长期旅程'}:{})})}
  for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeRefs?{ref:recordTraceRef('behavior',e.id,b.id)}:{}),...(includeNames?{name:b.name||'行为记录'}:{})})}
  // Feedback-only events and points do not represent independent investment.
  const baseByDay=new Map(),eventsByDay=new Map();
- for(const row of rows)if(row.range){const list=baseByDay.get(row.day)||[];list.push(row);baseByDay.set(row.day,list)}
+ for(const row of rows)if(row.range){row.rawMinutes=row.minutes;row.minutes=0;const list=baseByDay.get(row.day)||[];list.push(row);baseByDay.set(row.day,list)}
  for(const l of logs)if(l.type==='energy_event'&&!l.energyFeedbackOnly){
   const mins=reflectMinutes(energyEventDuration(l));if(!mins)continue;
   const start=l.energyStartedAt,end=l.time;
@@ -127,12 +127,14 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false){
   const row={cat:reflectCat(l.cat),day:l.date,minutes:range?0:mins,rawMinutes:mins,range,source:'energy_event',activityKey:reflectInvestmentKey(l.text||'能量事件'),sortId:String(l.id||''),...(includeRefs?{ref:recordTraceRef('energy_event',l.id)}:{}),...(includeNames?{name:l.text||'能量事件'}:{})};
   rows.push(row);if(range){const list=eventsByDay.get(l.date)||[];list.push(row);eventsByDay.set(l.date,list)}
  }
- for(const [day,events] of eventsByDay){
-  const base=baseByDay.get(day)||[],bounds=[...new Set([...base,...events].flatMap(r=>r.range))].sort((a,b)=>a-b);
-  events.sort((a,b)=>a.range[0]-b.range[0]||a.range[1]-b.range[1]||a.sortId.localeCompare(b.sortId));
+ // Reliable actual task/focus intervals also share one clock. Uncertain durations
+ // remain untouched; never assign a conflicting minute to a guessed activity.
+ const stable=(a,b)=>a.range[0]-b.range[0]||a.range[1]-b.range[1]||a.source.localeCompare(b.source)||a.sortId.localeCompare(b.sortId);
+ for(const day of new Set([...baseByDay.keys(),...eventsByDay.keys()])){
+  const base=(baseByDay.get(day)||[]).sort(stable),events=(eventsByDay.get(day)||[]).sort(stable),bounds=[...new Set([...base,...events].flatMap(r=>r.range))].sort((a,b)=>a-b);
   for(let i=1;i<bounds.length;i++){
    const a=bounds[i-1],b=bounds[i],m=b-a,covers=r=>r.range[0]<=a&&r.range[1]>=b;
-   const matches=events.filter(covers);if(!matches.length||base.some(covers))continue;
+   const actual=base.filter(covers),matches=actual.length?actual:events.filter(covers);if(!matches.length)continue;
    if(new Set(matches.map(r=>r.cat+':'+r.activityKey)).size===1)matches[0].minutes+=m;
    else {const last=rows.at(-1);if(last?.source==='overlap'&&last.day===day&&last.range[1]===a){last.range[1]=b;last.minutes+=m}else rows.push({cat:7,day,minutes:m,source:'overlap',range:[a,b],...(includeNames?{name:'重叠待确认'}:{})})}
   }
