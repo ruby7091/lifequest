@@ -523,6 +523,35 @@ function reviewDelta(current,prior,unit=''){
 function reviewEnergyText(n){return n===null?'—':epText(n)+' EP'}
 function reviewAtlasSampleCount(g,metric){return metric==='per30'?g.timedCount:g.count}
 function reviewAtlasClass(g,metric){const v=g[metric];return v===null||reviewAtlasSampleCount(g,metric)<patternMinimum?'small':v>0?'recovery':v<0?'drain':'neutral'}
+// Descriptive feedback distribution; never use estimated EP as personal advice.
+function atlasFeedbackProfile(g){
+ const values=g.samples.map(x=>x.energy).filter(Number.isFinite).sort((a,b)=>a-b),count=values.length;
+ const recovery=values.filter(v=>v>0).length,drain=values.filter(v=>v<0).length,neutral=count-recovery-drain;
+ const quantile=p=>{if(!count)return null;const i=(count-1)*p,j=Math.floor(i);return epRound(values[j]+(values[Math.ceil(i)]-values[j])*(i-j))};
+ const direction=count<3?'small':recovery/count>=.75?'recovery':drain/count>=.75?'drain':neutral/count>=.75?'neutral':'mixed';
+ const label=({small:'样本不足',recovery:'恢复倾向',drain:'消耗倾向',neutral:'多为持平',mixed:'变化不定'})[direction];
+ const confidence=count<3?'仅展示记录':count<8?'初步观察':count<20?'近期倾向':'较多记录';
+ return {count,recovery,drain,neutral,direction,label,confidence,median:quantile(.5),q1:quantile(.25),q3:quantile(.75)};
+}
+function atlasFeedbackDistribution(g){
+ const p=atlasFeedbackProfile(g),pct=n=>p.count?Math.round(n/p.count*100):0;
+ const parts=[['恢复',p.recovery,'#78916e'],['持平',p.neutral,'#a0a0a0'],['消耗',p.drain,'#bd826c']];
+ const label=parts.map(([n,v])=>n+' '+v+'/'+p.count+' 次（'+pct(v)+'%）').join(' · ');
+ return '<div class="review-share-track" role="img" aria-label="'+esc(label)+'">'+parts.filter(x=>x[1]).map(([n,v,c])=>'<i style="width:'+v/p.count*100+'%;background:'+c+'"></i>').join('')+'</div><div class="pattern-three">'+parts.map(([n,v])=>'<small>'+n+' '+pct(v)+'% · '+v+' 次</small>').join('')+'</div>';
+}
+function atlasFeedbackRow(g,detail){
+ const p=atlasFeedbackProfile(g);
+ return '<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(g)+'"><strong>'+esc(g.name)+'</strong><span aria-hidden="true">›</span></button><small>'+p.count+' 次记录 · '+p.confidence+'</small>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(p.direction==='small'?'样本不足，暂不判断规律。':p.label+' · 典型变化（中位数） '+reviewEnergyText(p.median))+'</p></div>';
+}
+function atlasFeedbackCards(groups,filter,detail){
+ const buckets=[['recovery','恢复倾向'],['drain','消耗倾向'],['neutral','多为持平'],['mixed','变化不定'],['small','仍在观察的活动']];
+ const rows=groups.map(g=>({g,p:atlasFeedbackProfile(g)}));
+ return buckets.map(([k,label])=>{
+  if(filter!=='all'&&filter!==k&&k!=='small')return '';
+  const items=rows.filter(x=>x.p.direction===k&&(filter==='all'||k!=='small'||filter==='small'||(filter==='recovery'?x.g.average>0:filter==='drain'?x.g.average<0:x.g.average===0))).sort((a,b)=>b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'));
+  return items.length?atlasActivityCard(label,k,items.map(x=>atlasFeedbackRow(x.g,detail)).join('')):'';
+ }).join('');
+}
 function atlasElementLabel(g){return g.cats?.length>1?'跨元素 · '+g.cats.map(reflectName).join(' / '):g.cat===7?'未归属七境':reflectName(g.cat)}
 function atlasActivityRow(g,action,value,label,note){
  return '<button type="button" class="atlas-reading-row" onclick="'+action+'">'+
@@ -589,6 +618,7 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
  const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?'每次记录平均恢复或消耗多少 EP。':metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
  const tabs=atlasPeriods.slice(0,3).concat(reviewPeriods.some(x=>x[0]===mode)?[[mode,reviewPeriods.find(x=>x[0]===mode)[1]]]:[]);
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
+ const feedbackView=metric==='average'&&source==='subjective';
  const directionLabel=filter==='all'?'':' · '+(directionTabs.find(x=>x[0]===filter)?.[1]||'样本不足');
  const controls='<details class="atlas-filter-fold" '+(atlasFiltersOpen?'open ':'')+'ontoggle="atlasRememberFilters(this)">'+
   '<summary><span>'+esc(atlasSources.find(x=>x[0]===source)[1])+' · '+esc(energyNavState.element==='all'?'全部元素':reflectName(Number(energyNavState.element)))+directionLabel+'</span><strong>筛选 ›</strong></summary>'+
@@ -603,17 +633,19 @@ function energyAtlas(mode='30days',filter='all',metric='average',source='subject
   (pendingRows?atlasActivityCard('仍在观察的活动','neutral',pendingRows):'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>');
  const summary='<div class="atlas-more-summary"><h4>记录概况</h4><small>'+groups.length+' 种活动 · '+samples+' 条记录</small></div>'+
   '<p class="atlas-event-count">至少有 3 次'+(baseMetric==='per30'?'时长':'')+'记录的活动 '+stable.length+' 种 · 手动能量事件 '+events+' 次</p>';
+ const feedbackCards=feedbackView?atlasFeedbackCards(groups,filter,detail):'';
  const active=metric==='average'?'':'<small>'+atlasMetrics.find(x=>x[0]===metric)[1]+'</small>';
  const more='<details class="journal-card atlas-more" '+(atlasMoreOpen?'open ':'')+'ontoggle="atlasRememberMore(this)">'+
   '<summary><strong>更多统计</strong>'+active+'<span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+
   '<h4>统计方式</h4>'+reportSegments(atlasMetrics,metric,v=>call(mode,filter,v,source),'report-metrics')+
   '<p class="muted atlas-method">'+info+'</p>'+summary+
+  (feedbackView?'<h4>平均能量变化</h4>'+cards:'')+
   (regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
   atlasActivityInsights(groups,filter,metric,source,detail,p)+
   '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；当前来源与元素筛选应用于所有统计方式。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次记录才按平均或净变化分类，按每 30 分钟折算时仅计有时长的记录。</p></details></details>';
  modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+
   '<p class="report-date-range">'+reportDateRange(p)+'</p>'+controls+
-  '<div class="atlas-reading-list" aria-label="活动能量分布">'+cards+'</div>'+more+
+  '<div class="atlas-reading-list" aria-label="活动能量分布">'+(feedbackView?'<p class="muted">按主观反馈的恢复、持平与消耗次数归类，至少3次才描述倾向；单一方向达到75%为主导，其余为变化不定。不预测未来。</p>'+(feedbackCards||'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>'):cards)+'</div>'+more+
   '<button class="ghost full" onclick="periodReview(\''+(reviewPeriods.some(x=>x[0]===mode)?mode:'week')+'\')">返回旅程复盘</button>','atlas-report-sheet');
 }
 function atlasHistoryChart(samples){
@@ -641,10 +673,11 @@ function energyAtlasDetail(mode='month',filter='all',metric='average',source='su
  const rows=g.samples.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.at??b.time??0)-(a.at??a.time??0)),a=patternActivityAnalysis(rows),st=a.stats;
  const tone=v=>v>0?'ep-positive':v<0?'ep-negative':'',pct=n=>jf(n/g.count*100)+'%';
  const identity='<div class="pattern-identity"><h3>'+esc(g.name)+'</h3><small>'+esc(atlasElementLabel(g))+' · '+reportDateRange(p)+' · '+esc(atlasSources.find(x=>x[0]===source)[1])+'</small></div>';
- const summary='<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
+ const profile=atlasFeedbackProfile(g);
+ const summary=source==='subjective'?'<section class="journal-card atlas-findings"><div class="flex between"><h3>'+profile.label+'</h3><small>'+profile.count+' 次 · '+profile.confidence+'</small></div>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(profile.direction==='small'?'样本不足，暂不判断规律。':'典型变化（中位数） '+reviewEnergyText(profile.median)+' · 中间50%样本 '+reviewEnergyText(profile.q1)+' 至 '+reviewEnergyText(profile.q3))+'</p><small>仅描述已记录的主观反馈，不代表未来效果。</small></section>':'<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
  const recent=rows.slice(0,3),older=rows.slice(recent.length);
  const records=patternSection('最近记录',recent.map(l=>patternSampleRow(l,back)).join(''));
- const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span><span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span><span>每30分钟 <strong>'+reviewEnergyText(g.per30)+'</strong></span><span>平均时长 <strong>'+(g.timedCount?jf(g.timedMinutes/g.timedCount)+' min':'—')+'</strong></span></div>';
+ const extra='<div class="pattern-mini-stats"><span>单次平均 <strong>'+reviewEnergyText(g.average)+'</strong></span><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span><span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span><span>每30分钟 <strong>'+reviewEnergyText(g.per30)+'</strong></span><span>平均时长 <strong>'+(g.timedCount?jf(g.timedMinutes/g.timedCount)+' min':'—')+'</strong></span></div>';
  const history='<div class="journal-card"><h3>历次能量变化</h3>'+atlasHistoryChart(rows)+'<div class="review-share-track">'+[['recovery','#78916e'],['neutral','#a0a0a0'],['drain','#bd826c']].map(([k,c])=>'<i style="width:'+g[k]/g.count*100+'%;background:'+c+'"></i>').join('')+'</div><div class="pattern-three"><small class="ep-positive">恢复 '+g.recovery+' 次</small><small>持平 '+g.neutral+' 次</small><small class="ep-negative">消耗 '+g.drain+' 次</small></div></div>';
  const stability='<div class="journal-card"><h3>变化与稳定性</h3><div class="pattern-three pattern-values">'+[['最低',st.min],['中位数',st.median],['最高',st.max]].map(([n,v])=>'<div><small>'+n+'</small><strong class="'+tone(v)+'">'+reviewEnergyText(v)+'</strong></div>').join('')+'</div><p class="muted">'+patternObservationText(st)+'</p></div>';
  const timing='<div class="journal-card"><div class="flex between"><h3>不同时段的能量变化</h3><small>'+a.timedCount+'/'+g.count+' 次</small></div>'+patternGroupRows(a.slots)+'<small>按真实开始时间或手动时间点归类；'+(g.count-a.timedCount)+' 次没有明确钟点。</small></div>';
