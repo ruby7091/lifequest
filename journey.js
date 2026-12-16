@@ -201,9 +201,18 @@ function journeyOngoingCard(p,defaultId){
  return foldable?'<details class="card journey-card journey-fold-card" data-element="'+(Number.isInteger(p.cat)&&p.cat>=0&&p.cat<7?p.cat:6)+'" data-journey-fold="'+esc(p.id)+'" data-fold-open="'+open+'" '+(open?'open':'')+' ontoggle="journeyFoldChanged(this)">'+journeyProjectSummary(p,s,percent)+'<div class="journey-fold-body">'+journeyWeekMarkup(p)+body+footer+'</div></details>':'<article class="card journey-card" data-element="'+(Number.isInteger(p.cat)&&p.cat>=0&&p.cat<7?p.cat:6)+'"><h3>'+esc(p.name)+'</h3>'+journeyWeekMarkup(p)+body+footer+'</article>';
 }
 
+const journeyTypeFilters=[['all','全部'],['complete','完成型'],['cumulative','累计型'],['ongoing','持续型']];
+let journeyTypeFilter='all';
+function journeySetTypeFilter(type){
+ if(!journeyTypeFilters.some(([id])=>id===type)||type===journeyTypeFilter)return;
+ journeyTypeFilter=type;render();
+}
+function journeyTypeFilterMarkup(){
+ return '<div class="journey-type-tabs" role="group" aria-label="旅程类型筛选">'+journeyTypeFilters.map(([id,label])=>'<button type="button" aria-pressed="'+(journeyTypeFilter===id)+'" onclick="journeySetTypeFilter(\''+id+'\')">'+label+'</button>').join('')+'</div>';
+}
 function journeyView(){
- let items=state.journeys,active=items.filter(p=>!p.paused&&!gardenComplete(p)),defaultId=journeyDefaultOpen(active),hasOpen=active.some(p=>journeyFoldOpen(p,defaultId));
- return '<section class="journey-page"><div class="subtle">JOURNEY</div><div class="reward-title-row journey-title-row"><h1>我的旅程</h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex()">生物图鉴 <span>'+state.gardenCollection.length+'/'+gardenVisibleSpecies().length+'</span></button><button type="button" onclick="gardenShop()">种子商店</button></div></div><p class="page-intro">每一段旅程，都是一个等待滋养的生命。</p>'+journeyReview()+'<div class="journey-heading journey-list-heading"><h2>长期项目</h2><small>'+active.length+' 个进行中</small>'+(active.length>1?'<button type="button" class="ghost journey-fold-all" data-journey-fold-all aria-label="'+(hasOpen?'全部折叠':'全部展开')+'" title="'+(hasOpen?'全部折叠':'全部展开')+'" onclick="journeyFoldAll(this)">'+(hasOpen?'全部折叠':'全部展开')+'</button>':'')+'<button type="button" class="ghost journey-add" onclick="journeyForm()" aria-label="新建旅程" title="新建旅程"><span aria-hidden="true">＋</span></button></div>'+gardenSection(items,p=>{
+ const all=state.journeys,active=all.filter(p=>!p.paused&&!gardenComplete(p)),items=all.filter(p=>journeyTypeFilter==='all'||journeyGoalType(p)===journeyTypeFilter),visibleActive=items.filter(p=>!p.paused&&!gardenComplete(p)),defaultId=journeyDefaultOpen(active),hasOpen=visibleActive.some(p=>journeyFoldOpen(p,defaultId));
+ return '<section class="journey-page"><div class="subtle">JOURNEY</div><div class="reward-title-row journey-title-row"><h1>我的旅程</h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex()">生物图鉴 <span>'+state.gardenCollection.length+'/'+gardenVisibleSpecies().length+'</span></button><button type="button" onclick="gardenShop()">种子商店</button></div></div><p class="page-intro">每一段旅程，都是一个等待滋养的生命。</p>'+journeyReview()+'<div class="journey-heading journey-list-heading"><h2>长期项目</h2><small>'+active.length+' 个进行中</small>'+(active.length>1&&visibleActive.length?'<button type="button" class="ghost journey-fold-all" data-journey-fold-all aria-label="'+(hasOpen?'全部折叠':'全部展开')+'" title="'+(hasOpen?'全部折叠':'全部展开')+'" onclick="journeyFoldAll(this)">'+(hasOpen?'全部折叠':'全部展开')+'</button>':'')+'<button type="button" class="ghost journey-add" onclick="journeyForm()" aria-label="新建旅程" title="新建旅程"><span aria-hidden="true">＋</span></button></div>'+journeyTypeFilterMarkup()+(journeyTypeFilter!=='all'&&!items.length?'<div class="empty journey-type-empty">暂无'+journeyTypeFilters.find(([id])=>id===journeyTypeFilter)[1]+'旅程</div>':gardenSection(items,p=>{
  if(journeyOngoing(p))return journeyOngoingCard(p,defaultId);
  if(journeyGoalType(p)==='cumulative')return journeyCumulativeCard(p,defaultId);
  let f=jforecast(p),percent=p.total?Math.min(100,f.done/p.total*100):0;
@@ -216,7 +225,7 @@ function journeyView(){
  (f.infeasible?'<p class="journey-warning">现有频率与舒适上限无法按期完成。可增加投入机会或延后目标；不会自动超量。</p>':'')+
  (complete?'':'<div class="journey-actions"><button class="primary" onclick="journeyStart(\''+p.id+'\')" '+(f.next<=0?'disabled':'')+'>开始专注</button><button onclick="journeyRecordForm(\''+p.id+'\')">记录进度</button></div>'+journeyPlan(p,f)):'<p class="journey-unset">请先设置项目总量和已完成量。</p>')+
  (foldable?'<div class="journey-fold-footer"><button class="ghost full journey-history" onclick="journeyHistory(\''+p.id+'\')">投入记录与笔记 ›</button><button class="ghost journey-fold-settings" onclick="journeyForm(\''+p.id+'\')" aria-label="设置旅程">设置 ›</button></div>':'<button class="ghost full journey-history" onclick="journeyHistory(\''+p.id+'\')">投入记录与笔记 ›</button>')+gardenPauseButton(p)+(foldable?'</div></details>':'</article>');
- })+ '<button class="ghost full journey-archive" onclick="focusArchive()">专注档案与想法记录 ›</button></section>';
+ }))+ '<button class="ghost full journey-archive" onclick="focusArchive()">专注档案与想法记录 ›</button></section>';
 }
 function journeyDateField(label,name,value,required=false){return '<label class="field">'+esc(label)+'<span class="journey-date-control"><span class="journey-date-value" aria-hidden="true" data-empty="'+(!value)+'">'+esc(value||'未设置')+'</span><input type="date" name="'+esc(name)+'" aria-label="'+esc(label)+'" value="'+esc(value||'')+'" '+(required?'required':'')+' oninput="syncJourneyDateControl(this)" onchange="syncJourneyDateControl(this)"></span></label>'}
 function syncJourneyDateControl(input){let display=input.previousElementSibling;if(display){display.textContent=input.value||'未设置';display.dataset.empty=String(!input.value)}if(input.form)refreshJourneyDates(input.form,input.form.elements.goalType?.value||'complete')}
