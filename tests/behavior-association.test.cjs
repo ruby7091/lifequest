@@ -32,20 +32,13 @@ test('feedback includes neutral manual and subjective linked sources once, exclu
 test('next-day energy can use today but never substitutes missing confirmation',()=>{
  const a=fixture();a.r.rows[8].status='occurred';a.rhythm[9].initialValue=55;let m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,4);a.rhythm[9].initialValue=null;m=a.run().metrics.find(x=>x.key==='nextInitial');assert.equal(m.occurred.count,3);
 });
-test('existing behavior report uses the new comparison and feedback panels',()=>{
- assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/\+behaviorAssociationFeedback\(r,feedbackLink\)\+behaviorAssociationComparison\(r\)/);assert.match(ref,/样本不足/);
+test('behavior report leads with actual feedback and retains the qualified comparison',()=>{
+ assert.match(ref,/const r=patternBehaviorAssociation\(b,days\)/);assert.match(ref,/nav\+behaviorAssociationFeedback\(r,feedbackLink\)\+behaviorAssociationOverview\(r,b.name\)\+more/);assert.match(ref,/样本不足/);
 });
-
-test('compact association UI has a single shared comparison table and folded coverage',()=>{
- assert.match(ref,/class="association-compare-table"/);
- assert.match(ref,/scope="col">确认未进行/);
- assert.match(ref,/class="association-calendar-details"/);
- assert.doesNotMatch(ref,/class="association-compare-values"/);
-});
-
-test('comparison values and sample day counts share a nonwrapping inline row',()=>{
- const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(ref,/class="association-sample"><strong>.*<\/strong><small>· .*天<\/small><\/span>/);
- assert.match(html,/\.association-compare-table \.association-sample\{[^}]*display:inline-flex;[^}]*white-space:nowrap/);
- assert.match(html,/\.association-table-wrap\{[^}]*overflow-x:auto/);
+test('compact association UI has only one comparison and folded sample evidence',()=>{
+ assert.doesNotMatch(ref,/class="association-compare-table"|class="association-calendar-details"|function behaviorAssociationComparison/);
+ assert.match(ref,/data-trace-detail="behavior-association-days"/);
+ assert.match(ref,/样本与统计口径/);
+ assert.match(ref,/确认未进行的日子/);
+ assert.match(ref,/查看当日记录/);
 });
