@@ -893,7 +893,8 @@ function taskGroupDraftFields(t={},prefix='quick'){
  const raw=String(t.subtaskDraft||''),names=raw.split(/\r?\n/).filter(Boolean);
  return '<details class="task-subtask-entry" id="'+prefix+'-subtask-draft" '+(t.repeat&&t.repeat!=='once'?'hidden ':'')+(raw?'open':'')+'><summary><span>☷ 子任务</span><span>添加 ＋</span></summary><textarea name="subtaskDraft" hidden>'+esc(raw)+'</textarea><div data-subtask-rows>'+ (names.length?names:['']).map(taskGroupDraftRow).join('')+'</div><button type="button" class="ghost full" onclick="addSubtaskDraftRow(this.form)">＋ 添加子任务</button><small>已有计划交给第一个子任务，历史记录不变。</small></details>';
 }
-function taskGroupDraftRow(name=''){return '<div class="task-subtask-draft-row"><input data-subtask-name maxlength="100" placeholder="子任务名称" value="'+esc(name)+'" oninput="syncSubtaskDraft(this.form)"><button type="button" class="ghost" aria-label="删除子任务" onclick="this.parentElement.remove();syncSubtaskDraft(this.form)">×</button></div>'}
+function taskGroupDraftRow(name=''){return '<div class="task-subtask-draft-row"><input data-subtask-name maxlength="100" placeholder="子任务名称" value="'+esc(name)+'" oninput="syncSubtaskDraft(this.form)"><button type="button" class="ghost" aria-label="删除子任务" onclick="removeSubtaskDraftRow(this)">×</button></div>'}
+function removeSubtaskDraftRow(b){let f=b.form;b.parentElement.remove();syncSubtaskDraft(f)}
 function syncSubtaskDraft(f){f.elements.subtaskDraft.value=Array.from(f.querySelectorAll('[data-subtask-name]')).map(x=>x.value).join('\n')}
 function addSubtaskDraftRow(f){let rows=f.querySelector('[data-subtask-rows]');if(rows.children.length>=50)return;rows.insertAdjacentHTML('beforeend',taskGroupDraftRow());rows.lastElementChild.querySelector('input').focus()}
 function taskGroupDraftNames(form,repeat){

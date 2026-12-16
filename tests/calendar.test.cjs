@@ -5266,5 +5266,5 @@ test('range selection supports optional deadline, same day, cross month, and dea
  a.run("applyPlanRange(rangeForm,{start:'',end:'2026-12-19',selected:true,only:true})");assert.equal(a.run("readPlanning(rangeForm,'once').planInbox"),true);assert.equal(a.run("readPlanning(rangeForm,'once').deadline"),'2026-12-19');assert.equal(a.run("readPlanning(rangeForm,'once').planTime"),'');
 });
 test('compact task form places subtasks before attributes and preserves reward and tag markup',()=>{
- const a=app();a.run("taskForm(state.tasks[0].id)");let h=a.run("el('modal').innerHTML");assert.ok(h.indexOf('task-subtask-entry')<h.indexOf('task-attribute-grid'));assert.match(h,/task-editor-reward/);assert.match(h,/task-tag-body/);
+ const a=app();a.run("state.tasks=[{id:'entry',...quickTaskDraft('任务',30),planInbox:true,done:''}];taskForm('entry')");let h=a.run("el('modal').innerHTML");assert.ok(h.indexOf('task-subtask-entry')>=0&&h.indexOf('task-subtask-entry')<h.indexOf('task-attribute-grid'));assert.match(h,/task-editor-reward/);assert.match(h,/task-tag-body/);
 });
