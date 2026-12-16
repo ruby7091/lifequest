@@ -2889,7 +2889,7 @@ test('journey review shows recorded-only daily trends, energy calibration separa
 test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
  const a=app();a.run("var d=date();state.log=[];state.behaviors=[];state.journeys=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'r'+i,date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'n'+i,date:d,text:'工作',energy:-8,time:Date.now()})}state.log.push({type:'energy_calibration',date:d,id:'c',energy:-3,time:Date.now()})");
  const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");
- for(const label of ['近7天','近30天','活动能量分布','恢复倾向','消耗倾向','更多统计','分向累计','手动能量事件 6 次'])assert.ok(html.includes(label),label);
+ for(const label of ['近7天','近30天','活动能量分布','恢复倾向','消耗倾向','更多统计','手动能量事件 6 次'])assert.ok(html.includes(label),label);
  assert.match(html,/典型变化（中位数） \+4 EP/);assert.match(html,/典型变化（中位数） [-−]8 EP/);assert.doesNotMatch(html,/平均能量变化/);
  a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
  a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);a.run("periodReview('week','minutes','effort')");html=a.run("el('modal').innerHTML");assert.match(html,/element-donut/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
@@ -2956,7 +2956,7 @@ test('activity pre-state reconstructs capped ledger with calibration; ambiguous 
  const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.behaviors=[];state.rhythm.days[d]={initial:20,cap:30,adjust:0};state.log=[{id:'event',type:'energy_event',date:d,text:'散步',energy:6,time:at('10:00'),energyStartedAt:at('09:00')},{id:'cal',type:'energy_calibration',date:d,energy:-22,time:at('08:30')},{id:'rest',type:'energy_event',date:d,text:'休息',energy:20,time:at('08:00')}]");
  const before=a.json('state'),z=a.json("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples)");assert.equal(z.contextCount,1);assert.equal(z.bands[0].average,6);assert.equal(z.bands[0].count,1);
  a.run("energyAtlasDetail('30days','all','average','all',reviewEnergyAtlas(atlasPeriod('30days').from,atlasPeriod('30days').to).findIndex(g=>g.name==='散步'))");const html=a.run("el('modal').innerHTML");
- for(const label of ['ACTIVITY ENERGY PROFILE','恢复占比','变化与稳定性','不同时段的能量变化','活动前能量状态','数据来源与口径'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
+ for(const label of ['ACTIVITY ENERGY PROFILE','恢复占比','变化与稳定性','不同时段的能量变化','数据来源与口径'])assert.ok(html.includes(label),label);assert.deepEqual(a.json('state'),before);
  a.run("state.log.push({id:'unknown',type:'task',date:d,energy:-1})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
  a.run("state.log.pop();state.log.push({id:'tie',type:'energy_event',date:d,energy:1,time:at('09:00')})");assert.equal(a.run("patternActivityAnalysis(reviewEnergyAtlas(d,d).find(g=>g.name==='散步').samples).contextCount"),0);
 });
@@ -2964,12 +2964,12 @@ test('activity pre-state reconstructs capped ledger with calibration; ambiguous 
 test('rhythm observation excludes default starts, missing ledgers and current unfinished day',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-2),next=addPlanDays(d,1),now=date(),at=(day,h)=>+new Date(day+'T'+h+':00');state.rhythm.days={[d]:{initial:30,cap:50,adjust:0},[next]:{initial:20,cap:50,adjust:0,checkedAt:at(next,'08:00')},[now]:{initial:40,cap:50,adjust:0}};state.log=[{type:'energy_event',date:d,time:at(d,'12:00'),energy:-40},{type:'energy_event',date:now,time:Date.now(),energy:-5}]");
  const before=a.json('state'),r=a.json('patternRhythm(30)');assert.equal(r.initialCount,1);assert.equal(r.initial,20);assert.equal(r.endCount,1);assert.equal(r.end,-10);assert.equal(r.cross[0].count,1);assert.equal(r.cross[0].average,20);assert.equal(r.difference,null);
- a.run('rhythmPatternReport(60)');const html=a.run("el('modal').innerHTML");for(const x of ['能量节律','近30天','逐日能量节律','跨日能量关联','近期节律变化'])assert.ok(html.includes(x),x);assert.deepEqual(a.json('state'),before);
+ a.run('rhythmPatternReport(60)');const html=a.run("el('modal').innerHTML");for(const x of ['能量节律','近30天','逐日能量节律','近期节律变化'])assert.ok(html.includes(x),x);assert.deepEqual(a.json('state'),before);
 });
 test('focus patterns preserve denominator distinctions and apply filters',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.rhythm.days[d]={initial:30,cap:50,adjust:0};state.log=[{id:'a',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:30,plannedMinutes:25,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusMood:'心流',tags:'学习'},{id:'b',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:10,plannedMinutes:25,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:10'),focusMood:'分心'},{id:'c',type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:20,source:'manual',time:at('20:00'),plannedMinutes:25}]");
  const before=a.json('state'),r=a.json('patternFocus(30)');assert.equal(r.count,3);assert.equal(r.minutes,60);assert.equal(r.timedCount,2);assert.equal(r.plannedCount,2);assert.equal(r.achieved,1);assert.equal(r.early,1);assert.equal(r.over,1);assert.equal(r.feedbackCount,2);assert.equal(r.flow,50);assert.equal(r.contextCount,2);assert.equal(a.run("patternFocus(30,{cat:'1',tag:'学习'}).count"),1);
- for(const [tab,label] of [['time','专注时段分布'],['duration','计划时长与目标达成'],['context','专注对象分析']]){a.run("focusPatternReport(30,'"+tab+"')");const html=a.run("el('modal').innerHTML");assert.ok(html.includes(label));assert.match(html,/ACTIVITY ARCHIVE/)}
+ for(const [tab,label] of [['time','专注时段分布'],['duration','计划时长与目标达成'],['context','专注体验']]){a.run("focusPatternReport(30,'"+tab+"')");const html=a.run("el('modal').innerHTML");assert.ok(html.includes(label));assert.match(html,/ACTIVITY ARCHIVE/)}
  a.run('focusArchive()');assert.match(a.run("el('modal').innerHTML"),/专注规律/);assert.deepEqual(a.json('state'),before);
 });
 
@@ -2980,7 +2980,7 @@ test('focus patterns stay inside archive without duplicate workshop action',()=>
 
 test('compact focus report shows column chart with missing averages, count mode and collapsible controls',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.log=[{type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:43,sessionStartedAt:at('14:00'),sessionEndedAt:at('14:43')},{type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:11,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:11')}]");
- const before=a.json('state');a.run('focusPatternReport()');let html=a.run("el('modal').innerHTML");assert.match(html,/id="focus-pattern-filters" hidden/);assert.match(html,/class="focus-slot-chart"/);assert.match(html,/专注时段单次平均时长柱状图/);assert.match(html,/>43<\/text>/);assert.match(html,/>11<\/text>/);assert.match(html,/>—<\/text>/);assert.match(html,/<strong>54<\/strong><span>分钟/);assert.match(html,/class="focus-pattern-tabs"/);assert.match(html,/当前可比较样本较少/);assert.match(html,/<details class="journal-card atlas-calibration focus-slot-experience">/);
+ const before=a.json('state');a.run('focusPatternReport()');let html=a.run("el('modal').innerHTML");assert.match(html,/id="focus-pattern-filters" hidden/);assert.match(html,/class="focus-slot-chart"/);assert.match(html,/专注时段次数柱状图/);assert.match(html,/>0<\/text>/);assert.match(html,/>1<\/text>/);assert.match(html,/<strong>54<\/strong><span>分钟/);assert.match(html,/class="focus-pattern-tabs"/);assert.match(html,/当前可比较样本较少/);assert.doesNotMatch(html,/focus-slot-experience|时段统计指标/);
  a.run("focusPatternReport(30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/专注时段次数柱状图/);assert.match(html,/>0<\/text>/);assert.match(html,/>1<\/text>/);
  a.run("focusPatternToggleFilters(30,'time','count')");html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/id="focus-pattern-filters" hidden/);assert.match(html,/aria-expanded="true"/);
  a.run("focusPatternFilterChange('cat','1',30,'time','count')");html=a.run("el('modal').innerHTML");assert.match(html,/已筛选 1\/2 次/);assert.match(html,/<strong>43<\/strong><span>分钟/);assert.deepEqual(a.json('state'),before);
@@ -3825,7 +3825,7 @@ test('primary navigation distinguishes section tabs from period filters without 
  a.run("energyAtlas('30days')");let h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs[^>]*aria-label="能量分析栏目"/);assert.match(h,/report-periods[^>]*aria-label="统计周期"/);
  a.run("focusPatternReport()");h=a.run("el('modal').innerHTML");assert.match(h,/focus-main-tabs[^>]*aria-label="活动档案栏目"/);
  assert.match(a.run("profileView('review')"),/profile-main-tabs[^>]*aria-label="成长档案栏目"/);
- a.run("rhythmPatternReport(30)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/>跨日能量关联</g)||[]).length,1);assert.equal((h.match(/>近期节律变化</g)||[]).length,1);
+ a.run("rhythmPatternReport(30)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/>跨日能量关联</g)||[]).length,0);assert.equal((h.match(/>近期节律变化</g)||[]).length,1);
  a.run("energyAtlas('30days','drain','gross','all')");h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs/);assert.match(h,/分向累计/);assert.match(h,/累计消耗/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -4685,7 +4685,7 @@ test('rhythm report leads with thirty daily columns and folds weekday sample cou
  assert.match(more,/按星期汇总/);
  assert.match(main,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
  assert.doesNotMatch(more,/每周能量对照图/);
- for(const label of ['跨日能量关联','近期节律变化'])assert.ok(more.includes(label),label);
+ assert.ok(more.includes('近期节律变化'));assert.doesNotMatch(more,/跨日能量关联/);
  assert.deepEqual(a.json('state'),before);
  a.run("state.log=[];state.rhythm.days={};rhythmPatternReport(60)");
  assert.match(a.run("el('modal').innerHTML"),/这个周期暂无可用的能量记录/);
@@ -5011,11 +5011,11 @@ test('simplified review uses one main energy chart, no duplicated album rankings
  assert.deepEqual(a.json('state'),before);
 });
 
-test('activity feedback has two visible metrics and only one presentation per activity',()=>{
+test('activity feedback has one visible metric and only one presentation per activity',()=>{
  const a=app();a.run("var d=date();state.log=[1,2,3].map(i=>({id:'simp'+i,type:'energy_event',date:d,text:'阅读',energy:2}));state.behaviors=[];energyAtlas('30days')");
  const before=a.json('state'),h=a.run("el('modal').innerHTML");
  assert.equal((h.match(/<strong>阅读<\/strong>/g)||[]).length,1);
- assert.match(h,/活动反馈/);assert.match(h,/分向累计/);
+ assert.match(h,/活动能量分布/);assert.doesNotMatch(h,/统计方式|分向累计/);
  assert.doesNotMatch(h,/>净合计<\/button>|>每30分钟<\/button>|平均能量变化/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -5087,4 +5087,14 @@ test('energy navigation keeps the exact review range and origin through tabs, fi
  const cal=Number(h.match(/onclick="recordTraceInvoke\((\d+)\)">详情/)?.[1]);assert.ok(cal);a.run('recordTraceInvoke('+cal+')');assert.match(a.run("el('modal').innerHTML"),/当前能量校准/);a.run('closeModal()');assert.ok(a.run("el('modal').innerHTML").includes(range));
  a.run("energySelectPeriod('week');energyTabOpen('activity')");assert.ok(a.run("el('modal').innerHTML").includes(a.run("reportDateRange(reviewPeriod('week'))")));a.run('energyBackToReview()');h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('lastmonth','xp','rhythm'\)/);assert.equal(a.run('recordTraceActive()'),false);
  a.run("rhythmPatternReport(14);energyTabOpen('activity');energyTabOpen('season');energyTabOpen('rhythm')");assert.equal(a.run('energyNavState.mode'),'14days');assert.ok(a.run("el('modal').innerHTML").includes(a.run("reportDateRange(atlasPeriod('14days'))")));assert.deepEqual(a.json('state'),before);
+});
+
+test('simplified energy and focus screens retain history and subjective feedback without redundant analysis',()=>{
+ const a=app();a.run("var d=date();state.behaviors=[];state.log=[{id:'a',type:'energy_event',text:'阅读',date:d,cat:4,energy:0},{id:'f',type:'focus',date:d,focusTitle:'阅读',cat:4,minutes:30,focusMood:'心流'}];energyAtlas('30days')");
+ const before=a.json('state');let h=a.run("el('modal').innerHTML");assert.match(h,/阅读/);assert.doesNotMatch(h,/分向累计|统计方式|每30分钟<\/button>/);
+ a.run("energyAtlasDetail('30days','all','average','subjective',0)");h=a.run("el('modal').innerHTML");assert.match(h,/历次能量变化/);assert.doesNotMatch(h,/活动前能量状态|平均时长/);
+ a.run('rhythmPatternReport(30)');h=a.run("el('modal').innerHTML");assert.match(h,/逐日能量节律/);assert.doesNotMatch(h,/跨日能量关联/);
+ a.run("focusPatternReport(30,'context')");h=a.run("el('modal').innerHTML");assert.match(h,/专注体验|心流/);assert.doesNotMatch(h,/专注前能量与表现|专注对象分析/);
+ a.run("focusPatternReport(30,'duration')");h=a.run("el('modal').innerHTML");assert.match(h,/单次专注时长分布|计划时长与目标达成/);assert.doesNotMatch(h,/达成率<\/span>/);
+ assert.deepEqual(a.json('state'),before);
 });
