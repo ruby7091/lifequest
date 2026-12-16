@@ -1033,7 +1033,7 @@ function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode
  const form='<form id="season-history-form" class="season-history-form">'+nav+calendar+'<div class="flex between"><small id="season-history-count" aria-live="polite">已选 0 天</small><button class="ghost" type="button" id="season-history-clear" disabled>取消选择</button></div><label class="field">批量处理<select name="mode">'+actions.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label><button id="season-history-save" class="primary full" type="submit" disabled>保存修改</button></form>';
  const cycleMode=fromReport==='cycle';
  if(cycleMode)seasonCycleArchiveMonth=cal.month;
- const periods=cycleMode?'<details class="atlas-calibration"><summary><strong>本月经期起止记录</strong></summary>'+rhythmCycleJournal(cal.month)+'</details>':'';
+ const periods=cycleMode?'<div class="flex between"><small>经期记录</small><button class="ghost" type="button" onclick="rhythmPeriodAddForm()">＋ 补录经期</button></div><details class="atlas-calibration"><summary><strong>本月经期起止记录</strong></summary>'+rhythmCycleJournal(cal.month)+'</details>':'';
  modal(cycleMode?'四季月历':'四季历史管理',form+'<p class="muted">点击历史日期多选，切换月份清空选择。仅修改四季分析归属，原始记录不变。</p>'+periods+'<button class="ghost full" type="button" onclick="'+(fromReport===true?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">'+(fromReport===true?'返回':'关闭')+'</button>','journal-sheet');
  const f=el('season-history-form'),inputs=()=>Array.from(f.querySelectorAll('input[name="day"]'));
  const refresh=()=>{const n=inputs().filter(x=>x.checked).length;el('season-history-count').textContent='已选 '+n+' 天';el('season-history-save').disabled=n===0;el('season-history-clear').disabled=n===0;};
