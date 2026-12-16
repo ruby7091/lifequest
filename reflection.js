@@ -894,9 +894,9 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
   const line='<div class="review-element-line">'+summary+'</div>';
   return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p):'');
  }).join('');
- const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+elementDonut(c.values,metric,metric==='minutes'?'已记录投入':metric==='xp'?'获得经验':'完成任务',reflectMetricValue(total,metric),'review-element')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+(zeros.length?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
+ const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+(metric==='minutes'?elementDonut(c.values,metric,'已记录投入',reflectMetricValue(total,metric),'review-element'):'<div class="reflect-summary"><div><small>'+(metric==='xp'?'获得经验':'完成任务')+'</small><strong aria-label="'+(metric==='xp'?'获得经验':'完成任务')+' '+reflectMetricValue(total,metric)+'">'+reflectMetricValue(total,metric)+'</strong></div></div>')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
  const daily='<button type="button" class="ghost review-tab-entry" onclick="reviewDailyReport(\''+r.mode+'\',\''+metric+'\')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
- body=bars+vitalityMarkup(p,r.mode,r.activityRows)+daily;
+ body=bars+(metric==='minutes'?vitalityMarkup(p,r.mode,r.activityRows):'')+daily;
  }else if(tab==='rhythm'){
  body=journeyRhythmMarkup(p,r.mode)+'<button class="ghost review-tab-entry full" onclick="energyReportForReview(\''+r.mode+'\',\''+metric+'\')"><strong>查看本期能量节律</strong><span aria-hidden="true">›</span></button>';
  }else{
@@ -904,7 +904,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  }
  const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。明确实际时段内的能量实践不重复计入原活动；同名同元素时段合并，不同活动的未覆盖重叠时段列为待确认。没有可靠时间段的记录及其他独立活动可能重叠；标记为仅补充能量反馈的事件不重复累计投入、旅程或行为。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
  modal('旅程复盘',reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+body+ (tab==='review'?'':notes),'review-report-sheet');
- if(tab==='review')deepReviewBind();if(tab==='effort')vitalityBind(r.mode,metric);
+ if(tab==='review')deepReviewBind();if(tab==='effort'&&metric==='minutes')vitalityBind(r.mode,metric);
 }
 
 /* V0.17.1: one editable review per calendar period, including drafts. */
@@ -1404,7 +1404,7 @@ function behaviorAssociationOverview(r,name){
  const metric=r.metrics.find(m=>m.key==='end');
  const rows=[['occurred','有「'+name+'」记录的日子'],['absent','确认未进行的日子']].map(([key,label])=>{
   const days=r.rows.filter(row=>row.day<r.p.to&&row.status===key).length,group=metric[key];
-  const value=group.average===null?'<strong class="muted">暂无剩余记录</strong>':'<strong>'+patternValue(group.average,' EP')+'</strong>';
+  const value=group.average===null?'<strong class="muted">暂无剩余记录</strong>':group.count<patternMinimum?'<strong class="muted">样本不足</strong>':'<strong>'+patternValue(group.average,' EP')+'</strong>';
   return '<div><small>'+esc(label)+'</small>'+value+'<small>'+days+' 天 · '+group.count+' 天有剩余记录</small></div>';
  }).join('');
  const comparison=metric.ready?'平均差值（有记录组减对照组）'+reviewEnergyText(metric.difference):'每组至少 '+patternMinimum+' 天有剩余记录时可比较差值。';
@@ -1414,8 +1414,8 @@ function behaviorAssociationComparison(r){
  const fmt=(g,unit)=>g.average===null?'—':jf(g.average)+unit;
  const names={initial:'起始能量',focus:'专注时长',nextInitial:'次日起始'};
  const cell=(g,unit)=>'<td><span class="association-sample"><strong>'+fmt(g,unit)+'</strong><small>· '+g.count+'天</small></span></td>';
- const rows=r.metrics.filter(m=>m.key!=='end').map(m=>'<tr><th scope="row">'+esc(names[m.key]||m.label)+'</th>'+cell(m.occurred,m.unit===' 分钟'?'m':'')+cell(m.absent,m.unit===' 分钟'?'m':'')+'<td class="association-difference">'+(m.ready?'<strong>'+(m.difference>0?'+':'')+jf(m.difference)+(m.unit===' 分钟'?'m':'')+'</strong>':'<small>样本不足</small>')+'</td></tr>').join('');
- return patternSection('其他指标对照','<div class="association-table-wrap"><table class="association-compare-table"><thead><tr><th scope="col">指标</th><th scope="col">有记录</th><th scope="col">确认未进行</th><th scope="col">差值</th></tr></thead><tbody>'+rows+'</tbody></table></div><small class="association-note">能量单位 EP · 每组至少3天才计算差值</small>');
+ const rows=r.metrics.filter(m=>m.key!=='end'&&m.ready).map(m=>'<tr><th scope="row">'+esc(names[m.key]||m.label)+'</th>'+cell(m.occurred,m.unit===' 分钟'?'m':'')+cell(m.absent,m.unit===' 分钟'?'m':'')+'<td class="association-difference">'+(m.ready?'<strong>'+(m.difference>0?'+':'')+jf(m.difference)+(m.unit===' 分钟'?'m':'')+'</strong>':'<small>样本不足</small>')+'</td></tr>').join('');
+ return patternSection('其他指标对照',rows?'<div class="association-table-wrap"><table class="association-compare-table"><thead><tr><th scope="col">指标</th><th scope="col">有记录</th><th scope="col">确认未进行</th><th scope="col">差值</th></tr></thead><tbody>'+rows+'</tbody></table></div><small class="association-note">能量单位 EP · 每组至少3天才计算差值</small>':'<p class="muted">暂没有足量的其他指标可供对照。</p>');
 }
 function behaviorAssociationSource(b,e){
  if(!e.linked)return recordTraceRef('behavior',e.id,b.id);
@@ -1434,14 +1434,13 @@ function behaviorAssociationSourceRow(b,e,energy=null){
 }
 function behaviorAssociationFeedback(r,records=''){
  const f=r.feedback;
- return patternSection('实际能量反馈',f.count?'<div class="association-feedback"><div><strong>'+(f.average>0?'+':'')+jf(f.average)+'<small> EP</small></strong><small>平均反馈</small></div><div><strong>'+f.recovery+' / '+f.neutral+' / '+f.drain+'</strong><small>恢复 / 持平 / 消耗</small></div></div><small class="association-note">手动 '+f.manual+' 条 · 联动 '+f.linked+' 条'+(f.count<patternMinimum?' · 样本较少':'')+'</small>'+records:'<small class="muted">暂无实际能量反馈</small>',f.count+' 条');
+ return patternSection('实际能量反馈',f.count?'<div class="association-feedback"><div><strong>'+f.recovery+' / '+f.neutral+' / '+f.drain+'</strong><small>恢复 / 持平 / 消耗</small></div></div><small class="association-note">手动 '+f.manual+' 条 · 联动 '+f.linked+' 条'+(f.count<patternMinimum?' · 样本较少':'')+'</small>'+records:'<small class="muted">暂无实际能量反馈</small>',f.count+' 条');
 }
 
 function behaviorAssociationReport(id,days=30,trendDays=7){
  const b=behaviorById(id);if(!b)return;
  const r=patternBehaviorAssociation(b,days),t=r.totals,colors={occurred:'var(--green)',absent:'#aab5bd',unknown:'var(--line)',outside:'transparent'},labels=Object.fromEntries(behaviorAssociationStatuses);
  const nav=behaviorAnalysisTabs(id,'association',trendDays,r.days)+reportSegments([['30','近30天'],['60','近60天'],['90','近90天']],String(r.days),v=>"behaviorAssociationReport('"+id+"',"+v+","+trendDays+")",'report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
- const track='<div class="association-coverage-track" role="img" aria-label="'+esc(behaviorAssociationStatuses.map(([k,n])=>n+' '+t[k]+'天').join('，'))+'">'+behaviorAssociationStatuses.filter(([k])=>t[k]>0).map(([k])=>'<span class="association-status-'+k+'" style="width:'+t[k]/r.days*100+'%;background:'+colors[k]+'"></span>').join('')+'</div>';
  const legend='<div class="association-legend association-coverage-values">'+behaviorAssociationStatuses.filter(([k])=>k!=='outside'||t.outside).map(([k,n])=>'<span><strong>'+t[k]+'<small> 天</small></strong><small><i class="association-status-'+k+'" style="background:'+colors[k]+'"></i>'+n+'</small></span>').join('')+'</div>';
  const calendar='<div class="association-calendar" role="img" aria-label="逐日样本覆盖">'+r.rows.map(row=>'<i class="association-status-'+row.status+'" style="background:'+colors[row.status]+'" title="'+esc(row.day+' · '+labels[row.status]+(row.status==='occurred'?' · '+row.count+'次':''))+'"></i>').join('')+'</div>';
  const back=()=>behaviorAssociationReport(id,r.days,trendDays);
@@ -1455,7 +1454,7 @@ function behaviorAssociationReport(id,days=30,trendDays=7){
   recordTraceRows(day+' · 行为记录',entries.map(e=>behaviorAssociationSourceRow(b,e)),()=>openDay(day));
  };
  const detail='<details class="atlas-calibration" data-trace-detail="behavior-association-days"><summary><strong>逐日样本明细</strong><span>'+r.days+' 天</span></summary><div class="association-day-list">'+r.rows.slice().reverse().map(row=>'<div class="statline"><small>'+esc(row.day)+'</small><span class="association-day-label"><i class="association-status-'+row.status+'" style="background:'+colors[row.status]+'"></i>'+labels[row.status]+'</span><small>'+(row.status==='occurred'?row.manual+'手动 · '+row.linked+'联动':row.status==='absent'?'周记录已确认':'')+'</small></div>'+(row.status==='occurred'?'<div class="association-day-source">'+recordTraceButton(()=>openDay(row.day),back,'查看当日记录')+'</div>':'')).join('')+'</div></details>';
- const coverage=patternSection('样本覆盖',legend+track+'<details class="association-calendar-details" data-trace-detail="behavior-association-calendar"><summary>查看逐日覆盖图</summary>'+calendar+'</details>',r.comparable+' 天可对照');
+ const coverage=patternSection('样本覆盖',legend+'<details class="association-calendar-details" data-trace-detail="behavior-association-calendar"><summary>查看逐日覆盖图</summary>'+calendar+'</details>',r.comparable+' 天可对照');
  const sources='<details class="atlas-calibration" data-trace-detail="behavior-association-sources"><summary><strong>数据来源与统计口径</strong></summary><p>差值仅为描述性差异，关联不代表因果。每项独立筛选有效日期，未记录专注不作0分钟处理，记录剩余不等同完整日末。实际反馈只计明确的主观值（含0 EP），不以估算代替，每条原始记录最多计一次。使用手动记录及行为联动（已确认周采用冻结记录）。有明确行为记录即标记发生；仅完整确认且总量可核对的历史周，才将无记录日期视为确认未进行。跳过、未确认、总量不一致或今天无记录均为未知。创建前不纳入；旧联动回溯不扩展观察起始日。行为记录不保证其他指标同样完整。当天尚未结束，不参与日级对照；次日起始能量仅使用主动确认的记录，可包含今天。联动反馈仅核对仍存在且日期一致的原始任务、专注或能量事件，历史冻结记录不补造反馈。专注时长统计仅含正时长专注记录；两组的能量上限及其他活动可能不同。</p></details>';
  const more='<details class="journal-card atlas-more" data-trace-detail="behavior-association-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+behaviorAssociationFeedback(r,feedbackLink)+behaviorAssociationComparison(r)+coverage+detail+sources+'</details>';
  modal('行为分析',nav+behaviorAssociationOverview(r,b.name)+more,'behavior-association-sheet');

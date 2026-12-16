@@ -27,7 +27,7 @@ test('frequency target validates, persists independently and restores prior sett
  const a=fixture();assert.deepEqual(a.json('vitalityGoals()'),[0,0,0,0,0,0,0]);assert.equal(a.run('vitalitySaveGoals([0,5,0,4,5,0,0])'),true);assert.deepEqual(a.json('state.elementVitalityGoals'),[0,5,0,4,5,0,0]);assert.equal(a.run('vitalitySaveGoals([0,8,0,4,5,0,0])'),false);a.ctx.save=()=>false;assert.equal(a.run('vitalitySaveGoals([1,1,1,1,1,1,1])'),false);assert.deepEqual(a.json('vitalityGoals()'),[0,5,0,4,5,0,0]);assert.equal(a.state.xp,0);assert.equal(a.state.coins,0);assert.doesNotMatch(a.run("vitalityMarkup("+period+",'lastweek')"),/vitality-goals-form/);
 });
 test('vitality is integrated with journey review, scoped to its own UI',()=>{
- assert.match(source,/body=bars\+vitalityMarkup\(p,r\.mode,r\.activityRows\)\+daily/);
- assert.match(source,/if\(tab==='effort'\)vitalityBind\(r\.mode,metric\)/);
+ assert.match(source,/body=bars\+\(metric==='minutes'\?vitalityMarkup\(p,r\.mode,r\.activityRows\):''\)\+daily/);
+ assert.match(source,/if\(tab==='effort'&&metric==='minutes'\)vitalityBind\(r\.mode,metric\)/);
  assert.match(html,/\.vitality-grid\{/);
 });
