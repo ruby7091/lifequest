@@ -5147,3 +5147,18 @@ test('long energy periods retain bounds and valid samples while limiting chart a
  a.run("rhythmPatternReport(30,null,'alltime',120)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="reflect-day"/g)||[]).length,120);assert.match(h,/data-trace-detail="rhythm-ledger" open/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('report-specific analysis skips retired dimensions without changing retained results',()=>{
+ const a=app();a.run("var now=date(),d=addPlanDays(now,-1),at=h=>+new Date(d+'T'+h+':00');state.log=[{id:'f',type:'focus',date:d,cat:4,text:'阅读',minutes:30,plannedMinutes:20,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusMood:'心流'},{id:'e',type:'energy_event',date:d,text:'散步',energy:0,time:at('10:00')}];state.rhythm.days={[d]:{initial:30,cap:50,adjust:0}};state.behaviors=[]");
+ const before=a.json('state'),full=a.json("patternFocus(30,{},now)"),time=a.json("patternFocus(30,{},now,'time')"),duration=a.json("patternFocus(30,{},now,'duration')"),mood=a.json("patternFocus(30,{},now,'context')");
+ assert.deepEqual(time.slots,full.slots);assert.deepEqual(duration.buckets,full.buckets);assert.deepEqual(mood.moods,full.moods);
+ for(const r of [time,duration,mood]){assert.deepEqual(r.objects,[]);assert.deepEqual(r.bands,[]);assert.deepEqual(r.plans,[]);assert.equal(r.contextCount,0)}
+ assert.deepEqual(time.buckets,[]);assert.deepEqual(mood.slots,[]);assert.deepEqual(mood.buckets,[]);
+ const fullEnergy=a.json("patternActivityAnalysis(reviewEnergySamples(d,d))"),light=a.json("patternActivityAnalysis(reviewEnergySamples(d,d),[],false)");assert.deepEqual(light.slots,fullEnergy.slots);assert.deepEqual(light.stats,fullEnergy.stats);assert.deepEqual(light.bands,[]);
+ const fullRhythm=a.json("patternRhythm(7,now)"),shortRhythm=a.json("patternRhythm(7,now,null,false)");assert.deepEqual(shortRhythm.rows,fullRhythm.rows);assert.deepEqual(shortRhythm.weeks,fullRhythm.weeks);assert.deepEqual(shortRhythm.cross,[]);
+ assert.deepEqual(a.json('state'),before);
+});
+test('neutral behavior evidence is indexed once and deduplicated consistently across daily and activity reports',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),b={...bdefault(),id:'b',name:'散步',created:d,entries:[{id:'a',day:d,count:1,minutes:10,energy:0},{id:'z',day:d,count:1,minutes:10,energy:0,logId:'logz'}]};state.behaviors=[b];state.log=[{id:'logz',type:'behavior_activity',date:d,text:'实际活动 · 散步',behaviorId:'b',behaviorEntryId:'z',energy:0}];state.rhythm.days={[d]:{initial:30,cap:50,adjust:0}}");
+ const before=a.json('state');assert.equal(a.run('reflectManualNeutralLogs(d,d).length'),1);assert.equal(a.run('reviewEnergySamples(d,d).length'),2);assert.equal(a.run('reflectEnergyDay(d).neutral'),2);assert.equal(a.run("patternRhythm(7).rows.find(x=>x.day===d).neutral"),2);assert.deepEqual(a.json('state'),before);
+});
