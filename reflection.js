@@ -998,11 +998,12 @@ function innerRhythmReport(days=90){
  const ordered=[1,2,3,0].map(i=>groups[i]);
  const head=patternEnergyTabs('rhythm')+rhythmKindTabs('inner')+reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'innerRhythmReport('+v+')','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
  const chart=innerRhythmChart(ordered),flow=innerRhythmChart(ordered,true);
+ const ongoing=ordered.find(g=>g.i===0)?.ongoing||0,ongoingNote=ongoing?'<p class="muted">本次经期进行中：'+ongoing+' 天暂归冬季，确认结束后自动更新。</p>':'';
  const fmt=(g,k,n)=>g[n]<patternMinimum?'样本不足':patternValue(g[k],' EP');
- const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天估算</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
+ const rows=ordered.map(g=>'<tr><th scope="row"><span style="color:'+g.color+'">'+esc(g.label)+'</span><small>'+g.days+' 天归类 · '+g.estimated+' 天暂定或估算'+(g.ongoing?' · '+g.ongoing+' 天经期进行中':'')+'</small></th>'+metrics.map((k,i)=>'<td><strong>'+fmt(g,k,counts[i])+'</strong><small>'+g[counts[i]]+' 天有效</small></td>').join('')+'</tr>').join('');
  const table='<div style="overflow-x:auto"><table class="rhythm-weekday-table"><thead><tr><th>四季</th>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
- const note='<p class="muted">经期以实际开始和结束记录为准；其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。缺少结束记录或超过预计周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。账面能量不代表生理测量，差异不等于因果。'+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
- modal('个人能量图谱',head+patternSection('四季能量规律', '<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+table+'</details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
+ const note='<p class="muted">已结束经期以实际起止记录为准；当前经期进行中按内在四季暂归冬季，确认结束后自动重新归类。其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。历史经期缺少结束记录、当前经期超过确认宽限或超出周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。账面能量不代表生理测量，差异不等于因果。'+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
+ modal('个人能量图谱',head+patternSection('四季能量规律', ongoingNote+'<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary>'+table+'</details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
 }
 function rhythmPatternReport(days=30){
  energyNavState.rhythmKind='outer';
