@@ -45,17 +45,44 @@ function patternActivityAnalysis(samples,logs=state.log){
 function patternPeriod(days,today=date()){return {from:jfrom(jord(today)-days+1),to:today}}
 function patternMean(values){const v=values.filter(Number.isFinite);return v.length?epRound(v.reduce((s,x)=>s+x,0)/v.length):null}
 const rhythmPeriods=[7,14,30];
-function patternRhythm(days=30,today=date()){
- days=rhythmPeriods.includes(days)?days:30;
+function patternRhythmDays(days,today){
  const p=patternPeriod(days,today),byDay=new Map();
  for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
  const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&logs.some(l=>l.type!=='behavior_week'&&Number.isFinite(l.energy));return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
+ return {p,rows};
+}
+function patternRhythm(days=30,today=date()){
+ days=rhythmPeriods.includes(days)?days:30;
+ const {p,rows}=patternRhythmDays(days,today);
  const summary=rs=>({count:rs.filter(r=>r.initialValue!==null||r.endValue!==null).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue))});
  const weekdays=Array.from({length:7},(_,i)=>({label:'周'+'一二三四五六日'[i],...summary(rows.filter(r=>(new Date(r.day+'T12:00:00').getDay()+6)%7===i))}));
  const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
  const pairs=[[],[]];for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
  const cross=pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)}));
  return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
+}
+// Historical phase classification uses confirmed bleeding boundaries, never today's phase.
+function patternInnerPhase(day,today=date(),rhythm=state.rhythm){
+ const c=rhythm.cycle;if(!c?.enabled||day>today)return null;
+ const starts=[...new Set([...(rhythm.starts||[]),c.start].filter(validPlanDay))].sort(),start=starts.filter(d=>d<=day).at(-1);
+ if(!start)return null;
+ const next=starts.find(d=>d>start),end=rhythmPeriodEnd(start,rhythm),elapsed=jord(day)-jord(start)+1;
+ if(day===start||end&&day<=end)return {i:0,estimated:false,start};
+ if(!end)return null;
+ const length=next?jord(next)-jord(start):Number(c.length),bleed=jord(end)-jord(start)+1;
+ if(!Number.isInteger(length)||length<15||length>90||elapsed>length)return null;
+ const range=rhythmCycleRanges({length,bleed})?.find(r=>elapsed>=r.from&&elapsed<=r.to);
+ return range?{i:range.i,estimated:true,start}:null;
+}
+function patternInnerRhythm(days=90,today=date()){
+ days=[30,60,90].includes(days)?days:90;
+ const {p,rows}=patternRhythmDays(days,today);
+ const samples=rows.map(r=>({...r,phase:patternInnerPhase(r.day,today)}));
+ const groups=Array.from({length:4},(_,i)=>{
+  const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.observed&&r.day<today);
+  return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
+ });
+ return {p,days,groups,unknown:samples.filter(r=>!r.phase&&(r.initialValue!==null||r.endValue!==null)).length};
 }
 const focusPatternMoods=['心流','专注','分心','疲惫'];
 function patternFocusStats(rows){

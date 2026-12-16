@@ -4772,3 +4772,26 @@ test('review inherits reliable matching focus interval but never infers paused o
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'t',type:'task',taskId:'t',text:'阅读',cat:4,date:d,minutes:60},{id:'f',type:'focus',taskId:'t',date:d,minutes:60,sessionStartedAt:at('09:00'),sessionEndedAt:at('10:00')},{id:'p',type:'focus',date:d,minutes:30,sessionStartedAt:at('11:00'),sessionEndedAt:at('12:00')},{id:'e',type:'energy_event',date:d,text:'散步',energy:1,energyStartedAt:at('09:50'),time:at('10:10')},{id:'e2',type:'energy_event',date:d,text:'休息',energy:1,energyStartedAt:at('11:15'),time:at('11:25')}];");
  try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,110);assert.equal(r.values[4].minutes,60);}finally{a.run('Date.now=clock')}
 });
+
+test('inner rhythm uses actual bleeding boundaries and historical cycle length without guessing unknown days',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'2026-11-29',length:28,bleed:5};state.rhythm.starts=['2026-11-01','2026-11-29'];state.rhythm.ends={'2026-11-01':'2026-11-05'}");
+ assert.equal(a.run("patternInnerPhase('2026-11-05','2026-12-10').i"),0);
+ assert.equal(a.run("patternInnerPhase('2026-11-05','2026-12-10').estimated"),false);
+ assert.equal(a.run("patternInnerPhase('2026-11-07','2026-12-10').i"),1);
+ assert.equal(a.run("patternInnerPhase('2026-11-14','2026-12-10').i"),2);
+ assert.equal(a.run("patternInnerPhase('2026-11-24','2026-12-10').i"),3);
+ assert.equal(a.run("patternInnerPhase('2026-11-30','2026-12-10')"),null);
+ assert.equal(a.run("patternInnerPhase('2026-10-30','2026-12-10')"),null);
+ assert.equal(a.run("patternInnerPhase('2026-12-11','2026-12-10')"),null);
+ const before=a.json('state');a.run("patternInnerRhythm(90,'2026-12-10');innerRhythmReport(60)");assert.match(a.run("el('modal').innerHTML"),/四季能量规律/);assert.match(a.run("el('modal').innerHTML"),/样本不足/);
+ assert.match(a.run('rhythmView()'),/innerRhythmReport/);assert.deepEqual(a.json('state'),before);
+ a.run("rhythmPatternReport(14)");assert.match(a.run("el('modal').innerHTML"),/外在节律/);assert.match(a.run("el('modal').innerHTML"),/逐日能量节律/);
+});
+
+test('inner rhythm charts show signed activity flows and hide insufficient samples',()=>{
+ const a=app();
+ a.run("var seasonGroups=[{label:'春',initial:30,end:10,recovery:4,drain:9,initialCount:3,endCount:3,activityCount:3},{label:'夏',initial:40,end:20,recovery:8,drain:7,initialCount:1,endCount:1,activityCount:1}]");
+ const h=a.run('innerRhythmChart(seasonGroups,true)');assert.match(h,/四季能量收支/);assert.match(h,/春 · 平均消耗 -9 EP/);assert.match(h,/春 · 平均恢复 4 EP/);assert.doesNotMatch(h,/夏 · 平均恢复/);
+ assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);const stateChart=a.run('innerRhythmChart(seasonGroups)');assert.match(stateChart,/fill="#7e9d73" fill-opacity="1"/);assert.match(stateChart,/fill="#7e9d73" fill-opacity="0.42"/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
+ a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.match(html,/<h4>四季能量状态<\/h4>/);assert.match(html,/<h4>四季能量收支<\/h4>/);assert.match(html,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
+});
