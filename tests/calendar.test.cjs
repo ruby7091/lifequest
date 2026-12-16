@@ -4844,3 +4844,14 @@ test('season history monthly calendar aligns Monday-first dates and prevents edi
  a.run("seasonHistoryReport(90,'all',true,'2024-02')");
  const h=a.run("el('modal').innerHTML");assert.match(h,/2024年2月/);assert.match(h,/class="season-history-grid"/);assert.match(h,/name="day" value="2024-02-29"/);assert.match(h,/id="season-history-save"[^>]* disabled/);assert.match(h,/未确认/);assert.match(h,/已排除/);
 });
+
+test('season calendar reuses season icons without assigning icons to excluded or unknown dates',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true;state.rhythm.seasonOverrides={'2024-02-01':'1','2024-02-02':'2','2024-02-03':'3','2024-02-04':'0','2024-02-05':'excluded','2024-02-06':'unknown'};seasonHistoryReport(90,'all',true,'2024-02')");
+ const h=a.run("el('modal').innerHTML");
+ for(const [d,i] of [['01',1],['02',2],['03',3],['04',0]]){
+  const tile=h.split('value="2024-02-'+d+'"')[1].split('</label>')[0];
+  assert.match(tile,/class="season-history-day"/);assert.match(tile,/class="season-history-symbol"/);assert.ok(tile.includes(a.run('seasonInfo['+i+'][0]')));
+ }
+ for(const d of ['05','06']){const tile=h.split('value="2024-02-'+d+'"')[1].split('</label>')[0];assert.doesNotMatch(tile,/class="season-history-symbol"/);}
+ assert.match(h,/class="season-history-legend-symbol"/);
+});
