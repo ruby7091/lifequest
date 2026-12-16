@@ -1636,7 +1636,7 @@ test('gap task picker only shows names and computes read-only duration and end f
 test('agenda focus label totals saved linked sessions by task and date without extra rows or settlement',()=>{
  const a=app();a.run("var day=date(),old=addPlanDays(day,-1),next=addPlanDays(day,1);state.tasks=[{id:'read',...quickTaskDraft('阅读',60,'daily'),planTime:'09:00',done:''},{id:'other',...quickTaskDraft('整理',30,'daily'),done:''}];state.log=[{id:'f1',type:'focus',taskId:'read',date:day,minutes:25},{id:'f2',type:'focus',taskId:'read',date:day,minutes:20,source:'manual'},{id:'f3',type:'focus',taskId:'read',date:old,minutes:15},{id:'f4',type:'focus',taskId:'',date:day,minutes:30},{id:'f5',type:'focus',taskId:'other',date:day,minutes:0},{id:'task1',type:'task',taskId:'read',date:old,minutes:60,text:'阅读',cat:1,energy:-2}]");
  const before=a.json('state');
- const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-shortcut agenda-focus-label".*专注 45 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
+ const row=a.run("agendaTaskContent(state.tasks[0],{rail:true})");assert.match(row,/class="agenda-focus-shortcut agenda-focus-label".*专注 45\/60 分钟/);assert.equal((row.match(/agenda-focus-label/g)||[]).length,1);
  assert.doesNotMatch(a.run("agendaTaskContent(state.tasks[1],{flex:true})"),/agenda-focus-label/);
  assert.doesNotMatch(a.run("agendaTaskItem(state.tasks[0],next,true).html"),/agenda-focus-label/);
  assert.match(a.run("historyTaskContent(state.log.find(l=>l.id==='task1'),true)"),/专注 15 分钟/);
