@@ -655,7 +655,7 @@ test('profile folds start collapsed, preserve expansion across rendering and nev
  }
  assert.match(view,/七元素属性/);assert.match(view,/累计专注 · 分钟/);assert.match(view,/onclick="checkForUpdate\(\)"/);
  assert.match(view,/onclick="exportData\(\)"/);assert.match(view,/onclick="activityTypesForm\(\)"/);assert.match(view,/onclick="smartRulesForm\(\)"/);assert.match(view,/onclick="randomSettingsForm\(\)"/);
- assert.match(view,/onclick="taskArchive\(\)"/);assert.match(view,/onclick="focusArchive\(\)"/);
+ assert.match(view,/onclick="taskArchive\(\)"/);assert.doesNotMatch(view,/onclick="focusArchive\(\)"/);
  a.run("var foldNode={open:false};var foldEvent={preventDefault(){},currentTarget:{parentElement:foldNode}};profileToggle(foldEvent,'updates')");
  assert.equal(a.run('foldNode.open'),true);assert.match(a.run("profileView('settings')"),/data-profile-fold="updates" open/);
  a.run("profileToggle(foldEvent,'updates')");assert.equal(a.run('foldNode.open'),false);assert.doesNotMatch(a.run("profileView('settings')"),/data-profile-fold="updates" open/);
@@ -701,7 +701,7 @@ test('renaming, merging and deleting update all shared references without changi
 
 test('journal cards group dates, distinguish actual EP, omit empty notes and keep both actions',()=>{
  const a=app();a.run("state.log=[{id:'one',type:'task',text:'快乐小事',date:'2026-12-09',minutes:2,energy:1.2,estimatedEnergy:1.2,note:'开心！\\n第二行',tags:['日记'],coins:1,xp:1},{id:'two',type:'task',text:'文1',date:'2026-12-09',minutes:180,energy:-12,note:'',coins:0,xp:0},{id:'three',type:'task',text:'旧记录',date:'2026-12-08',coins:0,xp:0}];taskArchive()");
- const view=a.run("el('modal').innerHTML");assert.match(view,/class="sheet journal-sheet"/);assert.equal((view.match(/2026年12月9日/g)||[]).length,1);
+ const view=a.run("el('modal').innerHTML");assert.match(view,/class="sheet journal-sheet report-header-sheet task-archive-sheet"/);assert.equal((view.match(/2026年12月9日/g)||[]).length,1);
  assert.match(view,/class="journal-ep ep-positive">\+1.2 EP/);assert.match(view,/class="journal-ep ep-negative">-12 EP/);assert.match(view,/预计 \+1.2/);
  assert.match(view,/class="journal-note">开心！\n第二行/);assert.equal((view.match(/class="journal-note"/g)||[]).length,1);
  assert.match(view,/onclick="editTaskNote\('one'\)"/);assert.match(view,/onclick="editCompletionForm\('two'\)"/);assert.match(view,/写下想法/);assert.doesNotMatch(view,/暂无想法/);
@@ -827,7 +827,7 @@ test('behavior link backfill and rule changes establish a fresh baseline and ren
 test('element report uses actual records, deduplicates linked sessions, excludes projections and preserves unknown categories',()=>{
  const a=app();a.run("state.log=[{id:'tasklog',type:'task',text:'阅读',date:date(),taskId:'read',cat:4,minutes:45,xp:20,coins:0},{id:'focuslog',type:'focus',text:'专注 45 分钟',date:date(),taskId:'read',cat:4,minutes:45,xp:0,coins:0},{id:'journeylog',type:'focus',text:'专注 30 分钟',date:date(),journeyId:'learn',cat:1,minutes:30,xp:12,coins:0},{id:'old',type:'task',text:'旧记录',date:date(),xp:5,coins:0},{id:'weekly',type:'behavior_week',text:'周奖励',date:date(),cat:3,xp:5,coins:10},{id:'ep',type:'behavior_activity',text:'活动',date:date(),cat:3,minutes:20,xp:0,coins:0,energy:-1}];state.journeys=[{...journeyDefault('学习'),id:'learn',cat:1,total:10,records:[{id:'rec',day:date(),focusId:'journeylog',minutes:30,quantity:1},{id:'manual',day:date(),minutes:15,quantity:1,focusId:''}]}];state.behaviors=[{...bdefault(),id:'game',cat:3,entries:[{id:'entry',day:date(),minutes:20,count:1,quantity:0}]}]");
  const r=a.json('reflectElements(date(),date())');assert.equal(r.totalMinutes,110);assert.equal(r.totalXP,42);assert.equal(r.totalTasks,2);assert.equal(r.missing,1);assert.equal(r.values[4].minutes,45);assert.equal(r.values[1].minutes,45);assert.equal(r.values[3].minutes,20);assert.equal(r.values[7].xp,5);
- let before=a.json('state');a.run('elementReport()');assert.match(a.run("el('modal').innerHTML"),/七境投入/);assert.deepEqual(a.json('state'),before);
+ let before=a.json('state');a.run("periodReview('week','minutes','effort')");assert.match(a.run("el('modal').innerHTML"),/七境投入/);assert.deepEqual(a.json('state'),before);
 });
 test('historical energy replays capped recovery, tracks intraday overdraw, and leaves absent budgets unknown',()=>{
  const a=app();a.run("state.rhythm.days={'2026-12-07':{initial:5,cap:10,adjust:0,notes:'',season:'1'}};state.log=[{type:'task',text:'休息',date:'2026-12-07',energy:20},{type:'task',text:'学习',date:'2026-12-07',energy:-8},{type:'behavior_activity',text:'活动',date:'2026-12-08',energy:-2},{type:'behavior_week',text:'旧结算',date:'2026-12-07',energy:-10}]");
@@ -1365,8 +1365,8 @@ test('rhythm retains shared EP crystal and reflection menu has seven distinct ou
  const a=app(),ep=a.run("resourceIcon('ep')"),rhythm=a.run('rhythmCard()'),history=a.run('reflectionLinks()');
  assert.match(ep,/class="resource-icon resource-ep"/);assert.match(ep,/#B9ABD1/);
  assert.ok(rhythm.includes('<strong>'+ep+' 今日能量</strong>'));
- assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','portrait','atlas','journal','behavior','tasks','focus','rewards']);
- assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,8);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,8);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
+ assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','portrait','atlas','journal','behavior','tasks','rewards']);
+ assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,7);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,7);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
  assert.ok(!rhythm.includes('⚡ 今日能量'));assert.ok(!history.includes('<span>⚡</span>'));
 });
 
@@ -2938,7 +2938,7 @@ test('period review removes duplicate atlas link while retaining independent acc
 
 test('element and historical energy reports share header and segmented period style with unchanged data',()=>{
  const a=app(),before=a.json('state');
- a.run("elementReport('month','xp')");let html=a.run("el('modal').innerHTML");
+ a.run("periodReview('month','xp','effort')");let html=a.run("el('modal').innerHTML");
  for(const x of ['review-report-sheet','JOURNEY REFLECTION','review-period-toolbar','本周','上周','本月','上月','report-metrics'])assert.ok(html.includes(x),x);
  assert.match(html,/<option value="month" selected>本月/);
  a.run('energyReport(30)');html=a.run("el('modal').innerHTML");
@@ -3629,16 +3629,13 @@ test('energy ranking merges names across elements, keeps directional counts, tot
  const a=app();a.run("var day=date();state.rhythm.days[day]={initial:40,cap:50,adjust:0};state.log=[{type:'task',date:day,cat:0,text:'文1',energy:-12},{type:'energy_event',date:day,cat:1,text:' 文1 ',energy:-6},{type:'task',date:day,cat:2,text:'文1',energy:3},{type:'energy_event',date:day,text:'文1',energy:0},{type:'energy_event',date:day,text:'午饭',energy:4},{type:'energy_event',date:day,text:'午饭',energy:2},{type:'energy_calibration',date:day,text:'文1',energy:10},{type:'behavior_week',date:day,text:'文1',energy:-20}]");
  const before=a.json('state'),r=a.json('reflectEnergy(7)');
  assert.equal(r.drain,18);assert.equal(r.recovery,9);assert.equal(r.sources.length,2);
- const drain=a.json("energyActivityRank(reflectEnergy(7),'drain')");assert.equal(drain.length,1);assert.equal(drain[0].name,'文1');assert.equal(drain[0].total,18);assert.equal(drain[0].count,2);assert.equal(drain[0].average,9);
- const recovery=a.json("energyActivityRank(reflectEnergy(7),'recovery')");assert.deepEqual(recovery.map(s=>[s.name,s.total,s.count,s.average]),[['午饭',6,2,3],['文1',3,1,3]]);
- a.run("energyReport(30,'recovery')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/energy-rank-recovery/);assert.match(html,/onclick="rhythmPatternReport\(7\)"/);a.run("atlasDirectionRanking('30days','all','average','all','recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/data-tone="recovery"><h3>累计恢复/);assert.doesNotMatch(html,/data-tone="drain"/);assert.match(html,/单次平均 \+3 EP/);
- a.run("energyActivityAll(30,'recovery')");html=a.run("el('modal').innerHTML");assert.match(html,/单次平均 \+3 EP/);assert.match(html,/2 次/);assert.match(html,/onclick="energyReport\(30,'recovery'\)"/);assert.deepEqual(a.json('state'),before);
+ a.run("energyReport(30,'recovery')");let html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/energy-rank-recovery/);assert.match(html,/onclick="rhythmPatternReport\(7\)"/);a.run("energyAtlas('30days','recovery','gross','all')");html=a.run("el('modal').innerHTML");assert.match(html,/data-tone="recovery"><h3>累计恢复/);assert.doesNotMatch(html,/data-tone="drain"/);assert.match(html,/单次平均 \+3 EP/);
+ assert.match(html,/2 次/);assert.match(html,/午饭/);assert.match(html,/文1/);assert.deepEqual(a.json('state'),before);
 });
-test('energy ranking defaults to five activities, complete view includes all and empty state is explicit',()=>{
- const a=app();a.run("state.log=Array.from({length:12},(_,i)=>({type:'energy_event',date:date(),text:'活动'+i,energy:-i-1}))");
- const preview=a.run("energyActivityPanel(reflectEnergy(7),7,'drain')");assert.equal((preview.match(/class="energy-rank-row"/g)||[]).length,5);assert.match(preview,/12 项/);assert.match(preview,/活动11/);assert.doesNotMatch(preview,/>活动0</);
- const full=a.run("energyActivityPanel(reflectEnergy(7),7,'drain',true)");assert.equal((full.match(/class="energy-rank-row"/g)||[]).length,12);assert.match(full,/>活动0</);assert.match(full,/单次平均/);
- assert.match(a.run("energyActivityPanel(reflectEnergy(7),7,'recovery')"),/暂无该方向的能量活动/);
+test('unified energy atlas lists all directional activities and preserves explicit empty state',()=>{
+ const a=app();a.run("state.log=Array.from({length:12},(_,i)=>({type:'energy_event',date:date(),text:'活动'+i,energy:-i-1}));state.behaviors=[];energyAtlas('7days','drain','gross','all')");
+ const before=a.json('state'),h=a.run("el('modal').innerHTML");assert.match(h,/累计消耗/);for(let i=0;i<12;i++)assert.ok(h.includes('活动'+i));assert.match(h,/单次平均/);
+ a.run("energyAtlas('7days','recovery','gross','all')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/活动11/);assert.deepEqual(a.json('state'),before);
 });
 
 test('period record edit uses consistent start and end labels without changing stored dates',()=>{
@@ -3829,7 +3826,7 @@ test('primary navigation distinguishes section tabs from period filters without 
  a.run("focusPatternReport()");h=a.run("el('modal').innerHTML");assert.match(h,/focus-main-tabs[^>]*aria-label="活动档案栏目"/);
  assert.match(a.run("profileView('review')"),/profile-main-tabs[^>]*aria-label="成长档案栏目"/);
  a.run("rhythmPatternReport(30)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/>跨日能量关联</g)||[]).length,1);assert.equal((h.match(/>近期节律变化</g)||[]).length,1);
- a.run("atlasDirectionRanking('30days','all','average','all')");h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs/);assert.match(h,/分向累计/);assert.match(h,/累计消耗/);
+ a.run("energyAtlas('30days','drain','gross','all')");h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs/);assert.match(h,/分向累计/);assert.match(h,/累计消耗/);
  assert.deepEqual(a.json('state'),before);
 });
 test('energy findings respect selected direction while preserving the full period summary',()=>{

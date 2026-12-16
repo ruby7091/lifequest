@@ -144,7 +144,7 @@ const reflectMetrics=[['minutes','时间'],['xp','经验'],['tasks','任务']];
 function reflectMetricValue(v,m){return m==='minutes'?jf(v/60)+' h':m==='xp'?jf(v)+' XP':jf(v)+' 项'}
 function reflectTabs(items,current,fn,extra=''){return '<div class="tabs reflect-tabs'+(extra?' '+extra:'')+'">'+items.map(([v,n])=>'<button class="'+(current===v?'active':'')+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>'}
 function reportSegments(items,current,fn,extra=''){
- return '<div class="report-segments '+extra+'" style="--report-columns:'+items.length+'" role="group" aria-label="'+(({ 'report-periods':'统计周期','review-main-tabs':'复盘栏目','profile-main-tabs':'成长档案栏目','energy-main-tabs':'能量分析栏目','focus-main-tabs':'活动档案栏目','report-filters':'统计筛选','energy-rank-tabs':'能量方向'})[extra]||'统计指标')+'">'+items.map(([v,n])=>'<button type="button" class="'+(v===current?'active':'')+'" aria-pressed="'+(v===current)+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>';
+ return '<div class="report-segments '+extra+'" style="--report-columns:'+items.length+'" role="group" aria-label="'+(({ 'report-periods':'统计周期','review-main-tabs':'复盘栏目','profile-main-tabs':'成长档案栏目','energy-main-tabs':'能量分析栏目','focus-main-tabs':'活动档案栏目','report-filters':'统计筛选'})[extra]||'统计指标')+'">'+items.map(([v,n])=>'<button type="button" class="'+(v===current?'active':'')+'" aria-pressed="'+(v===current)+'" onclick="'+fn(v)+'">'+n+'</button>').join('')+'</div>';
 }
 function reportDateText(day){return Number(day.slice(5,7))+'月'+Number(day.slice(8,10))+'日'}
 function reportDateRange(p){return p.from.slice(0,4)===p.to.slice(0,4)?reportDateText(p.from)+' — '+reportDateText(p.to):p.from+' — '+p.to}
@@ -152,7 +152,6 @@ function reportReviewDate(r,metric,tab='overview'){
  const action="periodReview(this.value,'"+metric+"','"+tab+"')";
  return '<div class="review-period-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="'+esc(action)+'">'+reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===r.mode?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(r.p)+'</strong><small>'+r.recordDays+'/'+r.days+' 天有记录</small></div></div>';
 }
-function elementReport(mode='week',metric='minutes'){return periodReview(mode,metric,'effort')}
 function elementDonut(values,metric,label,formatted,prefix='element-share'){
  const rows=values.filter(v=>Number.isFinite(v[metric])&&v[metric]>0),total=rows.reduce((n,v)=>n+v[metric],0);
  const defs=rows.map(v=>'<linearGradient id="'+prefix+'-'+v.cat+'" data-element="'+v.cat+'" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="var(--element-stop-start)"/><stop offset="50%" stop-color="var(--element-stop-mid)"/><stop offset="100%" stop-color="var(--element-stop-end)"/></linearGradient>').join('');
@@ -168,24 +167,6 @@ function reflectEnergyDay(day,logs=state.log){let d=state.rhythm.days[day],entri
 function reflectEnergy(days=7,today=date()){days=days===30?30:7;return reflectEnergyRange(jfrom(jord(today)-days+1),today)}
 function reflectEnergyRange(from,today){let n=jord(today),days=n-jord(from)+1,logs=state.log.filter(l=>reflectIn(l.date,from,today)&&Number.isFinite(l.energy)&&l.energy!==0&&l.type!=='behavior_week'),rows=Array.from({length:days},(_,i)=>reflectEnergyDay(jfrom(n-days+1+i),logs)),known=rows.filter(x=>x.known),sources=new Map();for(const l of logs){if(l.type==='energy_calibration')continue;let name=String(l.type==='focus'?focusRecordTitle(l):l.text||'未命名活动').trim()||'未命名活动',v=sources.get(name)||{name,recovery:0,drain:0,recoveryCount:0,drainCount:0};if(l.energy>0){v.recovery+=l.energy;v.recoveryCount++}else{v.drain-=l.energy;v.drainCount++}sources.set(name,v)}let avg=k=>known.length?epRound(known.reduce((s,r)=>s+r[k],0)/known.length):null;return {rows,known:known.length,averageInitial:avg('initial'),averageEnd:avg('raw'),overdraw:known.filter(r=>r.low<0).length,recovery:epRound(rows.reduce((s,r)=>s+r.recovery,0)),drain:epRound(rows.reduce((s,r)=>s+r.drain,0)),sources:[...sources.values()]}}
 function reflectEnergyChart(r){let all=r.rows.filter(x=>x.known).flatMap(x=>[x.initial,x.raw,0]),max=Math.max(1,...all),min=Math.min(0,...all),x=i=>23+i*284/Math.max(1,r.rows.length-1),y=v=>12+(max-v)/(max-min||1)*112;function line(key,color){let parts=[],seg=[];for(let i=0;i<r.rows.length;i++){let d=r.rows[i];if(d.known)seg.push([x(i),y(d[key])]);else if(seg.length){parts.push(seg);seg=[]}}if(seg.length)parts.push(seg);return parts.map(p=>'<polyline points="'+p.map(a=>a.join(',')).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="1.8"/>'+p.map(a=>'<circle cx="'+a[0]+'" cy="'+a[1]+'" r="2.5" fill="'+color+'"/>').join('')).join('')}return '<svg viewBox="0 0 320 147" class="reflect-line" role="img" aria-label="已记录起始和剩余能量变化，缺失日期不连线"><line x1="23" x2="307" y1="'+y(0)+'" y2="'+y(0)+'" stroke="var(--line)" stroke-dasharray="3 3"/><text x="3" y="'+(y(0)+3)+'" font-size="9" fill="currentColor">0</text>'+line('initial','var(--green)')+line('raw','#bd9457')+'<text x="23" y="143" font-size="9" fill="currentColor">'+r.rows[0].day.slice(5)+'</text><text x="307" y="143" text-anchor="end" font-size="9" fill="currentColor">'+r.rows[r.rows.length-1].day.slice(5)+'</text></svg>'}
-function energyActivityDirection(key){return key==='recovery'?'recovery':'drain'}
-function energyActivityRank(report,key='drain'){
- key=energyActivityDirection(key);
- return report.sources.filter(s=>s[key]>0).slice().sort((a,b)=>b[key]-a[key]||a.name.localeCompare(b.name,'zh-CN')).map(s=>({name:s.name,total:epRound(s[key]),count:s[key+'Count'],average:epRound(s[key]/s[key+'Count']),raw:s[key]}));
-}
-function energyActivityRows(rows,key,full=false){
- const sign=key==='recovery'?'+':'−',max=rows[0]?.raw||1;
- return rows.length?rows.map((s,i)=>'<div class="energy-rank-row"><div class="energy-rank-line"><small class="energy-rank-number">'+(i+1)+'</small><span class="energy-rank-name">'+esc(s.name)+'</span><strong class="energy-rank-value">'+sign+jf(s.total)+' EP</strong></div><div class="energy-rank-track" aria-hidden="true"><span style="width:'+Math.min(100,s.raw/max*100)+'%"></span></div>'+(full?'<div class="energy-rank-meta"><small>'+s.count+' 次</small><small>单次平均 '+sign+jf(s.average)+' EP</small></div>':'')+'</div>').join(''):'<p class="muted energy-rank-empty">暂无该方向的能量活动。</p>';
-}
-function energyActivityPanel(report,days,key,full=false){
- key=energyActivityDirection(key);const rows=energyActivityRank(report,key),fn=full?'energyActivityAll':'energyReport',shown=full?rows:rows.slice(0,5);
- const segments=reportSegments([['drain','能量消耗'],['recovery','能量恢复']],key,v=>fn+'('+days+',\''+v+'\')','energy-rank-tabs');
- return '<section class="journal-card energy-rank-section energy-rank-'+key+'"><div class="energy-rank-heading"><h3>'+(full?'全部能量活动':'主要能量活动')+'</h3><small>'+rows.length+' 项</small></div>'+segments+'<div class="energy-rank-list">'+energyActivityRows(shown,key,full)+'</div>'+(full?'<p class="muted energy-rank-explain">同名活动合并；次数与单次平均仅按当前消耗或恢复方向的非零 EP 记录计算。累计为原始 EP，不扣除恢复上限溢出。</p>':'<div class="energy-rank-footer"><button type="button" class="ghost" onclick="energyActivityAll('+days+',\''+key+'\')">查看全部活动 <span aria-hidden="true">›</span></button></div>')+'</section>';
-}
-function energyActivityAll(days=7,key='drain'){
- days=days===30?30:7;key=energyActivityDirection(key);const r=reflectEnergy(days);
- modal('能量活动排行',reportSegments([['7','近7天'],['30','近30天']],String(days),v=>'energyActivityAll('+v+',\''+key+'\')','report-periods')+'<p class="report-date-range">'+reportDateRange({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'</p>'+energyActivityPanel(r,days,key,true)+'<button type="button" class="ghost full" onclick="energyReport('+days+',\''+key+'\')">返回能量趋势</button>','history-energy-report-sheet');
-}
 // Coverage-aware ledger observation. A budget alone is not an observed activity day.
 function energyTrendInsight(rows,today=date()){
  const observed=rows.filter(d=>d.day<=today&&d.known&&d.entries>0&&Number.isFinite(d.low)&&Number.isFinite(d.raw));
@@ -1158,7 +1139,6 @@ function deepReviewInput(form,finalize=false){
 }
 function deepReviewBind(){const f=el('deep-review-form');if(!f)return;f.onsubmit=e=>{e.preventDefault();if(deepReviewInput(e.target,true))toast('本期复盘已保存至人生手记。')}}
 function deepReviewEditor(kind,start){if(!deepReviewBounds(kind,start))return;modal(deepReviewTitle(kind,start),deepReviewPriorMarkup(kind,start)+deepReviewFormMarkup(kind,start)+'<button class="ghost full" onclick="deepReviewArchive()">返回复盘档案</button>'+(deepReviewGet(kind,start)?'<button class="danger full" onclick="deepReviewDelete(\''+kind+'\',\''+start+'\')">删除本期复盘</button>':''),'journal-sheet');deepReviewBind()}
-function reviewNoteForm(mode='week'){const r=reviewData(mode);deepReviewEditor(r.mode.endsWith('month')?'month':'week',r.p.from)}
 function deepReviewDelete(kind,start){if(!confirm('删除这份复盘及草稿？不影响任务或其他手记。'))return;state.periodReviews=(state.periodReviews||[]).filter(n=>n.kind!==kind||n.start!==start);if(save())deepReviewArchive()}
 function deepReviewArchive(filter='all'){
  filter=['all','week','month'].includes(filter)?filter:'all';
@@ -1178,13 +1158,6 @@ function atlasSelectElement(value){energyNavState.element=/^[0-7]$/.test(value)?
 function atlasElementSelect(){return '<label class="atlas-source-label">元素筛选<select onchange="atlasSelectElement(this.value)">'+[['all','全部元素'],...Array.from({length:8},(_,i)=>[String(i),reflectName(i)])].map(([v,n])=>'<option value="'+v+'" '+(energyNavState.element===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'}
 function energyTabOpen(tab){if(tab==='activity')return energyAtlas(...energyNavState.activity);if(tab==='season')return innerRhythmReport(energyNavState.innerDays);return rhythmPatternReport(energyNavState.rhythm)}
 function patternEnergyTabs(tab){return reportSegments([['activity','活动图谱'],['rhythm','能量节律'],['season','四季规律']],tab,v=>"energyTabOpen('"+v+"')",'energy-main-tabs')}
-function energyDirectionReport(p){
- const logs=state.log.filter(l=>reflectIn(l.date,p.from,p.to)&&Number.isFinite(l.energy)&&l.energy!==0&&!['behavior_week','energy_calibration'].includes(l.type)),sources=new Map();
- for(const l of logs){const name=String(l.type==='focus'?focusRecordTitle(l):l.text||'未命名活动').trim()||'未命名活动',v=sources.get(name)||{name,recovery:0,drain:0,recoveryCount:0,drainCount:0};const key=l.energy>0?'recovery':'drain';v[key]+=Math.abs(l.energy);v[key+'Count']++;sources.set(name,v)}
- return {sources:[...sources.values()]};
-}
-function atlasDirectionRanking(mode,filter,metric,source,key='drain'){return energyAtlas(mode,energyActivityDirection(key),'gross',source)}
-
 function patternFocusTabs(tab){return reportSegments([['tasks','任务记录'],['history','专注记录'],['investment','投入统计'],['patterns','专注规律']],tab,v=>v==='tasks'?'taskArchive()':v==='history'?'focusArchive()':v==='investment'?'focusInvestmentReport()':'focusPatternReport()','focus-main-tabs')}
 function patternSection(title,body,meta=''){return '<section class="journal-card pattern-section"><div class="flex between"><h3>'+title+'</h3>'+(meta?'<small>'+meta+'</small>':'')+'</div>'+body+'</section>'}
 function patternSummary(items){return '<div class="reflect-summary atlas-summary pattern-report-summary">'+items.map(([label,value,unit])=>'<div><small>'+label+'</small><strong>'+value+'</strong><small>'+unit+'</small></div>').join('')+'</div>'}
@@ -1224,9 +1197,6 @@ function rhythmWeekdayInsight(weekdays){
  const ranked=weekdays.filter(x=>x.endCount>=patternMinimum).sort((a,b)=>a.end-b.end);
  const low=ranked[0],next=ranked[1];
  return low&&next&&low.end<next.end?'<p class="rhythm-weekday-note">在各有至少 '+patternMinimum+' 天剩余记录的星期中，<strong>'+low.label+'平均剩余最低</strong>，为 '+patternValue(low.end,' EP')+'（'+low.endCount+' 天有记录）。</p>':'';
-}
-function rhythmKindTabs(kind){
- return reportSegments([['outer','外在节律'],['inner','内在节律']],kind,v=>v==='inner'?'innerRhythmReport(energyNavState.innerDays)':'rhythmPatternReport(energyNavState.rhythm)','report-filters');
 }
 function innerRhythmChart(groups,flow=false){
  const series=flow?[{key:'recovery',count:'activityCount',label:'平均恢复',color:'#8da584',sign:1},{key:'drain',count:'activityCount',label:'平均消耗',color:'#bd826c',sign:-1}]:[{key:'initial',count:'initialCount',label:'平均起始',color:'#8da584',sign:1},{key:'end',count:'endCount',label:'平均记录剩余',color:'#bd9457',sign:1}];
