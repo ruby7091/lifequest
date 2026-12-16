@@ -78,8 +78,8 @@ function rhythmJournal(){
   return '<article class="journal-card journal-state-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><strong>'+(e.known?'起始 '+e.initial+' EP':'起始能量未记录')+'</strong></div><div class="rhythm-record-meta">'+(mode?'<span>'+esc(mode)+'</span>':'')+(e.known?'<span>'+(k===date()?'当前':'记录余额')+' '+Math.max(0,e.raw)+' / '+e.initial+' EP</span>':'')+(season?'<span>'+esc(season)+'</span>':'')+'</div>'+journalNote(x.notes)+'</article>';
  }).join('')+'</div>':'<p class="journal-empty">暂无状态记录。</p>';
 }
-function rhythmCycleJournal(){
- const days=state.rhythm.starts.filter(validPlanDay).slice().sort().reverse();
+function rhythmCycleJournal(month=''){
+ const days=state.rhythm.starts.filter(validPlanDay).filter(k=>!month||k.slice(0,7)===month||(k.slice(0,7)<month&&rhythmPeriodEnd(k).slice(0,7)>=month)).slice().sort().reverse();
  return days.length?'<div class="journal-list rhythm-cycle-journal">'+days.map(k=>{
   const end=rhythmPeriodEnd(k),current=k===state.rhythm.cycle.start,info=end?'实际结束 '+journalDateLabel(end)+' · '+(dayDiff(end,k)+1)+' 天':current?'结束待确认':'结束未记录';
   return '<article class="journal-card"><div class="rhythm-record-head"><time datetime="'+esc(k)+'">'+esc(journalDateLabel(k))+'</time><div class="rhythm-cycle-actions"><button type="button" class="ghost" onclick="rhythmPeriodEdit(\''+k+'\',true)">修改</button><button type="button" class="ghost" onclick="removeStart(\''+k+'\')">删除</button></div></div><div class="rhythm-record-meta">'+esc(info)+'</div></article>';
