@@ -4646,16 +4646,16 @@ test('experience and completed-task summaries appear inline and retain the eleme
  assert.deepEqual(a.json('state'),before);
 });
 
-test('simple activity atlas surfaces average feedback while folding detailed statistics and preserving the chosen metric',()=>{
+test('simple activity atlas surfaces feedback distributions while folding detailed statistics and preserving the chosen metric',()=>{
  const a=app();
  a.run("var d=date();state.log=[];state.behaviors=[];for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'walk'+i,date:d,text:'散步',energy:2},{type:'energy_event',id:'course'+i,date:d,text:'上课',energy:-4})}state.log.push({type:'energy_event',id:'words',date:d,text:'背单词',energy:0});energyAtlas('30days')");
  const before=a.json('state');let html=a.run("el('modal').innerHTML");
  const more=html.indexOf('<details class="journal-card atlas-more"');
  assert.ok(more>0);
  const main=html.slice(0,more),stats=html.slice(more);
- assert.match(main,/恢复精力/);assert.match(main,/消耗精力/);
- assert.match(main,/记录 3 次[\s\S]*?平均每次[\s\S]*?\+2 EP/);
- assert.doesNotMatch(main,/背单词|统计方式|分向累计|记录概况/);
+ assert.match(main,/恢复倾向/);assert.match(main,/消耗倾向/);
+ assert.match(main,/恢复 100% · 3 次/);assert.match(main,/初步观察/);
+ assert.match(main,/背单词/);assert.doesNotMatch(main,/统计方式|分向累计|记录概况/);
  assert.match(stats,/^<details class="journal-card atlas-more" ontoggle=/);
  assert.match(stats,/记录概况[\s\S]*?3 种活动 · 7 条记录/);
  assert.match(stats,/背单词[\s\S]*?记录 1 次 · 样本不足/);
@@ -4724,7 +4724,7 @@ test('activity energy profile keeps three recent entries visible and traces olde
  const split=html.indexOf('data-trace-detail="activity-energy-more"');
  assert.ok(split>0);
  const main=html.slice(0,split),more=html.slice(split);
- assert.match(main,/单次平均能量变化<\/small><strong class="ep-positive">\+2 EP/);
+ assert.match(main,/恢复倾向/);assert.match(main,/恢复 80% · 4 次/);assert.match(main,/中位数/);
  assert.match(main,/最近记录/);
  assert.equal((main.match(/查看原记录/g)||[]).length,3);
  assert.ok(main.indexOf('14:00')<main.indexOf('12:00'));
@@ -4922,4 +4922,12 @@ test('cloud sizes use finer gradation with equal counts and preserve frequency o
  const a=app();a.run("var equalWords=['阅读','独处','松弛感','专注力','自我接纳','学习','成长','散步'].map(term=>({term,count:1}))");
  const sizes=a.json('imprintCloudLayout(equalWords)').map(w=>w.size);assert.ok(new Set(sizes).size>=4);
  a.run("var varied=equalWords.map((w,i)=>({...w,count:i<2?4:1}))");const v=a.json('imprintCloudLayout(varied)');assert.ok(v[0].size>v[2].size);
+});
+
+
+test('subjective energy insights distinguish equal averages, neutral feedback and insufficient samples',()=>{
+ const a=app();a.run("var d=date();state.behaviors=[];state.log=[];for(const [name,values] of [['阅读',[1,2,3,1,2,3]],['社交',[8,-3,6,-4,7,-2]],['午睡',[0,0,0,2]],['散步',[3,4]]])for(const energy of values)state.log.push({type:'energy_event',date:d,text:name,energy})");
+ const before=a.json('state'),groups=a.json("reviewEnergyAtlas(d,d,'subjective').map(g=>({name:g.name,average:g.average,...atlasFeedbackProfile(g)}))");
+ const g=n=>groups.find(x=>x.name===n);assert.equal(g('阅读').average,g('社交').average);assert.equal(g('阅读').direction,'recovery');assert.equal(g('社交').direction,'mixed');assert.equal(g('午睡').direction,'neutral');assert.equal(g('散步').direction,'small');assert.equal(g('阅读').median,2);assert.equal(g('社交').recovery,3);
+ a.run("energyAtlas('30days','all','average','subjective')");const h=a.run("el('modal').innerHTML"),main=h.slice(0,h.indexOf('<details class="journal-card atlas-more"'));assert.match(main,/变化不定/);assert.match(main,/恢复 50% · 3 次/);assert.match(main,/样本不足/);assert.deepEqual(a.json('state'),before);
 });
