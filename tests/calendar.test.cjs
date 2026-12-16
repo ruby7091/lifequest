@@ -4828,12 +4828,15 @@ test('season history entry is nested inside seasonal report details rather than 
  assert.match(html,/<summary><strong>数据明细<\/strong><\/summary>[\s\S]*?历史管理 ›<\/button>[\s\S]*?<\/details>/);
 });
 
-test('season history date grid keeps save controls before the scrollable selection region',()=>{
- const a=app();a.run("state.rhythm.cycle.enabled=true;seasonHistoryReport(90,'all',true)");
- const h=a.run("el('modal').innerHTML");
- assert.match(h,/class="season-history-grid"/);
- assert.match(h,/class="season-history-month"/);
- assert.match(h,/name="day" value="\d{4}-\d{2}-\d{2}"/);
- assert.ok(h.indexOf('id="season-history-save"')<h.indexOf('class="season-history-scroll"'));
- assert.match(h,/id="season-history-save"[^>]* disabled/);
+test('season history monthly calendar aligns Monday-first dates and prevents editing today or the future',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true");
+ const c=a.json("seasonHistoryMonth('2026-11','2026-11-16')");
+ assert.equal(c.cells.length,42);assert.equal(c.cells[6].day,'2026-11-01');assert.equal(c.cells[20].day,'2026-11-15');assert.equal(c.cells[21].disabled,true);assert.equal(c.previous,'2026-10');assert.equal(c.next,'');
+ const leap=a.json("seasonHistoryMonth('2024-02','2026-11-16')");assert.equal(leap.cells.filter(Boolean).length,29);assert.equal(leap.next,'2024-03');
+ assert.equal(a.run("seasonHistoryMonth('2027-01','2026-11-16').month"),'2026-11');
+ a.run("state.rhythm.seasonOverrides={'2026-11-08':'excluded','2026-11-09':'unknown','2026-11-10':'3'}");
+ const edited=a.json("seasonHistoryMonth('2026-11','2026-11-16').cells.filter(Boolean)");
+ assert.equal(edited[7].key,'excluded');assert.equal(edited[8].key,'unknown');assert.equal(edited[9].key,'3');
+ a.run("seasonHistoryReport(90,'all',true,'2024-02')");
+ const h=a.run("el('modal').innerHTML");assert.match(h,/2024年2月/);assert.match(h,/class="season-history-grid"/);assert.match(h,/name="day" value="2024-02-29"/);assert.match(h,/id="season-history-save"[^>]* disabled/);assert.match(h,/未确认/);assert.match(h,/已排除/);
 });
