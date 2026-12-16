@@ -48,7 +48,8 @@ const rhythmPeriods=[7,14,30];
 function patternRhythmDays(days,today,range=null){
  const p=range||patternPeriod(days,today),byDay=new Map();days=jord(p.to)-jord(p.from)+1;
  for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
- const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&d.entries>0;return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
+ const neutralByDay=reflectLogsByDay(reflectManualNeutralLogs(p.from,p.to));
+ const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs,neutralByDay.get(day)?.length||0),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&d.entries>0;return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
  return {p,rows};
 }
 function patternRhythm(days=30,today=date(),range=null,includeCross=true){
@@ -56,7 +57,7 @@ function patternRhythm(days=30,today=date(),range=null,includeCross=true){
  const {p,rows}=patternRhythmDays(days,today,range);days=rows.length;
  const summary=rs=>({count:rs.filter(r=>r.initialValue!==null||r.endValue!==null).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue))});
  const weekdays=Array.from({length:7},(_,i)=>({label:'周'+'一二三四五六日'[i],...summary(rows.filter(r=>(new Date(r.day+'T12:00:00').getDay()+6)%7===i))}));
- const weeks=new Map();for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
+ const weeks=new Map();if(includeCross||days<=90)for(const r of rows){const key=bweek(r.day);if(!weeks.has(key))weeks.set(key,[]);weeks.get(key).push(r)}
  const pairs=[[],[]];if(includeCross)for(let i=1;i<rows.length;i++){const prev=rows[i-1],next=rows[i];if(prev.endValue!==null&&next.initialValue!==null)pairs[prev.low<0?0:1].push(next.initialValue)}
  const cross=includeCross?pairs.map((v,i)=>({label:i?'前一天账面未超支':'前一天曾超支',count:v.length,average:patternMean(v)})):[];
  return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.length===2&&cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
