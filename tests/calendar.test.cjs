@@ -4701,11 +4701,15 @@ test('rhythm short periods show each date and distinguish missing data from zero
  a.run('rhythmPatternReport(7)');const h=a.run("el('modal').innerHTML");
  assert.match(h,/aria-pressed="true" onclick="rhythmPatternReport\(7\)">近7天/);
  assert.match(h,/aria-label="逐日能量节律，无记录留空"/);
+ assert.equal([...h.matchAll(/class="rhythm-axis-weekday">周[日一二三四五六]/g)].length,7);
+ assert.match(h,/<th scope="row">\d+月\d+日 周[日一二三四五六]<\/th>/);
  assert.match(h,/<title>[^<]*记录剩余 0 EP/);
  assert.match(h,/<title>[^<]*记录剩余 -10 EP/);
  assert.doesNotMatch(h,/每周能量节律|平均剩余最低/);
  a.run("rhythmPatternReport(14);energyTabOpen('overview');energyTabOpen('rhythm')");
- assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="rhythmPatternReport\(14\)">近14天/);
+ const longer=a.run("el('modal').innerHTML");
+ assert.match(longer,/aria-pressed="true" onclick="rhythmPatternReport\(14\)">近14天/);
+ assert.equal([...longer.matchAll(/class="rhythm-axis-weekday">[日一二三四五六]<\/text>/g)].length,14);
  assert.deepEqual(a.json('state'),before);
 });
 
