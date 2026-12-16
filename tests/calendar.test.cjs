@@ -2903,7 +2903,7 @@ test('report headers and period segments match compact design without altering o
  assert.match(html,/aria-label="统计周期" onchange="periodReview\(this.value,[^"]*minutes[^"]*overview[^"]*\)"/);assert.doesNotMatch(html,/report-date-nav/);
  a.run("periodReview('lastweek')");assert.match(a.run("el('modal').innerHTML"),/<option value="lastweek" selected>上周/);
  a.run("energyAtlas('30days')");html=a.run("el('modal').innerHTML");
- for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-metrics','report-filters'])assert.ok(html.includes(x),x);
+ for(const x of ['atlas-report-sheet','PERSONAL ENERGY ATLAS','report-periods','近7天','近30天','report-filters'])assert.ok(html.includes(x),x);assert.doesNotMatch(html,/report-metrics/);
  a.run("lifeJournal()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/report-heading/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/JOURNEY REFLECTION/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.report-segments\{display:grid;grid-template-columns:repeat\(var\(--report-columns\),minmax\(0,1fr\)\)/);
  assert.deepEqual(a.json('state'),before);
