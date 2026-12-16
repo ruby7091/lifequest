@@ -1973,7 +1973,7 @@ test('rhythm status keeps historical adjustment and uses compact records after s
  assert.match(html,/rhythm-state-summary/);assert.doesNotMatch(html,/<details class="rhythm-state-advanced">|name="adjust"/);
  a.run('rhythmStateEdit()');const editing=a.run('rhythmView()');assert.match(editing,/<details class="rhythm-state-advanced">/);assert.doesNotMatch(editing,/name="adjust"/);assert.match(editing,/旧版额外调整 \+3 EP/);a.run('rhythmStateCancel()');
  a.run('rhythmStateArchive()');const archived=a.run("el('modal').innerHTML");assert.match(archived,/class="journal-note">睡眠不错\n精神良好/);
- assert.match(archived,/当前 33 \/ 30 EP/);a.run('rhythmCycleArchive()');const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
+ assert.match(archived,/当前 33 \/ 30 EP/);a.run("rhythmCycleArchive('2026-11')");const cycleArchive=a.run("el('modal').innerHTML");assert.match(cycleArchive,/class="journal-list rhythm-cycle-journal"/);assert.match(cycleArchive,/2026年11月5日/);
  assert.doesNotMatch(html,/未填写感受/);
  assert.equal(a.run("saveRhythmDay({cap:20,initial:30,notes:'bad',season:'auto'})"),false);
  assert.equal(a.run('dayRecord().initial'),30);
@@ -4818,15 +4818,19 @@ test('season history exclusions and manual corrections are reversible and preser
  assert.equal(a.run("seasonHistoryApply(['2026-11-25'],'excluded','2026-11-25')"),false);
  assert.deepEqual(a.json("({days:state.rhythm.days,log:state.log,cycle:state.rhythm.cycle,starts:state.rhythm.starts,ends:state.rhythm.ends})"),before);
  a.run("seasonHistoryReport(90,'3',true)");assert.match(a.run("el('modal').innerHTML"),/四季历史管理/);
- a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/历史管理/);
+ a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/四季月历/);
 });
 
-test('season history entry is nested inside seasonal report details rather than season homepage',()=>{
- const a=app();a.run("state.rhythm.cycle.enabled=true");
+test('cycle history opens as a month calendar with month-specific period records and direct report shortcut',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true;state.rhythm.starts=['2026-10-29','2026-11-25'];state.rhythm.ends={'2026-10-29':'2026-11-03','2026-11-25':'2026-11-29'}");
  const home=a.run('rhythmView()');assert.match(home,/四季能量规律/);assert.doesNotMatch(home,/四季历史管理/);
- a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");
- assert.match(html,/<summary><strong>数据明细<\/strong><\/summary>[\s\S]*?历史管理 ›<\/button>[\s\S]*?<\/details>/);
+ a.run("rhythmCycleArchive('2026-11')");const archive=a.run("el('modal').innerHTML");assert.match(archive,/周期历史记录/);assert.match(archive,/class="season-history-grid"/);assert.match(archive,/本月经期起止记录/);assert.match(archive,/2026年10月29日/);assert.match(archive,/2026年11月25日/);assert.doesNotMatch(archive,/class="season-calendar-entry"/);
+ assert.equal(a.run('seasonCycleArchiveMonth'),'2026-11');
+ a.run("rhythmCycleArchive('2026-10')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/2026年11月25日/);
+ a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('四季月历')<html.indexOf('四季能量状态'));assert.match(html,/class="season-detail-list"/);assert.doesNotMatch(html,/class="rhythm-weekday-table"/);
 });
+
+
 
 test('season history monthly calendar aligns Monday-first dates and prevents editing today or the future',()=>{
  const a=app();a.run("state.rhythm.cycle.enabled=true");
@@ -4839,4 +4843,15 @@ test('season history monthly calendar aligns Monday-first dates and prevents edi
  assert.equal(edited[7].key,'excluded');assert.equal(edited[8].key,'unknown');assert.equal(edited[9].key,'3');
  a.run("seasonHistoryReport(90,'all',true,'2024-02')");
  const h=a.run("el('modal').innerHTML");assert.match(h,/2024年2月/);assert.match(h,/class="season-history-grid"/);assert.match(h,/name="day" value="2024-02-29"/);assert.match(h,/id="season-history-save"[^>]* disabled/);assert.match(h,/未确认/);assert.match(h,/已排除/);
+});
+
+test('season calendar reuses season icons without assigning icons to excluded or unknown dates',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true;state.rhythm.seasonOverrides={'2024-02-01':'1','2024-02-02':'2','2024-02-03':'3','2024-02-04':'0','2024-02-05':'excluded','2024-02-06':'unknown'};seasonHistoryReport(90,'all',true,'2024-02')");
+ const h=a.run("el('modal').innerHTML");
+ for(const [d,i] of [['01',1],['02',2],['03',3],['04',0]]){
+  const tile=h.split('value="2024-02-'+d+'"')[1].split('</label>')[0];
+  assert.match(tile,/class="season-history-day"/);assert.match(tile,/class="season-history-symbol"/);assert.ok(tile.includes(a.run('seasonInfo['+i+'][0]')));
+ }
+ for(const d of ['05','06']){const tile=h.split('value="2024-02-'+d+'"')[1].split('</label>')[0];assert.doesNotMatch(tile,/class="season-history-symbol"/);}
+ assert.match(h,/class="season-history-legend-symbol"/);
 });
