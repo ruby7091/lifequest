@@ -5270,3 +5270,13 @@ test('compact task form places subtasks before attributes and preserves reward a
 });
 
 test('legacy flexible tasks with an overdue deadline keep their status and show an explicit deadline',()=>{const a=app();assert.equal(a.run("planRangeLabel('',addPlanDays(date(),-1),'flex')"),a.run("planDateShort(date())+' · 截止 '+planDateShort(addPlanDays(date(),-1))"));assert.equal(a.run("planRangeDays(date(),addPlanDays(date(),-1))"),-1)});
+
+test('new tasks default to smart duration without overwriting manual or existing values',()=>{
+ const a=app();a.run("quickTaskForm()");assert.match(a.run("el('modal').innerHTML"),/value="smart" selected/);
+ assert.match(a.run("durationFields({minutes:null},'edit')"),/value="unknown" selected/);
+ assert.match(a.run("durationFields({minutes:47},'edit')"),/value="current" selected>47 分钟/);
+ a.run("var smartForm={id:'quicktask',elements:{name:{value:'阅读'},minutes:{value:'',dataset:{durationAuto:'1'}}}};autoTaskDuration(smartForm)");
+ assert.ok(Number(a.run("smartForm.elements.minutes.value"))>0);
+ a.run("smartForm.elements.minutes.dataset.durationAuto='0';smartForm.elements.minutes.value='17';smartForm.elements.name.value='运动';autoTaskDuration(smartForm)");assert.equal(a.run("smartForm.elements.minutes.value"),'17');
+ a.run("smartForm.elements.minutes.value='';autoTaskDuration(smartForm)");assert.equal(a.run("smartForm.elements.minutes.value"),'');
+});
