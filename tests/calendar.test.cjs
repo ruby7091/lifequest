@@ -2964,7 +2964,7 @@ test('activity pre-state reconstructs capped ledger with calibration; ambiguous 
 test('rhythm observation excludes default starts, missing ledgers and current unfinished day',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-2),next=addPlanDays(d,1),now=date(),at=(day,h)=>+new Date(day+'T'+h+':00');state.rhythm.days={[d]:{initial:30,cap:50,adjust:0},[next]:{initial:20,cap:50,adjust:0,checkedAt:at(next,'08:00')},[now]:{initial:40,cap:50,adjust:0}};state.log=[{type:'energy_event',date:d,time:at(d,'12:00'),energy:-40},{type:'energy_event',date:now,time:Date.now(),energy:-5}]");
  const before=a.json('state'),r=a.json('patternRhythm(30)');assert.equal(r.initialCount,1);assert.equal(r.initial,20);assert.equal(r.endCount,1);assert.equal(r.end,-10);assert.equal(r.cross[0].count,1);assert.equal(r.cross[0].average,20);assert.equal(r.difference,null);
- a.run('rhythmPatternReport(60)');const html=a.run("el('modal').innerHTML");for(const x of ['节律规律','近60天','每周能量节律','跨日能量关联','近期节律变化'])assert.ok(html.includes(x),x);assert.deepEqual(a.json('state'),before);
+ a.run('rhythmPatternReport(60)');const html=a.run("el('modal').innerHTML");for(const x of ['节律规律','近30天','逐日能量节律','跨日能量关联','近期节律变化'])assert.ok(html.includes(x),x);assert.deepEqual(a.json('state'),before);
 });
 test('focus patterns preserve denominator distinctions and apply filters',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.rhythm.days[d]={initial:30,cap:50,adjust:0};state.log=[{id:'a',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:30,plannedMinutes:25,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusMood:'心流',tags:'学习'},{id:'b',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:10,plannedMinutes:25,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:10'),focusMood:'分心'},{id:'c',type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:20,source:'manual',time:at('20:00'),plannedMinutes:25}]");
@@ -3773,7 +3773,7 @@ test('unified energy atlas exposes three sibling tabs, folds statistics and pres
  assert.doesNotMatch(html,/>能量发现</);assert.match(html,/活动能量分布/);assert.match(html,/<details class="journal-card atlas-more" ontoggle=/);assert.doesNotMatch(html,/状态校准/);
  for(const label of ['活动图谱','能量趋势','节律规律'])assert.ok(html.includes(label),label);
  a.run('energyReport(30)');html=a.run("el('modal').innerHTML");assert.match(html,/状态校准/);assert.doesNotMatch(html,/主要能量活动/);
- a.run('rhythmPatternReport(60)');html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/>节律发现</);assert.match(html,/每周能量节律/);
+ a.run('rhythmPatternReport(60)');html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/>节律发现</);assert.match(html,/逐日能量节律/);
  a.run("energyTabOpen('activity')");html=a.run("el('modal').innerHTML");assert.match(html,/aria-pressed="true" onclick="energyAtlas\('7days','all','total','subjective'\)"/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -4670,18 +4670,22 @@ test('simple activity atlas surfaces average feedback while folding detailed sta
  assert.deepEqual(a.json('state'),before);
 });
 
-test('rhythm report leads with a weekday chart and keeps both sample counts in details',()=>{
+test('rhythm report leads with thirty daily columns and folds weekday sample counts',()=>{
  const a=app();
  a.run("var now=date(),monday=bweek(now);state.log=[];state.rhythm.days={};var add=(day,energy,confirmed)=>{state.rhythm.days[day]={initial:30,cap:50,adjust:0,...(confirmed?{checkedAt:+new Date(day+'T08:00:00')}:{})};state.log.push({id:'energy'+state.log.length,type:'energy_event',date:day,text:'活动',energy,time:+new Date(day+'T10:00:00')})};for(let i=1;i<=3;i++){add(addPlanDays(monday,-7*i),-19,i!==3);add(addPlanDays(monday,1-7*i),-10,true)}add(addPlanDays(monday,2-7),-29,false);rhythmPatternReport(30)");
  const before=a.json('state'),html=a.run("el('modal').innerHTML");
  const split=html.indexOf('<details class="journal-card atlas-more">');
  assert.ok(split>0);
  const main=html.slice(0,split),more=html.slice(split);
- assert.match(main,/周一平均剩余最低<\/strong>，为 11 EP（3 天有记录）/);
- assert.match(main,/<th scope="col">平均起始<\/th><th scope="col">平均记录剩余<\/th>/);
- assert.match(main,/<th scope="row">周一<\/th><td><strong>30 EP<\/strong><small>2 天有记录<\/small><\/td><td><strong>11 EP<\/strong><small>3 天有记录/);
- assert.match(main,/<th scope="row">周三<\/th><td class="muted">暂无记录<\/td><td><strong>1 EP<\/strong><small>1 天有记录/);
- assert.match(main,/pattern-report-chart[^>]*aria-label="每周能量节律，无记录留空"/);
+ assert.match(more,/周一平均剩余最低<\/strong>，为 11 EP（3 天有记录）/);
+ assert.match(more,/<th scope="col">平均起始<\/th><th scope="col">平均记录剩余<\/th>/);
+ assert.match(more,/<th scope="row">Mon<\/th><td><strong>30 EP<\/strong><small>2 天有记录<\/small><\/td><td><strong>11 EP<\/strong><small>3 天有记录/);
+ assert.match(more,/<th scope="row">Wed<\/th><td class="muted">暂无记录<\/td><td><strong>1 EP<\/strong><small>1 天有记录/);
+ assert.match(main,/pattern-report-chart[^>]*aria-label="逐日能量节律，无记录留空"/);
+ assert.match(main,/rhythm-chart-scroll[^>]*dir="rtl"/);
+ assert.equal([...main.matchAll(/class="rhythm-axis-weekday">[A-Z][a-z]{2}<\/text>/g)].length,30);
+ assert.doesNotMatch(html,/近60天|近90天/);
+ assert.match(more,/按星期汇总/);
  assert.match(main,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
  assert.doesNotMatch(more,/每周能量对照图/);
  for(const label of ['跨日能量关联','近期节律变化'])assert.ok(more.includes(label),label);
@@ -4701,15 +4705,15 @@ test('rhythm short periods show each date and distinguish missing data from zero
  a.run('rhythmPatternReport(7)');const h=a.run("el('modal').innerHTML");
  assert.match(h,/aria-pressed="true" onclick="rhythmPatternReport\(7\)">近7天/);
  assert.match(h,/aria-label="逐日能量节律，无记录留空"/);
- assert.equal([...h.matchAll(/class="rhythm-axis-weekday">周[日一二三四五六]/g)].length,7);
- assert.match(h,/<th scope="row">\d+月\d+日 周[日一二三四五六]<\/th>/);
+ assert.equal([...h.matchAll(/class="rhythm-axis-weekday">[A-Z][a-z]{2}/g)].length,7);
+ assert.match(h,/<th scope="row">\d+月\d+日 [A-Z][a-z]{2}<\/th>/);
  assert.match(h,/<title>[^<]*记录剩余 0 EP/);
  assert.match(h,/<title>[^<]*记录剩余 -10 EP/);
  assert.doesNotMatch(h,/每周能量节律|平均剩余最低/);
  a.run("rhythmPatternReport(14);energyTabOpen('overview');energyTabOpen('rhythm')");
  const longer=a.run("el('modal').innerHTML");
  assert.match(longer,/aria-pressed="true" onclick="rhythmPatternReport\(14\)">近14天/);
- assert.equal([...longer.matchAll(/class="rhythm-axis-weekday">[日一二三四五六]<\/text>/g)].length,14);
+ assert.equal([...longer.matchAll(/class="rhythm-axis-weekday">[A-Z][a-z]{2}<\/text>/g)].length,14);
  assert.deepEqual(a.json('state'),before);
 });
 
