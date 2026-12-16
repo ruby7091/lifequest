@@ -4955,3 +4955,9 @@ test('same inner season is supporting evidence only and requires sufficient hist
  const a=app();a.run("var group={samples:Array.from({length:9},(_,i)=>({day:'2026-12-'+(10+i%3),energy:i===0?-1:2}))},phaseFor=()=>({i:0}),today='2026-12-16'");
  const x=a.json('journeyReferenceSeasonEvidence(group,0,today,phaseFor)');assert.equal(x.count,9);assert.equal(x.recovery,8);assert.equal(x.days,3);assert.equal(a.run('journeyReferenceSeasonEvidence(group,1,today,phaseFor)'),null);assert.equal(a.run('journeyReferenceSeasonEvidence({samples:group.samples.slice(0,5)},0,today,phaseFor)'),null);assert.equal(a.run('journeyReferenceSeasonEvidence(group,0,"2026-12-12",phaseFor)'),null);assert.equal(a.run("journeyReferenceData({raw:22,initial:30,forecastPoints:[],unknown:0},[],[],1,{seasonEvidence:()=>({count:9})})"),null);
 });
+
+
+test('activity portrait reuses deduplicated investment, separates point feedback and scopes element and dates',()=>{
+ const a=app();a.run("var d='2026-12-08',d2='2026-12-09';state.behaviors=[];state.journeys=[];state.log=[{id:'p1',type:'task',taskId:'t',date:d,text:'阅读',minutes:60,cat:4},{id:'p2',type:'focus',taskId:'t',date:d,focusTitle:'阅读',minutes:60,cat:4},{id:'p3',type:'energy_event',date:d2,text:' 阅读 ',energy:3},{id:'p4',type:'task',date:d2,text:'阅读',minutes:20,cat:1},{id:'p5',type:'task',date:'2026-12-07',text:'阅读',minutes:30,cat:4}];");
+ const before=a.json('state'),p=a.json("activityPortraitData('阅读',d,d2)");assert.equal(p.minutes,80);assert.equal(p.timedCount,2);assert.equal(p.activityDays,2);assert.equal(p.feedbackDays,1);assert.equal(p.recordDays,2);assert.equal(p.weekdays[1],1);assert.equal(p.weekdays[2],1);const q=a.json("activityPortraitData('阅读',d,d2,'4')");assert.equal(q.minutes,60);assert.equal(q.activityDays,1);assert.equal(q.feedbackDays,0);assert.deepEqual(a.json('state'),before);
+});
