@@ -127,9 +127,9 @@ function patternFocus(days=30,filters={},today=date()){
 
 /* Behavior association foundation: observed presence is not proof of complete recording. */
 const behaviorAssociationStatuses=[['occurred','有行为记录'],['absent','确认未进行'],['unknown','情况未知'],['outside','观察开始前']];
-function patternBehaviorCoverage(b,days=30,today=date()){
- days=[30,60,90].includes(days)?days:30;
- const p=patternPeriod(days,today),entries=blEntries(b,undefined,today),byDay=new Map(),byWeek=new Map(),complete=new Map();
+function patternBehaviorCoverage(b,days=30,today=date(),entries=blEntries(b,undefined,today)){
+ days=[7,30,60,90].includes(days)?days:30;
+ const p=patternPeriod(days,today),byDay=new Map(),byWeek=new Map(),complete=new Map();
  for(const e of entries){if(!validPlanDay(e.day)||e.day>today||!Number.isFinite(e.count)||e.count<=0)continue;if(!byDay.has(e.day))byDay.set(e.day,[]);byDay.get(e.day).push(e);const w=bweek(e.day);if(!byWeek.has(w))byWeek.set(w,[]);byWeek.get(w).push(e)}
  for(const r of b.reviews||[]){
   const end=jfrom(jord(r.week)+6),metric=r.metric,rule=behaviorRule(b,r.week);
