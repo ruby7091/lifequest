@@ -48,7 +48,7 @@ const rhythmPeriods=[7,14,30];
 function patternRhythmDays(days,today,range=null){
  const p=range||patternPeriod(days,today),byDay=new Map();days=jord(p.to)-jord(p.from)+1;
  for(const l of state.log){if(!reflectIn(l.date,p.from,p.to))continue;if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)}
- const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&logs.some(l=>l.type!=='behavior_week'&&Number.isFinite(l.energy));return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
+ const rows=Array.from({length:days},(_,i)=>{const day=jfrom(jord(p.from)+i),logs=byDay.get(day)||[],d=reflectEnergyDay(day,logs),saved=state.rhythm.days[day],confirmed=d.known&&Number.isFinite(saved?.checkedAt)&&date(saved.checkedAt)===day,observed=d.known&&d.entries>0;return {...d,confirmed,observed,initialValue:confirmed?d.initial:null,endValue:observed&&day<today?d.raw:null}});
  return {p,rows};
 }
 function patternRhythm(days=30,today=date(),range=null){
@@ -88,12 +88,12 @@ function patternInnerAutoPhase(day,today=date(),rhythm=state.rhythm){
  const range=rhythmCycleRanges({length,bleed})?.find(r=>elapsed>=r.from&&elapsed<=r.to);
  return range?{i:range.i,estimated:true,start}:null;
 }
-function patternInnerRhythm(days=90,today=date()){
+function patternInnerRhythm(days=90,today=date(),range=null){
  days=[30,60,90].includes(days)?days:90;
- const {p,rows}=patternRhythmDays(days,today);
+ const {p,rows}=patternRhythmDays(days,today,range);days=rows.length;
  const samples=rows.map(r=>({...r,phase:patternInnerPhase(r.day,today)}));
  const groups=Array.from({length:4},(_,i)=>{
-  const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.observed&&r.day<today);
+  const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.activityEntries>0&&r.day<today);
   return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,ongoing:rs.filter(r=>r.phase.ongoing).length,manual:rs.filter(r=>r.phase.manual).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
  });
  return {p,days,groups,excluded:samples.filter(r=>r.day<today&&patternSeasonOverride(r.day)==='excluded').length,unknown:samples.filter(r=>!r.phase&&patternSeasonOverride(r.day)!=='excluded'&&(r.initialValue!==null||r.endValue!==null)).length};
@@ -158,7 +158,7 @@ function patternAssociationGroup(values){
  return {count:n,average:n?patternMean(xs):null};
 }
 function patternBehaviorAssociation(b,days=30,today=date(),coverage=null){
- const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=patternRhythm(r.days,today),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
+ const r=coverage||patternBehaviorCoverage(b,days,today),rhythm=patternRhythm(r.days,today,r.p),energy=new Map(rhythm.rows.map(x=>[x.day,x])),focus=new Map();
  for(const l of state.log)if(l.type==='focus'&&reflectIn(l.date,r.p.from,r.p.to)&&Number.isFinite(l.minutes)&&l.minutes>0)focus.set(l.date,(focus.get(l.date)||0)+l.minutes);
  const rows=r.rows.filter(x=>x.day<today&&(x.status==='occurred'||x.status==='absent')).map(x=>{
   const e=energy.get(x.day),next=energy.get(jfrom(jord(x.day)+1));
