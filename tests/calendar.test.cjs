@@ -5191,3 +5191,24 @@ test('task focus continuation suggests only remaining same-day planned minutes, 
  a.run("state.tasks[0].minutes=null");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).remaining'),null);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
  a.run("state.tasks[0].minutes=15;state.log=[]");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).recorded'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
 });
+
+test('completion guards running and paused associated focus without altering timer or ledger',()=>{
+ const a=app();a.run("state.tasks=[{id:'guard',...quickTaskDraft('备课',30),done:''},{id:'other',...quickTaskDraft('阅读',20),done:''}];state.timer.task='guard';state.timer.duration=30;state.timer.remaining=1200;state.timer.end=Date.now()+1200000;state.timer.sessionStartedAt=Date.now()-600000");
+ const before=a.json('[state.timer,state.log,state.coins,state.xp,state.completions]');
+ a.run("taskCompletionForm('guard')");assert.match(a.run("el('modal').innerHTML"),/专注尚未结束/);
+ assert.equal(a.run("complete('guard',{minutes:30,energy:-2})"),false);
+ assert.deepEqual(a.json('[state.timer,state.log,state.coins,state.xp,state.completions]'),before);
+ a.run("closeModal();taskCompletionForm('other')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/专注尚未结束/);
+ assert.deepEqual(a.json('state.timer'),before[0]);
+ a.run("focusPause();taskCompletionForm('guard')");assert.match(a.run("el('modal').innerHTML"),/专注尚未结束/);assert.equal(a.run("complete('guard',{minutes:30,energy:-2})"),false);
+ assert.equal(a.run("focusEndForTask('guard')"),true);assert.match(a.run("el('modal').innerHTML"),/结束本轮专注/);
+ assert.equal(a.run("finishFocusEarly('done')"),true);a.run("taskCompletionForm('guard')");assert.match(a.run("el('modal').innerHTML"),/完成任务/);
+ assert.equal(a.run("state.tasks[0].done"),'');
+});
+test('overdue associated focus opens existing overtime correction instead of completing task',()=>{
+ const a=app();a.run("state.tasks=[{id:'guard',...quickTaskDraft('备课',15),done:''}];state.timer.task='guard';state.timer.duration=15;state.timer.remaining=-300;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-1200000;state.timer.sessionPausedAt=Date.now()");
+ assert.equal(a.run("taskFocusCompletionReminder('guard')"),true);
+ assert.equal(a.run("focusEndForTask('guard')"),true);
+ assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);
+ assert.equal(a.run('state.tasks[0].done'),'');
+});
