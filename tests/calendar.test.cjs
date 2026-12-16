@@ -1542,10 +1542,10 @@ test('focus header opens tomato inventory with exchange actions and other pages 
  assert.equal(a.run("el('wallet').hidden"),true);assert.equal(a.run("el('focus-tomato-wallet').hidden"),false);
  const header=a.run("el('focus-tomato-wallet').innerHTML");assert.match(header,/resource-tomato/);assert.match(header,/<\/svg> 3\.5$/);assert.doesNotMatch(header,/resource-coin|resource-poison|🍅/);
  a.run('focusTomatoWallet()');const modal=a.run("el('modal').innerHTML");assert.match(modal,/番茄仓库/);assert.match(modal,/普通番茄/);assert.match(modal,/tomato-count">3\.5/);assert.match(modal,/毒番茄/);assert.match(modal,/poison-count">2/);for(const action of ['tomatoSpendForm','poisonPurifyForm','gardenShop'])assert.ok(modal.includes(action));assert.doesNotMatch(modal,/resource-coin-count/);assert.deepEqual(a.json('state'),before);
- a.run("closeModal();switchPage('tasks')");assert.equal(a.run("el('wallet').hidden"),false);assert.equal(a.run("el('focus-tomato-wallet').hidden"),true);assert.equal(a.run("el('wallet').innerHTML"),a.run("resourceIcon('coin')+' 84'"));
+ a.run("closeModal();switchPage('tasks')");assert.equal(a.run("el('wallet').hidden"),true);assert.equal(a.run("el('focus-tomato-wallet').hidden"),true);assert.doesNotMatch(a.run('tasksView()'),/id="wallet"|id="focus-tomato-wallet"/);
  a.run("switchPage('reward')");assert.equal(a.run("el('wallet').hidden"),false);assert.equal(a.run("el('focus-tomato-wallet').hidden"),true);assert.deepEqual(a.json('state'),before);
  a.run("switchPage('focus');state.tomatoHalfUnits+=2;state.poisonTomatoes++;render()");assert.match(a.run("el('focus-tomato-wallet').innerHTML"),/<\/svg> 4\.5$/);a.run('focusTomatoWallet()');assert.match(a.run("el('modal').innerHTML"),/poison-count">3/);
- const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/id="focus-tomato-wallet" type="button" hidden onclick="focusTomatoWallet\(\)"/);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/id="focus-tomato-wallet" type="button" onclick="focusTomatoWallet\(\)"/);
 });
 
 test('tomato exchange actions respect balances and preserve reward coins system',()=>{
@@ -2739,15 +2739,15 @@ test('behavior energy history is capped, searchable, retains selected older name
 test('primary page headings use one title scale and home restores its English subtitle',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const view of ['tasksView','focusView','journeyView','rhythmView','shopView','bagView','profileView']){const html=a.run(view+'()');assert.match(html,/<div class="subtle[^"]*">[^<]+<\/div>/);assert.match(html,/<h1>[^<]+<\/h1>/)}
- assert.match(a.run('tasksView()'),/TODAY’S JOURNEY<\/div><div class="home-title-row"><h1>今日旅程<\/h1>/);
+ assert.match(a.run('tasksView()'),/TODAY’S JOURNEY<\/div><h1>今日旅程<\/h1>/);
  assert.match(css,/main h1\{font-size:29px;line-height:1.25/);
 });
 test('reward tab buttons are in the title row and product grid precedes the disclaimer',()=>{
  const a=app();let html=a.run('rewardView()');
- assert.match(html,/<div class="reward-title-row"><h1>心愿商店<\/h1><div class="reward-header-tabs"/);
+ assert.match(html,/<h1>心愿商店<\/h1>[\s\S]*?id="wallet"[\s\S]*?class="reward-page-tabs"><div class="reward-header-tabs"/);
  assert.ok(html.indexOf('class="two shopgrid"')<html.indexOf('reward-disclaimer'));
  a.run("chooseRewardTab('bag')");html=a.run('rewardView()');
- assert.match(html,/<div class="reward-title-row"><h1>我的仓库<\/h1><div class="reward-header-tabs"/);
+ assert.match(html,/<h1>我的仓库<\/h1>[\s\S]*?id="wallet"[\s\S]*?class="reward-page-tabs"><div class="reward-header-tabs"/);
  assert.match(html,/aria-pressed="true" onclick="chooseRewardTab\('bag'\)"/);
 });
 test('behavior setup uses compact choices and automatic count and minute units',()=>{
@@ -2763,7 +2763,7 @@ test('behavior setup uses compact choices and automatic count and minute units',
 
 test('primary page descriptions share the reward introduction typography without adding new copy',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- for(const view of ['journeyView','rhythmView','shopView','bagView','profileView'])assert.match(a.run(view+'()'),/<p class="page-intro">[^<]+<\/p>/);
+ for(const view of ['journeyView','rhythmView','shopView','bagView','profileView'])assert.doesNotMatch(a.run(view+'()'),/<p class="page-intro">/);
  for(const view of ['tasksView','focusView'])assert.doesNotMatch(a.run(view+'()'),/class="page-intro"/);
  assert.match(css,/main \.page-intro\{font-size:12px;line-height:1.4;margin:3px 0 6px;color:var\(--muted\);font-weight:400\}/);
 });
@@ -3127,7 +3127,7 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.journeys=[{...journeyDefault('Speakout'),id:'one',total:8,baseline:6}]");
  const v=a.run('journeyView()');
- assert.match(v,/<div class="reward-title-row journey-title-row"><h1>我的旅程<\/h1><div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/88<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button><\/div><\/div><p class="page-intro">/);
+ assert.match(v,/<h1>我的旅程<\/h1>[\s\S]*?<div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/88<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button>/);
  assert.doesNotMatch(v,/class="garden-tools"/);
  const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
  assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
@@ -5402,4 +5402,14 @@ test('journey type tabs filter cards without changing aggregate counts, history,
  a.run("journeySetTypeFilter('all')");html=a.run('journeyView()');assert.equal((html.match(/data-journey-fold="/g)||[]).length,3);assert.deepEqual(a.json('state'),before);
  a.run("state.journeys=state.journeys.filter(p=>p.id!=='accumone');journeySetTypeFilter('cumulative')");html=a.run('journeyView()');assert.match(html,/暂无累计型旅程/);assert.doesNotMatch(html,/data-journey-fold-all|data-journey-fold="/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-fold-all:after\{[^}]*box-shadow:none/);assert.match(css,/\.journey-type-tabs>button\[aria-pressed=true\]/);
+});
+
+test('primary page heading cleanup keeps only relevant balances and preserves tools and centered calendar',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.doesNotMatch(css,/<header><div><small>LIFE QUEST/);
+ for(const [view,title] of [['tasksView','今日旅程'],['focusView','专注工坊'],['journeyView','我的旅程'],['rhythmView','身心节律'],['shopView','心愿商店'],['bagView','我的仓库'],['profileView','成长档案']]){
+  const html=a.run(view+'()');assert.match(html,/class="page-heading /);assert.match(html,new RegExp('<h1>'+title+'</h1>'));assert.equal(html.includes('id="wallet"'),['shopView','bagView'].includes(view));assert.equal(html.includes('id="focus-tomato-wallet"'),view==='focusView');assert.equal(html.includes('id="drive-indicator"'),view==='tasksView');
+ }
+ const home=a.run('tasksView()');assert.match(home,/home-journey-switch-row[\s\S]*?role="switch"/);assert.ok(home.indexOf('home-journey-switch-row')<home.indexOf('class="planning-date"'));assert.ok(home.includes(a.run('dateStrip()')));
+ assert.match(a.run('focusView()'),/focusArchive\(\)/);a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/driveView\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
 });
