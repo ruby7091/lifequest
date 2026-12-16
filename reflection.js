@@ -590,7 +590,7 @@ function atlasFeedbackDistribution(g){
 }
 function atlasFeedbackRow(g,detail){
  const p=atlasFeedbackProfile(g);
- return '<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(g)+'"><strong>'+esc(g.name)+'</strong><span aria-hidden="true">›</span></button><small>'+p.count+' 次记录 · '+p.confidence+'</small>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(p.direction==='small'?'样本不足，暂不判断规律。':p.label+' · 典型变化（中位数） '+reviewEnergyText(p.median))+'</p></div>';
+ return '<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(g)+'"><strong>'+esc(g.name)+'</strong><span aria-hidden="true">›</span></button><small>'+p.count+' 次记录 · '+p.confidence+'</small>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(p.direction==='small'?'样本不足 · 已记录变化 '+g.samples.map(x=>reviewEnergyText(x.energy)).join(' / ')+'，暂不判断规律。':p.label+' · 典型变化（中位数） '+reviewEnergyText(p.median))+'</p></div>';
 }
 function atlasFeedbackCards(groups,filter,detail){
  const buckets=[['recovery','恢复倾向'],['drain','消耗倾向'],['neutral','多为持平'],['mixed','变化不定'],['small','仍在观察的活动']];
@@ -746,7 +746,7 @@ function activityPortraitDetail(g,p,element,source,back,footer='',title='活动�
  const summary=source==='subjective'?'<section class="journal-card atlas-findings"><div class="flex between"><h3>'+profile.label+'</h3><small>'+profile.count+' 次 · '+profile.confidence+'</small></div>'+atlasFeedbackDistribution(g)+'<p class="muted">'+(profile.direction==='small'?'样本不足，暂不判断规律。':'典型变化（中位数） '+reviewEnergyText(profile.median)+' · 中间50%样本 '+reviewEnergyText(profile.q1)+' 至 '+reviewEnergyText(profile.q3))+'</p><small>仅描述已记录的主观反馈，不代表未来效果。</small></section>':'<div class="reflect-summary atlas-summary"><div><small>单次平均能量变化</small><strong class="'+tone(g.average)+'">'+reviewEnergyText(g.average)+'</strong></div><div><small>记录次数</small><strong>'+g.count+' 次</strong></div></div>';
  const recent=rows.slice(0,3),older=rows.slice(recent.length);
  const records=patternSection('最近记录',recent.map(l=>patternSampleRow(l,back)).join(''));
- const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span>'+(g.timedCount?'<span>平均时长 <strong>'+jf(g.timedMinutes/g.timedCount)+' min</strong></span>':'')+'</div>';
+ const extra='<div class="pattern-mini-stats"><span>累计 <strong>'+reviewEnergyText(g.total)+'</strong></span>'+(source==='subjective'?'':'<span>恢复占比 <strong>'+pct(g.recovery)+'</strong></span>')+(g.timedCount?'<span>平均时长 <strong>'+jf(g.timedMinutes/g.timedCount)+' min</strong></span>':'')+'</div>';
  const history='<div class="journal-card"><h3>历次能量变化</h3>'+atlasHistoryChart(rows)+'</div>';
  const stability='<div class="journal-card"><h3>变化与稳定性</h3><div class="pattern-three pattern-values">'+(source==='subjective'?[['最低',st.min],['最高',st.max]]:[['最低',st.min],['中位数',st.median],['最高',st.max]]).map(([n,v])=>'<div><small>'+n+'</small><strong class="'+tone(v)+'">'+reviewEnergyText(v)+'</strong></div>').join('')+'</div><p class="muted">'+patternObservationText(st)+'</p></div>';
  const timing='<div class="journal-card"><div class="flex between"><h3>不同时段的能量变化</h3><small>'+a.timedCount+'/'+g.count+' 次</small></div>'+patternGroupRows(a.slots)+'<small>按真实开始时间或手动时间点归类；'+(g.count-a.timedCount)+' 次没有明确钟点。</small></div>';
