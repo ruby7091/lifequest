@@ -68,7 +68,11 @@ function patternInnerPhase(day,today=date(),rhythm=state.rhythm){
  if(!start)return null;
  const next=starts.find(d=>d>start),end=rhythmPeriodEnd(start,rhythm),elapsed=jord(day)-jord(start)+1;
  if(day===start||end&&day<=end)return {i:0,estimated:false,start};
- if(!end)return null;
+ if(!end){
+  // Only the latest ongoing period can be provisionally included, matching the live season.
+  const active=!next&&start===c.start&&rhythmPeriodStatus(c,today,rhythm).key==='active';
+  return active?{i:0,estimated:true,ongoing:true,start}:null;
+ }
  const length=next?jord(next)-jord(start):Number(c.length),bleed=jord(end)-jord(start)+1;
  if(!Number.isInteger(length)||length<15||length>90||elapsed>length)return null;
  const range=rhythmCycleRanges({length,bleed})?.find(r=>elapsed>=r.from&&elapsed<=r.to);
@@ -80,7 +84,7 @@ function patternInnerRhythm(days=90,today=date()){
  const samples=rows.map(r=>({...r,phase:patternInnerPhase(r.day,today)}));
  const groups=Array.from({length:4},(_,i)=>{
   const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.observed&&r.day<today);
-  return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
+  return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,ongoing:rs.filter(r=>r.phase.ongoing).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
  });
  return {p,days,groups,unknown:samples.filter(r=>!r.phase&&(r.initialValue!==null||r.endValue!==null)).length};
 }
