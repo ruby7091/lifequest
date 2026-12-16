@@ -4864,3 +4864,21 @@ test('standalone four-season report has no atlas tabs or external rhythm and ret
  assert.equal(a.run('energyNavState.rhythmKind'),'outer');
  a.run("energyTabOpen('rhythm')");assert.match(a.run("el('modal').innerHTML"),/逐日能量节律/);
 });
+
+test('calendar permits adding earlier periods without replacing the current cycle or altering overrides',()=>{
+ const a=app();a.run("state.rhythm.cycle={enabled:true,start:'2026-12-10',length:28,bleed:5};state.rhythm.starts=['2026-12-10'];state.rhythm.ends={};state.rhythm.seasonOverrides={'2026-11-26':'excluded'}");
+ const before=a.json("({log:state.log,days:state.rhythm.days,overrides:state.rhythm.seasonOverrides})");
+ a.run("rhythmCycleArchive('2026-11')");assert.match(a.run("el('modal').innerHTML"),/补录经期/);
+ assert.equal(a.run('rhythmPeriodAddForm()'),true);assert.match(a.run("el('modal').innerHTML"),/保存补录/);
+ assert.equal(a.run("rhythmPeriodPut('','2026-11-10','2026-11-14')"),true);
+ assert.equal(a.run("state.rhythm.cycle.start"),'2026-12-10');
+ assert.equal(a.run("patternInnerPhase('2026-11-12','2026-12-16').i"),0);
+ assert.equal(a.run("patternInnerPhase('2026-11-26','2026-12-16')"),null);
+ assert.equal(a.run("rhythmPeriodPut('','2026-11-10','')"),false);
+ assert.equal(a.run("rhythmPeriodPut('','2026-11-12','2026-11-16')"),false);
+ assert.equal(a.run("rhythmPeriodPut('','2026-11-30','2026-12-10')"),false);
+ assert.equal(a.run("rhythmPeriodPut('','2026-10-10','')"),true);
+ assert.equal(a.run("rhythmPeriodEnd('2026-10-10')"),'');
+ assert.deepEqual(a.json("({log:state.log,days:state.rhythm.days,overrides:state.rhythm.seasonOverrides})"),before);
+ a.run('save()');const b=app(a.json('state'));assert.deepEqual(b.json('state.rhythm.starts'),['2026-10-10','2026-11-10','2026-12-10']);
+});
