@@ -3051,7 +3051,7 @@ test('deadline header uses one compact label, updates on set and clear, and hide
  assert.match(html,/data-plan-range-panel hidden/);
  assert.doesNotMatch(html,/无日期进入待办池；截止日期独立/);
  assert.equal((html.match(/name="deadline"/g)||[]).length,1);
- let dated=a.run("planningFields({repeat:'once',deadline:date().slice(0,4)+'-12-15'},'edit')");
+ let dated=a.run("planningFields({repeat:'once',planInbox:true,deadline:date().slice(0,4)+'-12-15'},'edit')");
  assert.match(dated,/截止 12月15日/);
  assert.match(a.run("planningFields({repeat:'daily'},'edit')"),/id="edit-once-plan" hidden/);
  a.run("var dlLabel={textContent:''},dlClear={hidden:true},dlRow={querySelector:s=>s==='[data-deadline-label]'?dlLabel:dlClear};refreshDeadlineHeader(dlRow,date().slice(0,4)+'-12-15')");
@@ -5268,3 +5268,5 @@ test('range selection supports optional deadline, same day, cross month, and dea
 test('compact task form places subtasks before attributes and preserves reward and tag markup',()=>{
  const a=app();a.run("state.tasks=[{id:'entry',...quickTaskDraft('任务',30),planInbox:true,done:''}];taskForm('entry')");let h=a.run("el('modal').innerHTML");assert.ok(h.indexOf('task-subtask-entry')>=0&&h.indexOf('task-subtask-entry')<h.indexOf('task-attribute-grid'));assert.match(h,/task-editor-reward/);assert.match(h,/task-tag-body/);
 });
+
+test('legacy flexible tasks with an overdue deadline keep their status and show an explicit deadline',()=>{const a=app();assert.equal(a.run("planRangeLabel('',addPlanDays(date(),-1),'flex')"),a.run("planDateShort(date())+' · 截止 '+planDateShort(addPlanDays(date(),-1))"));assert.equal(a.run("planRangeDays(date(),addPlanDays(date(),-1))"),-1)});
