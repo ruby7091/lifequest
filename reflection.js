@@ -238,7 +238,7 @@ function imprintIsNoise(w){
  // A segment composed entirely of pronouns, particles, negation or degree markers.
  return /^(?:我|你|他|她|它|咱|们|的|地|得|了|着|过|吗|呢|吧|啊|呀|哦|嘛|啦|么|哈|嗯|都|也|又|还|就|才|只|很|太|更|最|真|挺|不|没|有|是|在|要|能|会|可|将|与|和|及|或|而|并|却|那|这|些|个|一|之|所|其|为|被|把|给|让){2,}$/u.test(w);
 }
-const imprintPhrases=('生命感 意义感 自主感 安全感 归属感 掌控感 幸福感 成就感 松弛感 边界感 自我接纳 自我怀疑 自我观察 自我理解 自我成长 自我关怀 个人空间 自由时间 工作压力 情绪波动 情绪管理 身心状态 精力充沛 身心疲惫 心流 独处 阅读 写作 创造 探索 接纳 焦虑 疲惫 平静 满足 快乐 烦躁 放松 陪伴 自由 成长 教学 备课 运动 家庭 尊巴 散步 游戏 休息 学习 工作 灵感 睡眠 关系 友谊 孤独 无聊 好奇 期待 感恩 勇气 信任 温暖 幸福 生命 生活 兴趣 意义 自主 迷茫 困惑 不安 压力 失落 难过 难受 舒适 充实 安静 自信 精力 记忆 习惯 节律').split(' ').sort((a,b)=>b.length-a.length);
+const imprintPhrases=('专注力 创造力 执行力 恢复力 生命感 意义感 自主感 安全感 归属感 掌控感 幸福感 成就感 松弛感 边界感 自我接纳 自我怀疑 自我观察 自我理解 自我成长 自我关怀 个人空间 自由时间 工作压力 情绪波动 情绪管理 身心状态 精力充沛 身心疲惫 心流 独处 阅读 写作 创造 探索 接纳 焦虑 疲惫 平静 满足 快乐 烦躁 放松 陪伴 自由 成长 教学 备课 运动 家庭 尊巴 散步 游戏 休息 学习 工作 灵感 睡眠 关系 友谊 孤独 无聊 好奇 期待 感恩 勇气 信任 温暖 幸福 生命 生活 兴趣 意义 自主 迷茫 困惑 不安 压力 失落 难过 难受 舒适 充实 安静 自信 精力 记忆 习惯 节律').split(' ').sort((a,b)=>b.length-a.length);
 let imprintSegmenter,imprintGraphemes;
 function imprintNormalize(text){return String(text||'').normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'")}
 // Map normalized UTF-16 boundaries back to the original note, including emoji,
@@ -370,7 +370,9 @@ function imprintCloudLayout(ranked){
  return words.map((w,i)=>({...w,size:12,width:Math.min(300,measure(w.term,12)),height:18,x:160,y:25+i*19}));
 }
 function imprintCloud(r){
- const layout=imprintCloudLayout(r.current.ranked);
+ const ranked=r.current.ranked,custom=new Set(imprintKeywordSettings().custom);
+ const preferred=[...new Set([...ranked.filter(w=>custom.has(w.term)),...ranked].map(w=>w.term))].slice(0,15);
+ const layout=imprintCloudLayout(ranked.filter(w=>preferred.includes(w.term)));
  if(!layout.length)return '<p class="muted imprint-hint">暂未提取到关键词。无需补录。</p>';
  const minY=Math.min(...layout.map(w=>w.y-w.height/2)),maxY=Math.max(...layout.map(w=>w.y+w.height/2)),height=Math.max(104,Math.ceil(maxY-minY+24)),top=(minY+maxY-height)/2;
  const words=layout.map(w=>{const action=imprintAction('imprintDetail',r.mode,w.term,false,30,'imprints');return '<g class="imprint-word" data-imprint-tone="'+imprintTone(w.term)+'" role="button" tabindex="0" aria-label="'+esc(w.term+' · '+w.count+' 篇手记')+'" onclick="'+action+'" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.dispatchEvent(new MouseEvent(\'click\',{bubbles:true}));}"><rect x="'+(w.x-w.width/2)+'" y="'+(w.y-w.height/2)+'" width="'+w.width+'" height="'+w.height+'" rx="5" fill="transparent"/><text x="'+w.x+'" y="'+w.y+'" font-size="'+w.size+'" font-weight="550" text-anchor="middle" dominant-baseline="central" fill="currentColor">'+esc(w.term)+'</text></g>'}).join('');
@@ -400,7 +402,7 @@ function imprintKeywordManage(mode='month',term='',tab='imprints'){
  const r=imprintData(mode),settings=imprintKeywordSettings(),terms=[...new Set([term,...r.current.ranked.map(w=>w.term),...r.prior.ranked.map(w=>w.term),...settings.custom].filter(Boolean))];
  const options='<option value="">新增关键词</option>'+terms.map(t=>'<option value="'+esc(t)+'" '+(t===term?'selected':'')+'>'+esc(t)+'</option>').join('');
  const list=(settings.custom.length||settings.hidden.length)?'<div class="imprint-managed-list">'+[...settings.custom.map(t=>({t,label:'自定义'})),...settings.hidden.map(t=>({t,label:'已隐藏'}))].map(({t,label})=>'<div class="flex between"><span>'+esc(t)+' <small>'+label+'</small></span><button type="button" class="ghost" onclick="'+imprintAction('imprintKeywordRestore',mode,t,tab)+'">恢复默认</button></div>').join('')+'</div>':'';
- modal('关键词管理','<form id="imprint-keyword-form"><label class="field">原关键词<select name="old">'+options+'</select></label><label class="field">新关键词<input name="next" type="text" maxlength="30" value="'+esc(term)+'" placeholder="例如：松弛感、自我接纳"></label><p class="muted">支持 2–12 个汉字或英文单词。替换会隐藏原词，新词按正文实际出现情况统计，不改变手记内容。</p><button class="primary full" type="submit">保存关键词</button><button type="button" class="ghost full" id="imprint-hide-term">隐藏原关键词</button></form>'+list+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',mode,tab)+'">返回</button>','journal-sheet');
+ modal('关键词管理','<form id="imprint-keyword-form"><label class="field">原关键词<select name="old">'+options+'</select></label><label class="field">新关键词<input name="next" type="text" maxlength="30" value="'+esc(term)+'" placeholder="例如：松弛感、自我接纳"></label><p class="muted">支持 2–12 个汉字或英文单词。修改适用于所有统计周期；替换会隐藏原词，新词按正文实际出现情况统计，未出现时不会显示。不会改变手记内容。</p><button class="primary full" type="submit">保存关键词</button><button type="button" class="ghost full" id="imprint-hide-term">隐藏原关键词</button></form>'+list+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',mode,tab)+'">返回</button>','journal-sheet');
  const f=el('imprint-keyword-form');
  f.onsubmit=e=>{e.preventDefault();const data=new FormData(f);if(imprintKeywordSave(data.get('old'),data.get('next'))){imprintReport(mode,tab);toast('关键词已更新')}else toast('请输入有效关键词')};
  el('imprint-hide-term').onclick=()=>{const data=new FormData(f);if(imprintKeywordSave(data.get('old'),'','hide')){imprintReport(mode,tab);toast('已隐藏关键词')}else toast('请先选择原关键词')};
@@ -414,7 +416,7 @@ function imprintReport(mode='month',tab='imprints'){
  const select='<div class="review-period-toolbar imprint-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="imprintReport(this.value,\''+tab+'\')">'+imprintPeriods.map(([v,n])=>'<option value="'+v+'" '+(v===r.mode?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+esc(reportDateRange(r.p))+'</strong><small>'+total+' 篇 · '+chars.toLocaleString('zh-CN')+' 字符</small></div></div>';
  const tabs=reflectTabs(imprintTabs,tab,v=>imprintAction('imprintReport',r.mode,v),'imprint-tabs');
  const content=tab==='compare'?imprintCompareMarkup(r):imprintCloud(r)+'<div class="imprint-manage-row"><button class="ghost" type="button" onclick="'+imprintAction('imprintKeywordManage',r.mode,'','imprints')+'">关键词管理</button></div>';
- const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云字号主要反映包含该词的手记篇数，同频词有轻微排版差异；自定义关键词按原文实际匹配，隐藏词不参与统计；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
+ const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云字号主要反映包含该词的手记篇数，同频词有轻微排版差异；自定义关键词按原文实际匹配并优先进入词云，隐藏词不参与统计；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
  modal('人生手记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'journal-sheet');
 }
 function imprintSource(e){
