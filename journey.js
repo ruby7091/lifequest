@@ -60,7 +60,12 @@ function journeyGoalLabel(p){return journeyOngoing(p)?'持续型':journeyGoalTyp
 
 /* Live links use the original task, energy, and manual behavior records. */
 function journeyLinkProject(id,day=date(),old=''){const p=jid(id)?jproject(id):null;return p&&validPlanDay(day)&&day>=p.start&&(journeyCanRecord(p,day)||id===old)?p:null}
-function journeyCompletionLinkDefault(t,day=date(),draft=correctionDraft(t)){if(typeof draft.linkedJourneyId==='string')return journeyLinkProject(draft.linkedJourneyId,day,draft.linkedJourneyId)?.id||'';return journeyLinkProject(t.linkedJourneyId,day)?.id||''}
+function journeyCompletionLinkDefault(t,day=date(),draft=correctionDraft(t)){
+ const template=t.linkedJourneyId||'',hasDraft=typeof draft.linkedJourneyId==='string',tracked=typeof draft.journeyTemplateId==='string';
+ // A newer template edit wins; old unlinked drafts must not mask an active preset.
+ if(hasDraft&&(tracked?draft.journeyTemplateId===template:!!draft.linkedJourneyId||!template))return journeyLinkProject(draft.linkedJourneyId,day,draft.linkedJourneyId)?.id||'';
+ return journeyLinkProject(template,day)?.id||'';
+}
 function journeyLinkUnit(p){if(journeyOngoing(p))return 'minute';const u=String(p?.unit||'').trim().toLowerCase();return ['分钟','min','mins','minute','minutes'].includes(u)?'minute':['小时','h','hr','hours','hour'].includes(u)?'hour':'quantity'}
 function journeyEventDefault(name,day=date()){const key=blEnergyName(name);if(!key)return '';const l=state.log.filter(l=>l.type==='energy_event'&&typeof l.linkedJourneyId==='string'&&blEnergyName(l.text)===key).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0))[0];return journeyLinkProject(l?.linkedJourneyId,day)?.id||''}
 function journeyEventSync(input){const f=input?.form,e=f?.elements?.linkedJourneyId;if(!e||f.dataset?.editing==='1'||f.dataset?.journeyTouched==='1')return;const id=journeyEventDefault(input.value,f.dataset?.day||date());if(e.value!==id&&f.elements.linkedJourneyQuantity)f.elements.linkedJourneyQuantity.value='';e.value=id;energyEventRefreshJourney(f)}
