@@ -2102,7 +2102,7 @@ function energyCalibrationForm(){
 }
 function energyCalibrationDetail(id){
  const l=state.log.find(x=>x.id===id&&x.type==='energy_calibration');if(!l)return;const effective=energyLedgerOrder(l.date).find(x=>x.id===id)?.energy??l.energy;
- modal('当前能量校准','<p class="muted">'+esc(l.date)+' · '+esc(journeyMinute(l.time))+'</p><div class="statline"><span>校准时的能量</span><strong>'+esc(l.calibrationBefore)+' EP</strong></div><div class="statline"><span>当时的目标</span><strong>'+esc(l.calibrationTarget)+' EP</strong></div><div class="statline"><span>当前重算差值</span><strong>'+epText(effective)+' EP</strong></div>'+(l.energyNote?'<div class="journal-card"><small>校准原因</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(l.energyNote)+'</p></div>':'')+'<p class="muted">保留当时确认的目标（受当日能量上限约束）；补录较早活动后，校准差值随流水重算。原始记录不会被改写。</p><button class="danger full" type="button" onclick="energyCalibrationDelete(\''+esc(l.id)+'\')">删除校准记录</button><button class="ghost full" type="button" onclick="energyCalibrationHistory(\''+esc(l.date)+'\')">返回校准记录</button>','journal-sheet');
+ modal('当前能量校准','<p class="muted">'+esc(l.date)+' · '+esc(journeyMinute(l.time))+'</p><div class="statline"><span>校准时的能量</span><strong>'+esc(l.calibrationBefore)+' EP</strong></div><div class="statline"><span>当时的目标</span><strong>'+esc(l.calibrationTarget)+' EP</strong></div><div class="statline"><span>当前重算差值</span><strong>'+epText(effective)+' EP</strong></div>'+(l.energyNote?'<div class="journal-card"><small>校准原因</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(l.energyNote)+'</p></div>':'')+'<p class="muted">保留当时确认的目标（受当日能量上限约束）；补录较早活动后，校准差值随流水重算。原始记录不会被改写。</p><button class="danger full" type="button" onclick="energyCalibrationDelete(\''+esc(l.id)+'\')">删除校准记录</button><button class="ghost full" type="button" onclick="'+(recordTraceActive()?'closeModal()':"energyCalibrationHistory('"+esc(l.date)+"')")+'">'+(recordTraceActive()?'返回上级分析':'返回校准记录')+'</button>','journal-sheet');
 }
 function energyCalibrationHistory(day=date()){
  if(!validPlanDay(day)||day>date())day=date();
@@ -2111,7 +2111,7 @@ function energyCalibrationHistory(day=date()){
 }
 function energyCalibrationDelete(id){
  const l=state.log.find(x=>x.id===id&&x.type==='energy_calibration');if(!l||!confirm('删除这条校准记录？余额将按剩余流水重算。'))return false;
- state.log=state.log.filter(x=>x!==l);if(!save())return false;render();energyCalibrationHistory(l.date);toast('已删除校准记录');return true;
+ state.log=state.log.filter(x=>x!==l);if(!save())return false;render();if(recordTraceActive())closeModal();else energyCalibrationHistory(l.date);toast('已删除校准记录');return true;
 }
 
 function energyLedgerSummary(entries=energyLedgerOrder(date(),state.log,true)){
