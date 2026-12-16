@@ -3111,7 +3111,7 @@ test('journey review precedes collapsible active projects; seed summary follows 
  for(const [x,y] of [['class="reward-header-tabs journey-header-tabs"','旅程投入'],['旅程投入','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
  assert.match(view,/2 个进行中/);assert.match(view,/data-journey-fold="first" data-fold-open="false"/);assert.match(view,/data-journey-fold="recent" data-fold-open="true" open/);
  const summaries=[...view.matchAll(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/g)].map(x=>x[0]);assert.equal(summaries.length,2);
- assert.match(summaries[0],/向日葵 · <strong>展叶 3\/6<\/strong>/);assert.match(summaries[1],/不死鸟 · <strong>成形 4\/6<\/strong>/);assert.match(summaries[1],/生机盎然|状态稳定|需要滋养|成长暂缓|进入休眠/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
+ assert.match(summaries[0],/向日葵 · <strong>展叶<\/strong>/);assert.match(summaries[1],/不死鸟 · <strong>成形<\/strong>/);assert.doesNotMatch(summaries[1],/生机盎然|状态稳定/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
  assert.match(view,/garden-minimal/);assert.match(view,/journeyStart\('recent'\)/);assert.match(view,/journeyForm\('recent'\)/);assert.match(view,/成长花园/);
  a.run("journeyFoldPreferences().set('first',true);journeyFoldPreferences().set('recent',false);journeySaveFolds();journeyFoldPrefs=null");
  assert.match(a.run('journeyView()'),/data-journey-fold="first" data-fold-open="true" open/);assert.match(a.run('journeyView()'),/data-journey-fold="recent" data-fold-open="false"/);assert.deepEqual(a.json('state'),before);
@@ -3131,7 +3131,7 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  assert.doesNotMatch(v,/class="garden-tools"/);
  const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
  assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
- assert.match(summary,/class="journey-seed-summary"><small>向日葵 · <strong>生长 4\/6<\/strong><\/small><span class="journey-seed-health/);
+ assert.match(summary,/class="journey-seed-summary"><small>向日葵 · <strong>生长<\/strong><\/small>/);assert.doesNotMatch(summary,/本周暂无记录|生长 4\/6/);
  assert.match(css,/\.journey-fold-card\[open\]>\.journey-fold-summary>\.journey-seed-summary\{display:none\}/);
  assert.match(css,/\.journey-fold-summary \.journey-seed-health\{margin-left:auto\}/);
  assert.match(v,/garden-minimal/);
@@ -3537,8 +3537,8 @@ test('mature life labels match every species category without changing completio
 });
 test('long-term project preview emphasizes percentage and stage using one neutral status area',()=>{
  const a=app();a.run("var p={...journeyDefault('Speakout'),total:8,baseline:6,plant:'sunflower'}");const summary=a.run('journeyProjectSummary(p,jforecast(p),75)'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长 4\/6<\/strong>/);assert.equal((summary.match(/assets\/garden\/stages\/flower-3\.svg/g)||[]).length,1);assert.doesNotMatch(summary,/🌻|🌱|🌰/);
- assert.match(css,/\.journey-fold-percent\{font-size:22px/);assert.match(css,/\.journey-fold-summary \.journey-seed-summary\{[^}]*background:color-mix/);assert.match(css,/\.journey-seed-health:before\{[^}]*background:currentColor/);
+ assert.match(summary,/<strong class="journey-fold-percent">75%<\/strong>/);assert.match(summary,/向日葵 · <strong>生长<\/strong>/);assert.equal((summary.match(/assets\/garden\/stages\/flower-3\.svg/g)||[]).length,1);assert.doesNotMatch(summary,/🌻|🌱|🌰/);
+ assert.match(css,/\.journey-fold-percent\{font-size:13px/);assert.match(css,/\.journey-fold-summary \.journey-seed-summary\{[^}]*background:transparent/);assert.match(summary,/journey-fold-copy[\s\S]*journey-fold-progress[\s\S]*role="progressbar"/);assert.match(css,/\.journey-seed-health:before\{[^}]*background:currentColor/);
 });
 
 test('actual menstrual end confirmation and grace boundary drive season, theme and seeds together',()=>{
@@ -4539,7 +4539,9 @@ test('journey weekly summary uses original linked quantities and durations once,
  a.run("var day=date(),prior=addPlanDays(bweek(day),-1),future=addPlanDays(day,1),p={...journeyDefault('英文阅读'),id:'book',unit:'页',total:300,baseline:110,start:prior,records:[{id:'old',day:prior,minutes:75,quantity:4},{id:'future',day:future,minutes:80,quantity:5},{id:'rf',day,minutes:60,quantity:10,focusId:'focusnew'}]};state.journeys=[p];state.log=[{id:'tasknew',type:'task',date:day,text:'英文阅读',minutes:45,linkedJourneyId:'book',linkedJourneyMode:'quantity',linkedJourneyQuantity:8},{id:'focusnew',type:'focus',date:day,minutes:60,journeyId:'book'}];state.behaviors=[{...bdefault(),id:'reading',name:'午间阅读'}];behaviorAdd('reading',{minutes:30,linkedJourneyId:'book',linkedJourneyQuantity:6})");
  assert.deepEqual(a.json("((w)=>[w.minutes,w.quantity,w.days,w.rows.length])(journeyWeek(p))"),[135,24,1,3]);
  const card=a.run("journeyProjectSummary(p,jforecast(p),46)");
- assert.match(card,/本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
+ assert.doesNotMatch(card,/本周 <strong>24 页/);
+ assert.match(a.run("journeyWeekMarkup(p)"),/本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
+ assert.match(a.run("journeyView()"),/journey-fold-body"><div class="journey-week-line"><small>本周 <strong>24 页<\/strong> <span>· 2 小时 15 分钟<\/span>/);
  assert.match(card,/event.preventDefault\(\);event.stopPropagation\(\);journeyHistory\(&quot;book&quot;,&quot;week&quot;\)/);
  a.run("journeyHistory('book','week')");
  const week=a.run("el('modal').innerHTML");
@@ -5375,4 +5377,12 @@ test('legacy empty draft does not hide a preset; explicit same-occurrence unlink
  a.run("t.completionDraft.journeyTemplateId='sport'");assert.equal(a.run("journeyCompletionLinkDefault(t)"),'');
  a.run("Object.assign(t,taskLinkDraft({dataset:{journeyTouched:'1'},elements:{linkedJourneyId:{value:'sport'}}},t))");
  assert.equal(a.run("journeyCompletionLinkDefault(t)"),'sport');
+});
+
+test('compact journey namecards hide empty records and healthy labels while retaining record and linked task shortcuts',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,goalSince:d,start:d,total:0};state.journeys=[p];state.tasks=[];state.log=[]");
+ let summary=a.run('journeyProjectSummary(p,journeyPeriodStats(p),0)');assert.doesNotMatch(summary,/本周暂无记录|状态稳定|journey-compact-record/);
+ a.run("state.tasks=[{...quickTaskDraft('运动',30),id:'sporttask',linkedJourneyId:'sport'}]");summary=a.run('journeyProjectSummary(p,journeyPeriodStats(p),0)');assert.match(summary,/查看关联/);
+ a.run("state.log=[{id:'sportrecord',date:d,type:'task',minutes:30,linkedJourneyId:'sport',linkedJourneyMode:'minute'}]");summary=a.run('journeyProjectSummary(p,journeyPeriodStats(p),20)');assert.match(summary,/查看记录/);assert.match(summary,/本周 30 \/ 150 分钟/);assert.doesNotMatch(summary,/有记录 1 天|状态稳定/);
+ assert.match(a.run('journeyView()'),/journey-fold-body"><div class="journey-week-line"/);
 });
