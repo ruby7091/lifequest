@@ -62,7 +62,17 @@ function patternRhythm(days=30,today=date()){
  return {p,days,rows,...summary(rows),weekdays,weeks:[...weeks].map(([day,rs])=>({day,label:rs[0].day.slice(5),...summary(rs)})),cross,difference:cross.every(r=>r.count>=patternMinimum)?epRound(cross[0].average-cross[1].average):null};
 }
 // Historical phase classification uses confirmed bleeding boundaries, never today's phase.
-function patternInnerPhase(day,today=date(),rhythm=state.rhythm){
+function patternSeasonOverride(day,rhythm=state.rhythm){
+ const v=rhythm.seasonOverrides?.[day];return ['0','1','2','3','unknown','excluded'].includes(v)?v:'auto';
+}
+function patternInnerPhase(day,today=date(),rhythm=state.rhythm,ignoreOverride=false){
+ if(!rhythm.cycle?.enabled||!validPlanDay(day)||day>today)return null;
+ const v=ignoreOverride||day===today?'auto':patternSeasonOverride(day,rhythm);
+ if(v==='unknown'||v==='excluded')return null;
+ if(v!=='auto')return {i:Number(v),estimated:false,manual:true};
+ return patternInnerAutoPhase(day,today,rhythm);
+}
+function patternInnerAutoPhase(day,today=date(),rhythm=state.rhythm){
  const c=rhythm.cycle;if(!c?.enabled||day>today)return null;
  const starts=[...new Set([...(rhythm.starts||[]),c.start].filter(validPlanDay))].sort(),start=starts.filter(d=>d<=day).at(-1);
  if(!start)return null;
@@ -84,9 +94,9 @@ function patternInnerRhythm(days=90,today=date()){
  const samples=rows.map(r=>({...r,phase:patternInnerPhase(r.day,today)}));
  const groups=Array.from({length:4},(_,i)=>{
   const rs=samples.filter(r=>r.phase?.i===i),activity=rs.filter(r=>r.observed&&r.day<today);
-  return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,ongoing:rs.filter(r=>r.phase.ongoing).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
+  return {i,days:rs.length,estimated:rs.filter(r=>r.phase.estimated).length,ongoing:rs.filter(r=>r.phase.ongoing).length,manual:rs.filter(r=>r.phase.manual).length,initialCount:rs.filter(r=>r.initialValue!==null).length,endCount:rs.filter(r=>r.endValue!==null).length,activityCount:activity.length,initial:patternMean(rs.map(r=>r.initialValue)),end:patternMean(rs.map(r=>r.endValue)),drain:patternMean(activity.map(r=>r.drain)),recovery:patternMean(activity.map(r=>r.recovery))};
  });
- return {p,days,groups,unknown:samples.filter(r=>!r.phase&&(r.initialValue!==null||r.endValue!==null)).length};
+ return {p,days,groups,excluded:samples.filter(r=>r.day<today&&patternSeasonOverride(r.day)==='excluded').length,unknown:samples.filter(r=>!r.phase&&patternSeasonOverride(r.day)!=='excluded'&&(r.initialValue!==null||r.endValue!==null)).length};
 }
 const focusPatternMoods=['心流','专注','分心','疲惫'];
 function patternFocusStats(rows){
