@@ -189,7 +189,7 @@ function energyActivityAll(days=7,key='drain'){
 function energyReportForReview(mode='week',metric='minutes'){return energyReport(7,'drain',{mode:reviewPeriods.some(x=>x[0]===mode)?mode:'week',metric:reflectMetrics.some(x=>x[0]===metric)?metric:'minutes'})}
 function energyReport(days=7,key='drain',context=null){days=days===30?30:7;key=energyActivityDirection(key);energyNavState.trend=context?[days,key,context]:[days,key];let p=context?reviewPeriod(context.mode):null,r=p?reflectEnergyRange(p.from,p.to):reflectEnergy(days),fmt=v=>v===null?'—':jf(v)+' EP';const periods=context?reportSegments(reviewPeriods,context.mode,v=>"energyReportForReview('"+v+"','"+context.metric+"')",'report-periods'):reportSegments([['7','近7天'],['30','近30天']],String(days),v=>'energyReport('+v+',\''+key+'\')','report-periods');days=r.rows.length;modal('个人能量图谱',patternEnergyTabs('overview')+periods+'<p class="report-date-range">'+reportDateRange({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'</p><div class="reflect-summary"><div><small>平均起始</small><strong>'+fmt(r.averageInitial)+'</strong></div><div><small>平均记录剩余</small><strong>'+fmt(r.averageEnd)+'</strong></div><div><small>曾超支天数</small><strong>'+r.overdraw+' / '+r.known+'</strong></div></div><div class="journal-card"><div class="flex between"><strong>能量趋势</strong><small>'+r.known+'/'+days+' 天有保存预算</small></div>'+(r.known?reflectEnergyChart(r):'<p>尚无保存的每日预算。</p>')+'<div class="reflect-legend"><span>● 起始</span><span>● 剩余（含今日截至目前）</span></div></div><div class="reflect-summary"><div><small>活动恢复合计</small><strong class="ep-positive">+'+jf(r.recovery)+' EP</strong></div><div><small>活动消耗合计</small><strong class="ep-negative">−'+jf(r.drain)+' EP</strong></div></div>'+'<details class="garden-archive"><summary>逐日记录</summary>'+r.rows.slice().reverse().map(d=>'<div class="statline"><span>'+esc(d.day)+(d.season!==null?' · '+esc('旧版标记 · '+seasonInfo[d.season][1]):'')+'</span><div class="reflect-day"><strong>'+(d.known?fmt(d.initial)+' → '+fmt(d.raw):'预算未记录')+'</strong><small>恢复 +'+jf(d.recovery)+' · 消耗 −'+jf(d.drain)+(d.known&&d.adjust?' · 调整 '+epText(d.adjust):'')+(d.calibration?' · 校准 '+epText(d.calibration):'')+'</small></div></div>').join('')+'</details>'+atlasCalibrationMarkup({from:r.rows[0].day,to:r.rows[r.rows.length-1].day})+'<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">依据已保存的每日预算和能量流水重算，按现有上限规则保留负值，不使用今日默认值填补历史缺失。活动合计不含手动额外调整及能量校准；无预算日不计算剩余或超支。自动估算与手动反馈均为游戏化记录，不是医学测量；仅保留旧版历史四季标记供回顾，不参与当前周期判断，也不倒推历史周期。</p></details>'+(context?'<button class="ghost full" onclick="periodReview(\''+context.mode+'\',\''+context.metric+'\',\'rhythm\')">返回旅程复盘 ›</button>':''),'atlas-report-sheet')}
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
-function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});deepReviewMigrate(s);return s}
+function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);deepReviewMigrate(s);return s}
 function lifeEntries(){let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
  for(const l of state.log){if(l.type==='energy_event')push({kind:'energy',id:l.id,day:l.date,time:l.time,title:l.text,note:energyEventNote(l.energyNote),cat:energyEventDuration(l)>0?l.cat:undefined,minutes:energyEventDuration(l),energy:l.energy});if(l.type==='task')push({kind:'task',id:l.id,day:l.date,time:l.time,title:l.text,note:l.note,tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy});if(l.type==='focus'){let pair=pairs.get(l.id);push({kind:pair?'journey':'focus',also:pair?'focus':'',id:l.id,day:l.date,time:l.time,title:pair?pair.p.name:focusRecordTitle(l),journeyKind:pair?'long':'',note:[...new Set([l.note,pair?.r.note].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n'),tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy,estimatedEnergy:l.estimatedEnergy,focusRecord:l,edit:'focus',projectId:pair?.p.id})}}
  for(const p of state.journeys)for(const r of p.records){if(r.focusId&&focus.has(r.focusId))continue;push({kind:'journey',journeyKind:'long',id:r.id,day:r.day,title:p.name,note:r.note,cat:p.cat,minutes:r.minutes,energy:r.energy,projectId:p.id,edit:r.focusId?'none':'journey'})}
@@ -255,10 +255,29 @@ function imprintMappedText(text){
  // still required. If offsets cannot be proven, omit rather than mis-highlight.
  return {raw,normalized,offsets:m.n.length===normalized.length?m.offsets:new Map()};
 }
+function imprintValidTerm(term){return typeof term==='string'&&(/^[\p{Script=Han}]{2,12}$/u.test(term)||/^[a-z]+(?:['-][a-z]+)*$/.test(term)&&term.length>=2&&term.length<=30)}
+function imprintKeywordSettings(value=state.imprintKeywords){
+ const clean=v=>[...new Set((Array.isArray(v)?v:[]).filter(x=>typeof x==='string').map(x=>imprintNormalize(x.trim())).filter(imprintValidTerm))].slice(0,200);
+ const hidden=clean(value?.hidden),custom=clean(value?.custom).filter(t=>!hidden.includes(t));
+ return {custom,hidden};
+}
+function imprintKeywordSave(oldTerm,newTerm,action='replace'){
+ const old=imprintNormalize(String(oldTerm||'').trim()),next=imprintNormalize(String(newTerm||'').trim());
+ if(!['replace','hide','restore'].includes(action)||action!=='replace'&&!imprintValidTerm(old)||action==='replace'&&(!imprintValidTerm(next)||old&&!imprintValidTerm(old)))return false;
+ const previous=state.imprintKeywords,settings=imprintKeywordSettings(previous),custom=new Set(settings.custom),hidden=new Set(settings.hidden);
+ if(action==='restore'){hidden.delete(old);custom.delete(old)}
+ else if(action==='hide'){hidden.add(old);custom.delete(old)}
+ else{if(old&&old!==next){hidden.add(old);custom.delete(old)}hidden.delete(next);custom.add(next)}
+ if(custom.size>200||hidden.size>200)return false;
+ state.imprintKeywords={custom:[...custom],hidden:[...hidden]};
+ if(save())return true;
+ if(previous===undefined)delete state.imprintKeywords;else state.imprintKeywords=previous;
+ return false;
+}
 function imprintSpans(text){
- const {raw,normalized,offsets}=imprintMappedText(text),spans=[];
+ const {raw,normalized,offsets}=imprintMappedText(text),spans=[],settings=imprintKeywordSettings(),manual=new Set(settings.custom),hidden=new Set(settings.hidden);
  const add=(term,start,end)=>{
-  if(imprintIsNoise(term)||!(/^[\p{Script=Han}]{2,12}$/u.test(term)||/^[a-z][a-z'-]{1,29}$/.test(term)))return;
+  if(hidden.has(term)||(!manual.has(term)&&imprintIsNoise(term))||!imprintValidTerm(term))return;
   const from=offsets.get(start),to=offsets.get(end);
   if(from===undefined||to===undefined||imprintNormalize(raw.slice(from,to))!==term)return;
   spans.push({term,start:from,end:to});
@@ -269,7 +288,11 @@ function imprintSpans(text){
  // Dictionary phrases may join adjacent segments, but never cut through them.
  // E.g. 孤独 + 处境 is not 独处; 独 + 处 may be joined into 独处.
  const candidates=[];
- for(const phrase of imprintPhrases){let at=han.indexOf(phrase);while(at>=0){const end=at+phrase.length;if(!boundaries||boundaries.has(at)&&boundaries.has(end))candidates.push({phrase,at,end});at=han.indexOf(phrase,at+1)}}
+ // User-specified Chinese phrases intentionally override automatic segmentation.
+ for(const phrase of settings.custom.filter(t=>/^[\p{Script=Han}]+$/u.test(t)).sort((a,b)=>b.length-a.length)){
+  let at=han.indexOf(phrase);while(at>=0){const end=at+phrase.length;add(phrase,at,end);han=han.slice(0,at)+' '.repeat(phrase.length)+han.slice(end);at=han.indexOf(phrase,at+1)}
+ }
+ for(const phrase of imprintPhrases.filter(t=>!hidden.has(t))){let at=han.indexOf(phrase);while(at>=0){const end=at+phrase.length;if(!boundaries||boundaries.has(at)&&boundaries.has(end))candidates.push({phrase,at,end});at=han.indexOf(phrase,at+1)}}
  candidates.sort((a,b)=>b.phrase.length-a.phrase.length||a.at-b.at);
  for(const {phrase,at,end} of candidates){if(han.slice(at,end)!==phrase)continue;add(phrase,at,end);han=han.slice(0,at)+' '.repeat(end-at)+han.slice(end)}
  if(imprintSegmenter)for(const item of imprintSegmenter.segment(han))if(item.isWordLike)add(item.segment,item.index,item.index+item.segment.length);
@@ -318,7 +341,7 @@ function imprintTone(term){
 /* Deterministic circular packing. Measured/estimated boxes never overlap;
  * the virtual viewBox scales with the viewport, without DOM reflow or randomness. */
 function imprintCloudLayout(ranked){
- const words=ranked.slice(0,15),max=words[0]?.count||1,cx=160,cy=160,radius=150;
+ const words=ranked.slice(0,15),max=Math.max(1,...words.map(w=>w.count)),min=Math.min(max,...words.map(w=>w.count)),cx=160,cy=160,radius=150;
  if(!words.length)return [];
  let context=null;try{context=document.createElement('canvas').getContext('2d')}catch{}
  const measure=(term,size)=>{
@@ -329,8 +352,9 @@ function imprintCloudLayout(ranked){
  candidates.sort((a,b)=>a.d-b.d||a.a-b.a);
  for(const scale of [1,.93,.86,.79,.72,.65,.58,.51,.44,.37,.30]){
   const placed=[];
-  for(const w of words){
-   let size=Math.max(7,Math.round((16+19*Math.sqrt(w.count/max))*scale));
+  for(const [i,w] of words.entries()){
+   const rank=1-i/Math.max(1,words.length-1),relative=max===min?0:Math.sqrt((w.count-min)/(max-min));
+   let size=Math.max(7,Math.round((max===min?17+9*rank:15+17*relative+4*rank)*scale));
    while(size>7&&measure(w.term,size)>270)size--;
    const width=measure(w.term,size),height=Math.ceil(size*1.28)+6;
    const spot=candidates.find(c=>{
@@ -372,6 +396,16 @@ function imprintOpen(mode='month',origin='journal',metric='minutes'){
  imprintReturn=origin==='review'?{mode,metric}:null;imprintReport(mode);
 }
 function imprintBack(){if(imprintReturn){const {mode,metric}=imprintReturn;imprintReturn=null;periodReview(mode,metric,'overview')}else lifeJournal(lifeFilter,lifeJournalPeriod)}
+function imprintKeywordManage(mode='month',term='',tab='imprints'){
+ const r=imprintData(mode),settings=imprintKeywordSettings(),terms=[...new Set([term,...r.current.ranked.map(w=>w.term),...r.prior.ranked.map(w=>w.term),...settings.custom].filter(Boolean))];
+ const options='<option value="">新增关键词</option>'+terms.map(t=>'<option value="'+esc(t)+'" '+(t===term?'selected':'')+'>'+esc(t)+'</option>').join('');
+ const list=(settings.custom.length||settings.hidden.length)?'<div class="imprint-managed-list">'+[...settings.custom.map(t=>({t,label:'自定义'})),...settings.hidden.map(t=>({t,label:'已隐藏'}))].map(({t,label})=>'<div class="flex between"><span>'+esc(t)+' <small>'+label+'</small></span><button type="button" class="ghost" onclick="'+imprintAction('imprintKeywordRestore',mode,t,tab)+'">恢复默认</button></div>').join('')+'</div>':'';
+ modal('关键词管理','<form id="imprint-keyword-form"><label class="field">原关键词<select name="old">'+options+'</select></label><label class="field">新关键词<input name="next" type="text" maxlength="30" value="'+esc(term)+'" placeholder="例如：松弛感、自我接纳"></label><p class="muted">支持 2–12 个汉字或英文单词。替换会隐藏原词，新词按正文实际出现情况统计，不改变手记内容。</p><button class="primary full" type="submit">保存关键词</button><button type="button" class="ghost full" id="imprint-hide-term">隐藏原关键词</button></form>'+list+'<button class="ghost full" type="button" onclick="'+imprintAction('imprintReport',mode,tab)+'">返回</button>','journal-sheet');
+ const f=el('imprint-keyword-form');
+ f.onsubmit=e=>{e.preventDefault();const data=new FormData(f);if(imprintKeywordSave(data.get('old'),data.get('next'))){imprintReport(mode,tab);toast('关键词已更新')}else toast('请输入有效关键词')};
+ el('imprint-hide-term').onclick=()=>{const data=new FormData(f);if(imprintKeywordSave(data.get('old'),'','hide')){imprintReport(mode,tab);toast('已隐藏关键词')}else toast('请先选择原关键词')};
+}
+function imprintKeywordRestore(mode,term,tab='imprints'){if(imprintKeywordSave(term,'','restore'))imprintKeywordManage(mode,'',tab)}
 function imprintReport(mode='month',tab='imprints'){
  if(tab==='notes'){lifeJournal(lifeFilter,mode);return}
  if(!imprintTabs.some(x=>x[0]===tab))tab='imprints';
@@ -379,8 +413,8 @@ function imprintReport(mode='month',tab='imprints'){
  const chars=rows.reduce((n,row)=>n+Array.from(row.note.replace(/\s/gu,'')).length,0);
  const select='<div class="review-period-toolbar imprint-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="imprintReport(this.value,\''+tab+'\')">'+imprintPeriods.map(([v,n])=>'<option value="'+v+'" '+(v===r.mode?'selected':'')+'>'+n+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+esc(reportDateRange(r.p))+'</strong><small>'+total+' 篇 · '+chars.toLocaleString('zh-CN')+' 字符</small></div></div>';
  const tabs=reflectTabs(imprintTabs,tab,v=>imprintAction('imprintReport',r.mode,v),'imprint-tabs');
- const content=tab==='compare'?imprintCompareMarkup(r):imprintCloud(r);
- const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云按包含该词的手记篇数决定字号；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
+ const content=tab==='compare'?imprintCompareMarkup(r):imprintCloud(r)+'<div class="imprint-manage-row"><button class="ghost" type="button" onclick="'+imprintAction('imprintKeywordManage',r.mode,'','imprints')+'">关键词管理</button></div>';
+ const explanation=tab==='imprints'?'<details class="imprint-explanation"><summary>分析说明</summary><p class="muted">关键词云字号主要反映包含该词的手记篇数，同频词有轻微排版差异；自定义关键词按原文实际匹配，隐藏词不参与统计；正文字符数不含空白。只分析手记正文，不包含周期复盘，关联专注与旅程沿用人生手记去重规则。中英文在本机分词，每篇同一词只计一次，不联网、不做情绪判断；分词可能遗漏或误切，旧浏览器中文仅识别本地词表。</p></details>':'';
  modal('人生手记',select+tabs+'<div class="imprint-content">'+content+'</div>'+explanation+(imprintReturn?'<button class="ghost full" type="button" onclick="imprintBack()">返回旅程复盘</button>':''),'journal-sheet');
 }
 function imprintSource(e){
@@ -400,7 +434,7 @@ function imprintDetail(mode,term,prior=false,limit=30,tab=prior?'compare':'impri
  const more=rows.length>limit?'<button class="ghost full" type="button" onclick="'+imprintAction('imprintDetail',r.mode,term,prior,limit+30,tab)+'">加载更多 · '+limit+'/'+rows.length+'</button>':'';
  const label=tab==='compare'?'对照':'印记';
  const back='<button class="imprint-detail-back ghost" type="button" aria-label="返回'+label+'" onclick="'+imprintAction('imprintReport',r.mode,tab)+'"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg><span>'+label+'</span></button>';
- modal('人生手记','<div class="imprint-detail-nav">'+heading+back+'</div><div class="journal-list" data-imprint-tone="'+tone+'">'+journalGroups(rows.slice(0,limit),e=>e.day,e=>lifeCard(e,term,()=>imprintDetail(r.mode,term,prior,limit,tab)))+'</div>'+more,'journal-sheet');
+ modal('人生手记','<div class="imprint-detail-nav">'+heading+back+'</div><div class="imprint-manage-row"><button type="button" class="ghost" onclick="'+imprintAction('imprintKeywordManage',r.mode,term,tab)+'">修改关键词</button></div><div class="journal-list" data-imprint-tone="'+tone+'">'+journalGroups(rows.slice(0,limit),e=>e.day,e=>lifeCard(e,term,()=>imprintDetail(r.mode,term,prior,limit,tab)))+'</div>'+more,'journal-sheet');
 }
 function lifeSaveNote(id,data){let old=id?state.lifeNotes.find(n=>n.id===id):null;if(id&&!old)return false;let day=data.day,note=String(data.note||'').trim(),title=String(data.title||'').trim().slice(0,100)||'随笔',tags=canonicalTags(data.tags||[]),cat=data.cat===null||data.cat===''?null:Number(data.cat);if(!Number.isFinite(jord(day))||day>date()||!note||note.length>10000||tags.length>12||tags.join('，').length>300||cat!==null&&(!Number.isInteger(cat)||cat<0||cat>6))return false;rememberTags(tags,old?.tags);let v={day,title,note,tags,cat,time:old?old.time:day===date()?Date.now():null};if(old)Object.assign(old,v);else state.lifeNotes.push({id:uid(),...v});save();return true}
 function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+'<button class="primary full">保存随笔</button>'+(id?'<button class="ghost full" type="button" onclick="lifeDeleteNote(\''+id+'\')">删除随笔</button>':'')+'<button class="ghost full" type="button" onclick="if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){lifeJournal(lifeFilter,lifeJournalPeriod);toast('随笔已保存。')}else toast('请检查日期与正文。')}}
