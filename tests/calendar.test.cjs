@@ -5019,3 +5019,12 @@ test('growth hero stays on growth tab and time is the sole investment pie',()=>{
  assert.match(a.run("profileView('growth')"),/class="hero character-hero"/);for(const tab of ['review','settings'])assert.doesNotMatch(a.run("profileView('"+tab+"')"),/class="hero character-hero"/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('optional journey planning and energy notes use compact folds without dropping native inputs',()=>{
+ const a=app(),before=a.json('state');a.run('journeyForm()');let h=a.run("el('modal').innerHTML");
+ assert.match(h,/<details class="journey-form-advanced"><summary>/);assert.match(h,/name="sessionMinutes"/);assert.match(h,/name="frequency"/);assert.match(h,/name="dailyMinutes"/);assert.match(h,/name="weekday"/);
+ a.run("state.behaviors=[];state.journeys=[];energyEventForm()");h=a.run("el('modal').innerHTML");
+ assert.match(h,/<details class="energy-event-note-fold" ><summary>/);assert.match(h,/name="energyNote"/);assert.doesNotMatch(h,/data-energy-link-entry/);
+ a.run("state.journeys=[{...journeyDefault('阅读'),id:'reading',total:10}];energyEventForm()");h=a.run("el('modal').innerHTML");assert.match(h,/data-energy-tag-tab="journey" aria-pressed="true"/);assert.match(h,/data-energy-tag-tab="behavior" hidden/);
+ assert.equal(a.run("journeyReferenceData({raw:28,initial:30,forecastPoints:[25],unknown:0},[],[],0)"),null);
+});
