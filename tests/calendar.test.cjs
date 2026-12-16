@@ -4827,3 +4827,13 @@ test('season history entry is nested inside seasonal report details rather than 
  a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");
  assert.match(html,/<summary><strong>数据明细<\/strong><\/summary>[\s\S]*?历史管理 ›<\/button>[\s\S]*?<\/details>/);
 });
+
+test('season history date grid keeps save controls before the scrollable selection region',()=>{
+ const a=app();a.run("state.rhythm.cycle.enabled=true;seasonHistoryReport(90,'all',true)");
+ const h=a.run("el('modal').innerHTML");
+ assert.match(h,/class="season-history-grid"/);
+ assert.match(h,/class="season-history-month"/);
+ assert.match(h,/name="day" value="\d{4}-\d{2}-\d{2}"/);
+ assert.ok(h.indexOf('id="season-history-save"')<h.indexOf('class="season-history-scroll"'));
+ assert.match(h,/id="season-history-save"[^>]* disabled/);
+});
