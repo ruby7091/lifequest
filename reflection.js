@@ -679,6 +679,22 @@ function patternSampleRow(l,back=null){
  const time=l.timeKind==='range'&&Number.isFinite(l.start)&&Number.isFinite(l.end)?journeyMinute(l.start)+'–'+journeyMinute(l.end):l.timeKind==='point'&&Number.isFinite(l.at)?journeyMinute(l.at):'';
  return '<div class="atlas-sample"><div class="flex between"><strong>'+esc(l.day)+(time?' · '+esc(time):'')+'</strong><strong class="'+(l.energy>0?'ep-positive':l.energy<0?'ep-negative':'')+'">'+reviewEnergyText(l.energy)+'</strong></div><small>'+esc(l.kind)+' · '+esc(atlasSources.find(x=>x[0]===l.source)[1])+' · '+(l.minutes>0?jf(l.minutes)+' 分钟':'未记录时长')+'</small>'+(l.note?'<p>'+esc(l.note)+'</p>':'')+(back?recordTraceOriginal(l.ref,back):'')+'</div>';
 }
+// Activity portrait reuses the investment ledger; feedback and time are separate denominators.
+function activityPortraitData(name,from,to,element='all'){
+ const key=reflectInvestmentKey(name),match=r=>reflectInvestmentKey(r.name)===key&&(element==='all'||String(r.cat)===String(element));
+ const rows=reflectActivityRows(from,to,true,true).rows.filter(r=>r.source!=='overlap'&&match(r));
+ const timed=rows.filter(r=>r.minutes>0),activityDays=new Set(rows.filter(r=>r.source!=='energy_event'||r.minutes>0).map(r=>r.day));
+ const feedback=reviewEnergySamples(from,to).filter(r=>r.source==='subjective'&&match(r));
+ const feedbackDays=new Set(feedback.map(r=>r.day)),days=new Set([...activityDays,...feedbackDays]);
+ const weekdays=Array(7).fill(0);for(const d of activityDays){const w=(new Date(d+'T12:00:00').getDay()+6)%7;weekdays[w]++}
+ return {minutes:timed.reduce((n,r)=>n+r.minutes,0),timedCount:timed.length,activityDays:activityDays.size,feedbackDays:feedbackDays.size,recordDays:days.size,weekdays,first:[...days].sort()[0]||null,last:[...days].sort().at(-1)||null,rows:timed,feedback};
+}
+function activityPortraitMarkup(name,from,to,element,back){
+ const p=activityPortraitData(name,from,to,element),max=Math.max(1,...p.weekdays),labels=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ const chart=p.activityDays?'<div class="activity-portrait-week" role="img" aria-label="'+esc(labels.map((n,i)=>n+' '+p.weekdays[i]+' 天').join(' · '))+'" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:12px 0 6px">'+labels.map((n,i)=>'<div style="display:grid;gap:4px;text-align:center"><small>'+p.weekdays[i]+'</small><div style="height:36px;display:flex;align-items:end;justify-content:center"><i style="display:block;width:65%;height:'+100*p.weekdays[i]/max+'%;background:var(--green);opacity:.65;border-radius:3px"></i></div><small>'+n+'</small></div>').join('')+'</div>':'<p class="muted">暂无独立活动记录，能量时间点不计入活动频率。</p>';
+ const detail=p.rows.length?'<details class="atlas-calibration" data-trace-detail="portrait-investment"><summary><strong>投入记录</strong><span>'+p.timedCount+' 条</span></summary>'+recordTraceRowsMarkup(p.rows.map(r=>({...r,label:({task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量实践'})[r.source]||'活动',value:reviewActivityDuration(r.minutes)})),back)+'</details>':'';
+ return '<section class="journal-card"><h3>活动画像 · 投入与频率</h3><div class="reflect-summary"><div><small>已记录投入</small><strong>'+(p.timedCount?reviewActivityDuration(p.minutes):'未记录')+'</strong></div><div><small>活动记录日</small><strong>'+p.activityDays+' 天</strong></div><div><small>主观反馈日</small><strong>'+p.feedbackDays+' 天</strong></div></div>'+chart+'<small>按选定周期统计；活动记录日和反馈日可能重叠，不相加。未记录不代表没有活动。仅合并规范化后同名的记录，不推断同义词。</small>'+detail+'</section>';
+}
 function energyAtlasDetail(mode='month',filter='all',metric='average',source='subjective',index=0){
  if(!atlasPeriods.some(x=>x[0]===mode)||!['all','recovery','drain','neutral','small'].includes(filter)||!atlasMetrics.some(x=>x[0]===metric)||!atlasSources.some(x=>x[0]===source)||!Number.isInteger(index)||index<0)return;
  const p=atlasPeriod(mode),g=reviewEnergyAtlas(p.from,p.to,source,energyNavState.element)[index];if(!g)return;
@@ -698,7 +714,7 @@ function energyAtlasDetail(mode='month',filter='all',metric='average',source='su
  const archive=older.length?'<details class="atlas-calibration" data-trace-detail="activity-energy-older"><summary><strong>其余活动记录</strong><span>'+older.length+' 条</span></summary>'+older.map(l=>patternSampleRow(l,back)).join('')+'</details>':'';
  const sources='<details class="atlas-calibration" data-trace-detail="activity-energy-sources"><summary><strong>数据来源与口径</strong><span>'+g.count+' 次</span></summary><p class="muted">'+atlasSources.slice(1).map(([k,n])=>n+' '+g.sources[k]+' 次').join(' · ')+'</p><small>系统估算与固定值不代表真实感受；可用图谱主观反馈筛选。每30分钟仅使用 '+g.timedCount+' 次明确正时长样本（'+jf(g.timedMinutes)+' 分钟）。至少3次才参与排名；子组样本少于3次不做规律判断。关联不等于因果。</small></details>';
  const more='<details class="journal-card atlas-more" data-trace-detail="activity-energy-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+archive+extra+history+stability+timing+context+sources+'</details>';
- modal('活动能量档案',identity+summary+records+more+'<button class="ghost full" onclick="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',\''+source+'\')">返回个人能量图谱 ›</button>','activity-pattern-sheet');
+ modal('活动能量档案',identity+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+'<button class="ghost full" onclick="energyAtlas(\''+mode+'\',\''+filter+'\',\''+metric+'\',\''+source+'\')">返回个人能量图谱 ›</button>','activity-pattern-sheet');
 }
 
 function reviewDailyTrend(r,compact=false,metric='minutes'){
