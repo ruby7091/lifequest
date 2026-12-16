@@ -2111,7 +2111,7 @@ test('completion feeling grid groups recovery and neutral on left, drain on righ
 });
 
 
-test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','monthlyLifePortrait()','energyAtlas()','lifeJournal()',"openBehaviorFrom('profile')",'taskArchive()','focusArchive()','rewardLedger()'])assert.ok(html.includes('onclick="'+fn+'"'));});
+test('reflection menu icons use consistent scoped sizing and preserve destinations',()=>{const a=app(),html=a.run('reflectionLinks()'),css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.reflection-menu-icon svg\{width:26px;height:26px;display:block\}/);for(const fn of ['periodReview()','monthlyLifePortrait()','energyAtlas()','lifeJournal()',"openBehaviorFrom('profile')",'taskArchive()','rewardLedger()'])assert.ok(html.includes('onclick="'+fn+'"'));});
 
 
 test('decimal precision agrees across task feedback and manual energy events, preserves point values and stored history',()=>{
@@ -2969,7 +2969,7 @@ test('rhythm observation excludes default starts, missing ledgers and current un
 test('focus patterns preserve denominator distinctions and apply filters',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.rhythm.days[d]={initial:30,cap:50,adjust:0};state.log=[{id:'a',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:30,plannedMinutes:25,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusMood:'心流',tags:'学习'},{id:'b',type:'focus',date:d,text:'专注',focusTitle:'阅读',cat:1,minutes:10,plannedMinutes:25,sessionStartedAt:at('19:00'),sessionEndedAt:at('19:10'),focusMood:'分心'},{id:'c',type:'focus',date:d,text:'专注',focusTitle:'备课',cat:0,minutes:20,source:'manual',time:at('20:00'),plannedMinutes:25}]");
  const before=a.json('state'),r=a.json('patternFocus(30)');assert.equal(r.count,3);assert.equal(r.minutes,60);assert.equal(r.timedCount,2);assert.equal(r.plannedCount,2);assert.equal(r.achieved,1);assert.equal(r.early,1);assert.equal(r.over,1);assert.equal(r.feedbackCount,2);assert.equal(r.flow,50);assert.equal(r.contextCount,2);assert.equal(a.run("patternFocus(30,{cat:'1',tag:'学习'}).count"),1);
- for(const [tab,label] of [['time','专注时段分布'],['duration','计划时长与目标达成'],['context','专注对象分析']]){a.run("focusPatternReport(30,'"+tab+"')");const html=a.run("el('modal').innerHTML");assert.ok(html.includes(label));assert.match(html,/FOCUS ARCHIVE/)}
+ for(const [tab,label] of [['time','专注时段分布'],['duration','计划时长与目标达成'],['context','专注对象分析']]){a.run("focusPatternReport(30,'"+tab+"')");const html=a.run("el('modal').innerHTML");assert.ok(html.includes(label));assert.match(html,/ACTIVITY ARCHIVE/)}
  a.run('focusArchive()');assert.match(a.run("el('modal').innerHTML"),/专注规律/);assert.deepEqual(a.json('state'),before);
 });
 
@@ -3813,7 +3813,7 @@ test('profile tabs retain shared hero and isolate growth, review and settings wi
  const g=a.run("profileView('growth')"),r=a.run("profileView('review')"),s=a.run("profileView('settings')");
  assert.match(g,/class="hero character-hero"/);for(const html of [r,s])assert.doesNotMatch(html,/class="hero character-hero"/);for(const html of [g,r,s]){assert.match(html,/profile-main-tabs/);for(const label of ['成长','回顾','设置'])assert.ok(html.includes(label))}
  assert.match(g,/七元素属性/);assert.match(g,/称号图鉴/);assert.doesNotMatch(g,/onclick="periodReview\(\)"|data-profile-fold="data"/);
- for(const fn of ['periodReview()','energyAtlas()','taskArchive()','focusArchive()','rewardLedger()'])assert.ok(r.includes('onclick="'+fn+'"'));
+ for(const fn of ['periodReview()','energyAtlas()','taskArchive()','rewardLedger()'])assert.ok(r.includes('onclick="'+fn+'"'));
  assert.doesNotMatch(r,/七元素属性|data-profile-fold="rewards"/);
  for(const key of ['rewards','records','appearance','updates','cloud','data'])assert.ok(s.includes('data-profile-fold="'+key+'"'));
  assert.match(s,/id="importFile"/);assert.doesNotMatch(s,/七元素属性|onclick="periodReview\(\)"/);
@@ -3826,7 +3826,7 @@ test('primary navigation distinguishes section tabs from period filters without 
  assert.match(css,/\.report-segments\.energy-main-tabs,\.report-segments\.focus-main-tabs,\.report-segments\.behavior-analysis-tabs,\.rhythm-tabs/);
  assert.match(css,/border-bottom-color:var\(--green\)/);
  a.run("energyAtlas('30days')");let h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs[^>]*aria-label="能量分析栏目"/);assert.match(h,/report-periods[^>]*aria-label="统计周期"/);
- a.run("focusPatternReport()");h=a.run("el('modal').innerHTML");assert.match(h,/focus-main-tabs[^>]*aria-label="专注档案栏目"/);
+ a.run("focusPatternReport()");h=a.run("el('modal').innerHTML");assert.match(h,/focus-main-tabs[^>]*aria-label="活动档案栏目"/);
  assert.match(a.run("profileView('review')"),/profile-main-tabs[^>]*aria-label="成长档案栏目"/);
  a.run("rhythmPatternReport(30)");h=a.run("el('modal').innerHTML");assert.equal((h.match(/>跨日能量关联</g)||[]).length,1);assert.equal((h.match(/>近期节律变化</g)||[]).length,1);
  a.run("atlasDirectionRanking('30days','all','average','all')");h=a.run("el('modal').innerHTML");assert.match(h,/energy-main-tabs/);assert.match(h,/分向累计/);assert.match(h,/累计消耗/);
@@ -3843,10 +3843,10 @@ test('energy findings respect selected direction while preserving the full perio
 
 test('profile review presents seven equally structured single-line destinations with unique icons',()=>{
  const a=app(),before=a.json('state'),html=a.run("profileView('review')"),menu=a.run('reflectionLinks()');
- assert.equal((menu.match(/<button type="button" onclick=/g)||[]).length,8);
- assert.equal((menu.match(/<div><strong>[^<]+<\/strong><\/div><b>›<\/b><\/button>/g)||[]).length,8);
+ assert.equal((menu.match(/<button type="button" onclick=/g)||[]).length,7);
+ assert.equal((menu.match(/<div><strong>[^<]+<\/strong><\/div><b>›<\/b><\/button>/g)||[]).length,7);
  assert.doesNotMatch(menu,/<small>/);assert.doesNotMatch(html,/profile-record-links/);
- assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,8);
+ assert.equal(new Set([...menu.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1])).size,7);
  assert.deepEqual(a.json('state'),before);
 });
 
@@ -5027,4 +5027,15 @@ test('optional journey planning and energy notes use compact folds without dropp
  assert.match(h,/<details class="energy-event-note-fold" ><summary>/);assert.match(h,/name="energyNote"/);assert.doesNotMatch(h,/data-energy-link-entry/);
  a.run("state.journeys=[{...journeyDefault('阅读'),id:'reading',total:10}];energyEventForm()");h=a.run("el('modal').innerHTML");assert.match(h,/data-energy-tag-tab="journey" aria-pressed="true"/);assert.match(h,/data-energy-tag-tab="behavior" hidden/);
  assert.equal(a.run("journeyReferenceData({raw:28,initial:30,forecastPoints:[25],unknown:0},[],[],0)"),null);
+});
+
+test('unified activity archive shares navigation, keeps source records and filters separate',()=>{
+ const a=app();a.run("state.log=[{id:'taskrec',type:'task',date:date(),text:'独立任务',minutes:30,cat:0,note:'任务原记',tags:['Work']},{id:'focusrec',type:'focus',date:date(),focusTitle:'独立专注',minutes:20,cat:1,note:'专注原记',tags:['Study']}];taskArchive()");
+ const before=a.json('state'),menu=a.run('reflectionLinks()');assert.match(menu,/<strong>活动档案<\/strong>/);assert.doesNotMatch(menu,/<strong>任务档案<\/strong>|<strong>专注档案<\/strong>/);
+ let h=a.run("el('modal').innerHTML");assert.match(h,/ACTIVITY ARCHIVE/);assert.match(h,/aria-pressed="true" onclick="taskArchive\(\)">任务记录/);assert.match(h,/独立任务/);assert.doesNotMatch(h,/独立专注/);
+ a.run("taskArchiveSelectTag('Work');focusArchive()");h=a.run("el('modal').innerHTML");assert.match(h,/aria-pressed="true" onclick="focusArchive\(\)">专注记录/);assert.match(h,/独立专注/);assert.doesNotMatch(h,/独立任务/);
+ a.run("focusArchiveSelectTag('Study');taskArchive()");assert.equal(a.run('taskArchiveTag'),'Work');assert.equal(a.run('focusArchiveTag'),'Study');
+ a.run('focusInvestmentReport()');assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="focusInvestmentReport\(\)">投入统计/);
+ a.run('focusPatternReport()');assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="focusPatternReport\(\)">专注规律/);
+ assert.deepEqual(a.json('state'),before);
 });
