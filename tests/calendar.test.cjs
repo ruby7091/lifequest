@@ -4818,15 +4818,18 @@ test('season history exclusions and manual corrections are reversible and preser
  assert.equal(a.run("seasonHistoryApply(['2026-11-25'],'excluded','2026-11-25')"),false);
  assert.deepEqual(a.json("({days:state.rhythm.days,log:state.log,cycle:state.rhythm.cycle,starts:state.rhythm.starts,ends:state.rhythm.ends})"),before);
  a.run("seasonHistoryReport(90,'3',true)");assert.match(a.run("el('modal').innerHTML"),/四季历史管理/);
- a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/历史管理/);
+ a.run("innerRhythmReport(90)");assert.match(a.run("el('modal').innerHTML"),/四季月历/);
 });
 
-test('season history entry is nested inside seasonal report details rather than season homepage',()=>{
+test('season calendar is directly accessible in cycle archive and energy report',()=>{
  const a=app();a.run("state.rhythm.cycle.enabled=true");
  const home=a.run('rhythmView()');assert.match(home,/四季能量规律/);assert.doesNotMatch(home,/四季历史管理/);
+ a.run('rhythmCycleArchive()');const archive=a.run("el('modal').innerHTML");assert.match(archive,/四季月历/);assert.match(archive,/seasonHistoryReport\(energyNavState.innerDays,'all','cycle'\)/);
+ a.run("seasonHistoryReport(90,'all','cycle')");assert.match(a.run("el('modal').innerHTML"),/onclick="rhythmCycleArchive\(\)"/);
  a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");
- assert.match(html,/<summary><strong>数据明细<\/strong><\/summary>[\s\S]*?历史管理 ›<\/button>[\s\S]*?<\/details>/);
+ assert.ok(html.indexOf('四季月历')<html.indexOf('四季能量状态'));assert.match(html,/class="season-detail-list"/);assert.doesNotMatch(html,/class="rhythm-weekday-table"/);assert.match(html,/暂无有效能量记录/);
 });
+
 
 test('season history monthly calendar aligns Monday-first dates and prevents editing today or the future',()=>{
  const a=app();a.run("state.rhythm.cycle.enabled=true");
