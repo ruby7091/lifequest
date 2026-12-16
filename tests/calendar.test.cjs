@@ -5357,3 +5357,22 @@ test('two-day interval task is visible as a journey association before completio
  assert.equal(a.run("journeyRecords(p).every(r=>r.sourceType==='task')"),true);
  a.run("t.linkedJourneyId=''");assert.equal(a.run('journeyLinkedTasks(p).length'),0);assert.equal(a.run('journeyPeriodStats(p).totalMinutes'),60);
 });
+
+test('seed exercise task inherits edited journey despite an old empty completion draft, including after reload',()=>{
+ const a=app();a.run("var d=date(),t=state.tasks.find(x=>x.name==='运动 30 分钟'),p={...journeyDefault('每周中等强度运动'),id:'sport',goalType:'ongoing',goalPeriod:'week',goalMinutes:150,start:addPlanDays(d,-10),goalSince:addPlanDays(d,-10),total:0};state.journeys=[p];state.log=[];Object.assign(t,{repeat:'interval',intervalDays:2,intervalStart:addPlanDays(d,-8),done:'',completionDraft:{minutes:30,note:'keep',linkedJourneyId:''}});Object.assign(t,taskLinkDraft({elements:{linkedJourneyId:{value:'sport'}},dataset:{journeyTouched:'1'}},t));save()");
+ assert.equal(a.run("t.completionDraft.note"),'keep');
+ const b=app(a.json('state'));b.run("var t=state.tasks.find(x=>x.name==='运动 30 分钟'),p=state.journeys[0];taskCompletionForm(t.id)");
+ assert.match(b.run("el('modal').innerHTML"),/<option value="sport" selected/);
+ assert.equal(b.run("taskCompletionJourneySelection({dataset:{},elements:{linkedJourneyId:{value:''}}},t,date())"),'sport');
+ assert.equal(b.run("taskCompletionJourneySelection({dataset:{journeyTouched:'1'},elements:{linkedJourneyId:{value:''}}},t,date())"),'');
+ assert.equal(b.run("complete(t.id,{minutes:30,energy:-2,linkedJourneyId:taskCompletionJourneySelection({dataset:{},elements:{linkedJourneyId:{value:''}}},t,date())})"),true);
+ assert.equal(b.run("journeyPeriodStats(p).totalMinutes"),30);
+ assert.equal(b.run("state.log[0].linkedJourneyId"),'sport');
+});
+test('legacy empty draft does not hide a preset; explicit same-occurrence unlink remains intentional',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('运动'),id:'sport',goalType:'ongoing',start:d,total:0},t={...quickTaskDraft('运动',30),id:'exercise',linkedJourneyId:'sport',completionDraft:{linkedJourneyId:''}};state.journeys=[p];state.tasks=[t]");
+ assert.equal(a.run("journeyCompletionLinkDefault(t)"),'sport');
+ a.run("t.completionDraft.journeyTemplateId='sport'");assert.equal(a.run("journeyCompletionLinkDefault(t)"),'');
+ a.run("Object.assign(t,taskLinkDraft({dataset:{journeyTouched:'1'},elements:{linkedJourneyId:{value:'sport'}}},t))");
+ assert.equal(a.run("journeyCompletionLinkDefault(t)"),'sport');
+});
