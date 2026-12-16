@@ -4670,7 +4670,7 @@ test('simple activity atlas surfaces average feedback while folding detailed sta
  assert.deepEqual(a.json('state'),before);
 });
 
-test('rhythm report labels both weekday sample counts and folds comparison statistics',()=>{
+test('rhythm report leads with a weekday chart and keeps both sample counts in details',()=>{
  const a=app();
  a.run("var now=date(),monday=bweek(now);state.log=[];state.rhythm.days={};var add=(day,energy,confirmed)=>{state.rhythm.days[day]={initial:30,cap:50,adjust:0,...(confirmed?{checkedAt:+new Date(day+'T08:00:00')}:{})};state.log.push({id:'energy'+state.log.length,type:'energy_event',date:day,text:'活动',energy,time:+new Date(day+'T10:00:00')})};for(let i=1;i<=3;i++){add(addPlanDays(monday,-7*i),-19,i!==3);add(addPlanDays(monday,1-7*i),-10,true)}add(addPlanDays(monday,2-7),-29,false);rhythmPatternReport(30)");
  const before=a.json('state'),html=a.run("el('modal').innerHTML");
@@ -4681,12 +4681,32 @@ test('rhythm report labels both weekday sample counts and folds comparison stati
  assert.match(main,/<th scope="col">平均起始<\/th><th scope="col">平均记录剩余<\/th>/);
  assert.match(main,/<th scope="row">周一<\/th><td><strong>30 EP<\/strong><small>2 天有记录<\/small><\/td><td><strong>11 EP<\/strong><small>3 天有记录/);
  assert.match(main,/<th scope="row">周三<\/th><td class="muted">暂无记录<\/td><td><strong>1 EP<\/strong><small>1 天有记录/);
- assert.doesNotMatch(main,/pattern-week-counts|pattern-report-chart/);
- for(const label of ['每周能量对照图','跨日能量关联','近期节律变化'])assert.ok(more.includes(label),label);
+ assert.match(main,/pattern-report-chart[^>]*aria-label="每周能量节律，无记录留空"/);
+ assert.match(main,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
+ assert.doesNotMatch(more,/每周能量对照图/);
+ for(const label of ['跨日能量关联','近期节律变化'])assert.ok(more.includes(label),label);
  assert.deepEqual(a.json('state'),before);
  a.run("state.log=[];state.rhythm.days={};rhythmPatternReport(60)");
  assert.match(a.run("el('modal').innerHTML"),/这个周期暂无可用的能量记录/);
  assert.doesNotMatch(a.run("el('modal').innerHTML"),/平均剩余最低/);
+});
+
+test('rhythm short periods show each date and distinguish missing data from zero and negative remaining energy',()=>{
+ const a=app();
+ a.run("var d=date(),day=n=>addPlanDays(d,-n),at=(day,h)=>+new Date(day+'T'+h+':00');state.log=[];state.rhythm.days={};for(const offset of [0,1,2,3,7,13,14]){const key=day(offset);state.rhythm.days[key]={initial:30,cap:50,adjust:0,checkedAt:at(key,'08:00')};if(offset!==3)state.log.push({type:'energy_event',date:key,time:at(key,'12:00'),energy:offset===1?-30:-40})}");
+ const before=a.json('state'),recent=a.json('patternRhythm(7)'),fortnight=a.json('patternRhythm(14)');
+ assert.equal(recent.rows.length,7);assert.equal(recent.initialCount,4);
+ assert.equal(fortnight.rows.length,14);assert.equal(fortnight.initialCount,6);
+ assert.deepEqual(recent.rows.slice(-4).map(x=>x.endValue),[null,-10,0,null]);
+ a.run('rhythmPatternReport(7)');const h=a.run("el('modal').innerHTML");
+ assert.match(h,/aria-pressed="true" onclick="rhythmPatternReport\(7\)">近7天/);
+ assert.match(h,/aria-label="逐日能量节律，无记录留空"/);
+ assert.match(h,/<title>[^<]*记录剩余 0 EP/);
+ assert.match(h,/<title>[^<]*记录剩余 -10 EP/);
+ assert.doesNotMatch(h,/每周能量节律|平均剩余最低/);
+ a.run("rhythmPatternReport(14);energyTabOpen('overview');energyTabOpen('rhythm')");
+ assert.match(a.run("el('modal').innerHTML"),/aria-pressed="true" onclick="rhythmPatternReport\(14\)">近14天/);
+ assert.deepEqual(a.json('state'),before);
 });
 
 test('activity energy profile keeps three recent entries visible and traces older entries from more statistics',()=>{
