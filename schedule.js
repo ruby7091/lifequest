@@ -663,7 +663,7 @@ function energyEventLinkSettings(old,day,note='',taskCompletion=false,planning=f
  const textarea='<textarea id="'+noteId+'" name="'+(taskCompletion?'note':'energyNote')+'" rows="2" maxlength="'+(taskCompletion?10000:1000)+'" placeholder="'+(taskCompletion?'灵感、感受、疑问':'记录当时的身体感受、情绪或能量变化的原因……')+'">'+esc(note)+'</textarea>';
  const tools=hasAssociation?'<div class="energy-note-tools">'+entry+'</div>':'';
  if(taskCompletion)return '<div class="field energy-event-note-field"><label for="'+noteId+'">随手记 <small class="muted">选填</small></label><div class="energy-note-composer">'+textarea+tools+'</div></div>'+panel;
- return '<div class="field energy-event-note-field"><div class="energy-note-composer"><details class="energy-event-note-fold" '+(note?'open':'')+'><summary>具体感受 <small class="muted">选填</small></summary><label class="sr-only" for="'+noteId+'">具体感受</label>'+textarea+'</details>'+tools+'</div></div>'+panel;
+ return '<div class="field energy-event-note-field"><div class="energy-note-composer"><details class="energy-event-note-fold" '+(note?'open':'')+'><summary>具体感受 <small class="muted">选填</small></summary>'+textarea.replace('<textarea ','<textarea aria-label="具体感受" ')+'</details>'+tools+'</div></div>'+panel;
 }
 function taskLinkSettings(t={},day=date(),planning=false){
  if(planning)return energyEventLinkSettings(t,day,'',false,true);
