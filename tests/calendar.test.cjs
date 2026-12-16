@@ -4250,7 +4250,7 @@ test('marker appears only in keyword detail, both periods; plain notes and state
  a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,2);assert.match(h,/<\/mark>。\n\n<mark/);
  a.run("imprintDetail('month','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,1);assert.match(h,/返回对照/);
  a.run("lifeJournal('all','all')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/imprint-marker/);assert.match(h,/独处。\n\n独处。/);assert.doesNotMatch(a.run('lifeMarkdown()'),/imprint-marker/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-note\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);assert.match(css,/\.journal-note \.imprint-marker\{[^}]*display:inline[^}]*var\(--accent-border\)[^}]*-webkit-box-decoration-break:clone;box-decoration-break:clone/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-note\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);assert.match(css,/\.journal-note \.imprint-marker\{[^}]*display:inline;color:var\(--imprint-tone,inherit\)[^}]*var\(--accent-border\)[^}]*-webkit-box-decoration-break:clone;box-decoration-break:clone/);
  assert.deepEqual(a.json('state'),before);
 });
 
