@@ -18,7 +18,7 @@ function repeatLabel(t){if(t.repeat==='weekly')return '每周 '+cleanWeekdays(t.
 function repeatSelect(t,prefix){return '<label class="field">重复<select name="repeat" onchange="repeatChanged(this.form,\''+prefix+'\')" '+(t.calendarKey||taskParent(t)?'disabled':'')+'>'+repeatModes.map(([v,n])=>'<option value="'+v+'" '+(t.repeat===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'}
 function weekdayFields(t,prefix){let days=cleanWeekdays(t.weekdays);if(!days.length)days=[new Date().getDay()];return '<div id="'+prefix+'-weekdays" '+(t.repeat==='weekly'?'':'hidden')+'><p class="muted">选择每周重复的日期（可多选）</p><div class="weekday-grid">'+weekdayOrder.map(n=>'<label><input type="checkbox" name="weekday'+n+'" '+(days.includes(n)?'checked':'')+'><span>周'+weekdayNames[n]+'</span></label>').join('')+'</div></div>'}
 function repeatExtraFields(t,prefix){let md=monthDayValid(t.monthDay)?t.monthDay:new Date().getDate(),n=intervalValid(t.intervalDays)?t.intervalDays:3,start=Number.isFinite(dayOrdinal(t.intervalStart))?t.intervalStart:date();return '<fieldset class="repeat-extra" id="'+prefix+'-monthly" '+(t.repeat==='monthly'?'':'hidden disabled')+'><label class="field">每月日期<select name="monthDay">'+Array.from({length:31},(_,i)=>i+1).concat('last').map(v=>'<option value="'+v+'" '+(v===md?'selected':'')+'>'+(v==='last'?'最后一天':v+' 日')+'</option>').join('')+'</select></label><p class="muted">若当月没有指定日期，安排在当月最后一天；下月仍按原日期重复。</p></fieldset><fieldset class="repeat-extra" id="'+prefix+'-interval" '+(t.repeat==='interval'?'':'hidden disabled')+'><div class="fieldgrid"><label class="field">间隔天数<input name="intervalDays" type="number" min="1" max="365" step="1" required value="'+n+'"></label><label class="field">起始日期<input name="intervalStart" type="date" required value="'+esc(start)+'"></label></div><p class="muted">从起始日期当天开始，按固定日历天数重复。漏做不会推迟后续日期。</p></fieldset>'}
-function repeatChanged(f,prefix){let mode=f.elements.repeat.value;el(prefix+'-weekdays').hidden=mode!=='weekly';for(const k of ['monthly','interval']){let x=el(prefix+'-'+k);x.hidden=mode!==k;x.disabled=mode!==k}let plan=el(prefix+'-once-plan');if(plan)plan.hidden=mode!=='once';refreshPlanningUI(f);if(prefix==='edit')previewReward()}
+function repeatChanged(f,prefix){let mode=f.elements.repeat.value;el(prefix+'-weekdays').hidden=mode!=='weekly';for(const k of ['monthly','interval']){let x=el(prefix+'-'+k);x.hidden=mode!==k;x.disabled=mode!==k}let plan=el(prefix+'-once-plan');if(plan)plan.hidden=mode!=='once';let sub=el(prefix+'-subtask-draft');if(sub)sub.hidden=mode!=='once';refreshPlanningUI(f);if(prefix==='edit')previewReward()}
 function readRepeat(f,calendar=false){let repeat=calendar?'once':f.elements.repeat.value;if(!repeatModes.some(x=>x[0]===repeat))return null;let weekdays=repeat==='weekly'?weekdayOrder.filter(n=>f.elements['weekday'+n]?.checked):[];if(repeat==='weekly'&&!weekdays.length){toast('请至少选择一个重复日期。');return null}let out={repeat,weekdays};if(repeat==='monthly'){let v=f.elements.monthDay?.value,md=v==='last'?'last':Number(v);if(!monthDayValid(md)){toast('请选择有效的每月日期。');return null}out.monthDay=md}if(repeat==='interval'){let n=Number(f.elements.intervalDays?.value),start=f.elements.intervalStart?.value;if(!intervalValid(n)||!Number.isFinite(dayOrdinal(start))){toast('请输入1–365天的间隔及有效起始日期。');return null}out.intervalDays=n;out.intervalStart=start}return out}
 function applyRepeatSettings(t,schedule){delete t.weekdays;delete t.monthDay;delete t.intervalDays;delete t.intervalStart;Object.assign(t,schedule);if(t.repeat!=='weekly')delete t.weekdays;if(!recurring(t)||t.calendarKey){delete t.occurrenceTimes;delete t.occurrenceMinutes}else for(const key of ['occurrenceTimes','occurrenceMinutes'])if(t[key])for(const day of Object.keys(t[key]))if(!scheduledToday(t,day))delete t[key][day];return t}
 function tagField(t){return tagEditor(t,'task')}
@@ -868,17 +868,35 @@ function taskGroupProgress(t){
  const minutes=days.length?reflectActivityRows(days[0],days.at(-1),false,false,ids).rows.reduce((sum,r)=>sum+r.minutes,0):0;
  return {completed:children.filter(done).length,total:children.length,minutes};
 }
+function taskGroupDraftFields(t={},prefix='quick'){
+ const raw=String(t.subtaskDraft||'');
+ return '<details class="quick-tags" id="'+prefix+'-subtask-draft" '+(t.repeat&&t.repeat!=='once'?'hidden ':'')+(raw?'open':'')+'><summary>＋ 添加子任务（选填）</summary><label class="field">每行一个子任务<textarea name="subtaskDraft" rows="3" maxlength="5000" placeholder="确定课程框架&#10;编写讲义&#10;校对排版">'+esc(raw)+'</textarea></label><p class="muted">填写后，当前任务将成为父任务。已有计划交给第一个子任务，其余子任务独立安排；不重复结算。</p></details>';
+}
+function taskGroupDraftNames(form,repeat){
+ const raw=String(form.elements?.subtaskDraft?.value||'');
+ const names=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ if(!names.length)return [];
+ if(repeat!=='once'){toast('只有一次性任务可以添加子任务；请清空子任务或改为一次性。');return null}
+ if(names.length>50||names.some(n=>n.length>100)){toast('最多一次添加50个子任务，每项不超过100字。');return null}
+ return names;
+}
+// Shared mutation for existing tasks and one-step creation. Caller saves once.
+function taskGroupAppend(p,names){
+ if(!Array.isArray(names)||!names.length||names.length>50||names.some(n=>typeof n!=='string'||!n.trim()||n.length>100)||!taskGroupCanAdd(p))return false;
+ for(const name of names){
+  const first=!isTaskGroup(p),child={...quickTaskDraft(name.trim(),null),id:uid(),cat:p.cat,tags:cleanTags(p.tags),done:'',planInbox:true,planDay:'',planTime:''};
+  if(p.rewardType)child.rewardType=p.rewardType;
+  if(first){
+   if(!p.planInbox){child.planDay=effectivePlanDay(p)||date();child.planTime=p.planTime||sourcePlanTime(p)||'';child.planInbox=false;child.minutes=p.minutes??null}
+   p.subtaskIds=[];p.planDay='';p.planTime='';p.planInbox=true;
+  }
+  p.subtaskIds.push(child.id);state.tasks.push(child);rememberTags(child.tags);
+ }
+ return true;
+}
 function taskGroupAdd(id,name){
  const p=state.tasks.find(t=>t.id===id);name=String(name||'').trim();
- if(!taskGroupCanAdd(p)||!name||name.length>100)return false;
- const first=!isTaskGroup(p),child={...quickTaskDraft(name,null),id:uid(),cat:p.cat,tags:cleanTags(p.tags),done:'',planInbox:true,planDay:'',planTime:''};
- if(p.rewardType)child.rewardType=p.rewardType;
- if(first){
-  // A pending parent plan belongs to the first child; old ledger rows stay untouched.
-  if(!p.planInbox){child.planDay=effectivePlanDay(p)||date();child.planTime=p.planTime||sourcePlanTime(p)||'';child.planInbox=false;child.minutes=p.minutes??null}
-  p.subtaskIds=[];p.planDay='';p.planTime='';p.planInbox=true;
- }
- p.subtaskIds.push(child.id);state.tasks.push(child);rememberTags(child.tags);
+ if(!taskGroupAppend(p,[name]))return false;
  if(!save())return false;closeModal();render();taskGroupForm(p.id);return true;
 }
 function taskGroupMove(id,childId,delta){

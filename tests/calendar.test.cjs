@@ -5234,3 +5234,22 @@ test('parent totals reuse activity deduplication and closing does not write ledg
  assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);assert.equal(a.run("taskGroupClose('parent')"),false);
  assert.equal(a.run("taskGroupReopen('parent')"),true);assert.equal(a.run('done(state.tasks[0])'),false);
 });
+
+test('new and existing task editors expose the same optional subtask entry',()=>{
+ const a=app();a.run("state.tasks=[{id:'oldtask',...quickTaskDraft('旧任务',30),planInbox:true,done:''},{id:'imported',...quickTaskDraft('提醒事项',null),planInbox:true,done:'',reminderKey:'existing'}]");
+ a.run("quickTaskForm()");assert.match(a.run("el('modal').innerHTML"),/添加子任务（选填）/);
+ a.run("taskForm('oldtask')");assert.match(a.run("el('modal').innerHTML"),/name="subtaskDraft"/);
+ a.run("taskForm('imported')");assert.match(a.run("el('modal').innerHTML"),/name="subtaskDraft"/);
+ assert.deepEqual(a.json("taskGroupDraftNames({elements:{subtaskDraft:{value:'第一项\\n\\n 第二项 '}}},'once')"),['第一项','第二项']);
+ assert.equal(a.run("taskGroupDraftNames({elements:{subtaskDraft:{value:'第一项'}}},'daily')"),null);
+});
+test('batch subtask creation preserves existing imported task and focus logs',()=>{
+ const a=app();a.run("state.tasks=[{id:'oldtask',...quickTaskDraft('旧提醒事项',30),planInbox:false,planDay:date(),planTime:'09:00',done:'',reminderKey:'existing'}];state.log=[{id:'oldfocus',type:'focus',taskId:'oldtask',date:date(),minutes:10,text:'旧任务',coins:0,xp:0}]");
+ const before=a.json('[state.log,state.coins,state.xp,state.completions]');
+ assert.equal(a.run("taskGroupAppend(state.tasks[0],['第一项','第二项'])"),true);
+ assert.equal(a.run("state.tasks[0].reminderKey"),'existing');
+ assert.deepEqual(a.json("taskGroupChildren(state.tasks[0]).map(t=>[t.name,t.planTime,t.minutes])"),[['第一项','09:00',30],['第二项','',null]]);
+ assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),before);
+ assert.deepEqual(a.json('taskGroupProgress(state.tasks[0])'),{completed:0,total:2,minutes:10});
+ assert.equal(a.run('valid(state)'),true);
+});
