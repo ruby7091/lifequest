@@ -797,7 +797,7 @@ test('behavior records track time, count and quantity independently; real EP onl
  assert.equal(a.run("behaviorAdd('sample',{count:1})"),false);
  assert.equal(a.run("behaviorAdd('sample',{count:2,minutes:30,quantity:5,energy:-1,note:'真实感受'})"),true);
  assert.deepEqual(a.json("[behaviorSum(state.behaviors[0],date(),date(),'count'),behaviorSum(state.behaviors[0],date(),date(),'minutes'),behaviorSum(state.behaviors[0],date(),date(),'quantity'),state.coins-c,state.xp-x,energyToday().raw-e]"),[2,30,5,0,0,-1]);
- assert.match(a.run('behaviorView()'),/行为观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/热力图/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
+ assert.match(a.run('behaviorView()'),/行为观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/每日行为记录趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/热力图|日均记录/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
  const b=app(a.json('state'));assert.equal(b.run("state.behaviors[0].entries.length"),1);assert.equal(b.run("behaviorRemove('sample',state.behaviors[0].entries[0].id)"),true);assert.equal(b.run("state.log.some(l=>l.type==='behavior_activity')"),false);
  assert.equal(a.run('valid(state)'),true);
 });
@@ -3758,7 +3758,7 @@ test('free and manually named focus share matching reward and receipt type',()=>
 
 test('behavior analysis sibling tabs preserve independent periods and object, leaving details separate',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'sample',name:'阅读'},{...bdefault(),id:'other',name:'运动',archived:true}]");
- a.run("behaviorHistory('sample',30,'trend',60)");let v=a.run("el('modal').innerHTML");assert.match(v,/BEHAVIOR ANALYSIS/);assert.match(v,/aria-label="行为分析"/);assert.match(v,/behaviorAssociationReport\([^)]*sample[^)]*,60,30\)/);assert.match(v,/近84天热力图/);assert.doesNotMatch(v,/实际记录（最近200条）/);
+ a.run("behaviorHistory('sample',30,'trend',60)");let v=a.run("el('modal').innerHTML");assert.match(v,/BEHAVIOR ANALYSIS/);assert.match(v,/aria-label="行为分析"/);assert.match(v,/behaviorAssociationReport\([^)]*sample[^)]*,60,30\)/);assert.match(v,/每日行为记录趋势/);assert.doesNotMatch(v,/热力图|日均记录|实际记录（最近200条）/);
  a.run("behaviorAssociationReport('sample',60,30)");v=a.run("el('modal').innerHTML");assert.match(v,/BEHAVIOR ANALYSIS/);assert.match(v,/behaviorHistory\([^)]*sample[^)]*,30,[^)]*trend[^)]*,60\)/);assert.match(v,/behaviorAssociationReport\(this.value,60,30\)/);assert.match(v,/样本覆盖/);assert.doesNotMatch(v,/返回行为趋势/);
  a.run("behaviorDetails('sample')");v=a.run("el('modal').innerHTML");assert.match(v,/记录明细/);assert.doesNotMatch(v,/behavior-analysis-tabs/);
 });
@@ -4736,7 +4736,7 @@ test('activity energy profile keeps three recent entries visible and traces olde
  assert.deepEqual(a.json('state'),before);
 });
 
-test('behavior association shows two qualified groups before folded feedback and other metrics',()=>{
+test('behavior association prioritizes actual feedback and qualified groups before folded evidence',()=>{
  const a=app();
  a.run("var today=date(),week=addPlanDays(bweek(today),-7),day=i=>addPlanDays(week,i),b={...bdefault(),id:'walk',name:'散步',created:week,rules:[brule({from:week,metric:'count'})],entries:[day(0),day(1),day(2),today].map((day,i)=>({id:'w'+i,day,count:1,minutes:10,quantity:0,energy:0})),reviews:[{week,status:'observe',metric:'count',value:3,linked:[]}]};state.behaviors=[b];state.rhythm.days={};state.log=[];for(let i=0;i<6;i++){state.rhythm.days[day(i)]={initial:30,cap:50,adjust:0};state.log.push({id:'e'+i,type:'energy_event',date:day(i),text:'活动',energy:i<3?-30:-20,time:+new Date(day(i)+'T10:00:00')})}behaviorAssociationReport(b.id,30,7)");
  const before=a.json('state'),html=a.run("el('modal').innerHTML");
@@ -4746,8 +4746,10 @@ test('behavior association shows two qualified groups before folded feedback and
  assert.match(main,/有「散步」记录的日子<\/small><strong>0 EP<\/strong><small>3 天 · 3 天有剩余记录/);
  assert.match(main,/确认未进行的日子<\/small><strong>10 EP<\/strong><small>4 天 · 3 天有剩余记录/);
  assert.match(main,/平均差值（有记录组减对照组）[-−]10 EP/);
- assert.doesNotMatch(main,/实际能量反馈|其他指标对照|逐日样本明细/);
- for(const label of ['实际能量反馈','其他指标对照','样本覆盖','逐日样本明细'])assert.ok(more.includes(label),label);
+ assert.match(main,/实际能量反馈/);assert.ok(main.indexOf('实际能量反馈')<main.indexOf('行为日与对照日'));
+ assert.doesNotMatch(main,/其他指标对照|逐日样本明细/);
+ for(const label of ['样本覆盖','逐日样本明细'])assert.ok(more.includes(label),label);
+ assert.doesNotMatch(more,/其他指标对照|查看逐日覆盖图|实际能量反馈/);
  assert.deepEqual(a.json('state'),before);
  a.run("state.rhythm.days={};behaviorAssociationReport(b.id)");
  const missing=a.run("el('modal').innerHTML");
@@ -5096,5 +5098,17 @@ test('simplified energy and focus screens retain history and subjective feedback
  a.run('rhythmPatternReport(30)');h=a.run("el('modal').innerHTML");assert.match(h,/逐日能量节律/);assert.doesNotMatch(h,/跨日能量关联/);
  a.run("focusPatternReport(30,'context')");h=a.run("el('modal').innerHTML");assert.match(h,/专注体验|心流/);assert.doesNotMatch(h,/专注前能量与表现|专注对象分析/);
  a.run("focusPatternReport(30,'duration')");h=a.run("el('modal').innerHTML");assert.match(h,/单次专注时长分布|计划时长与目标达成/);assert.doesNotMatch(h,/达成率<\/span>/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('simplified behavior trends distinguish unknown, confirmed absence and explicit zero without changing records',()=>{
+ const a=app();
+ a.run("var today=date(),week=addPlanDays(bweek(today),-7),d=i=>addPlanDays(week,i),b={...bdefault(),id:'practice',name:'练习',created:week,rules:[brule({from:week,metric:'minutes'})],entries:[{id:'a',day:d(0),count:1,minutes:20,quantity:0,energy:0},{id:'b',day:d(1),count:1,minutes:0,quantity:0,energy:null}],reviews:[{week,status:'observe',metric:'minutes',value:20,linked:[]}]};state.behaviors=[b];state.log=[]");
+ const before=a.json('state'),r=a.json('behaviorTrendData(b,30,today)'),get=i=>r.series.find(x=>x.day===a.run('d('+i+')'));
+ assert.equal(get(0).value,20);assert.equal(get(1).value,0);assert.equal(get(1).status,'occurred');assert.equal(get(2).value,0);assert.equal(get(2).status,'absent');
+ assert.equal(get(7).value,null);assert.equal(get(7).status,'unknown');assert.equal(r.sum,20);assert.equal(r.occurred,2);
+ a.run("behaviorHistory(b.id,30,'trend',60)");let h=a.run("el('modal').innerHTML");assert.match(h,/每日行为记录趋势，无记录留空/);assert.match(h,/确认未进行/);assert.match(h,/情况未知/);assert.doesNotMatch(h,/热力图|日均记录/);assert.match(h,/<summary><strong>周度回顾/);
+ a.run("behaviorAssociationReport(b.id,60,30)");h=a.run("el('modal').innerHTML");assert.match(h,/实际能量反馈/);assert.doesNotMatch(h,/其他指标对照|查看逐日覆盖图/);
+ a.run("behaviorDetails(b.id)");h=a.run("el('modal').innerHTML");assert.match(h,/0 EP/);assert.doesNotMatch(h,/undefined EP/);
  assert.deepEqual(a.json('state'),before);
 });
