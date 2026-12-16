@@ -1016,6 +1016,10 @@ function seasonHistoryMonth(month,today=date()){
  });
  return {month,year,m,previous,next:nextMonth<=current?nextMonth:'',cells};
 }
+function seasonCalendarEntry(fromReport=false){
+ const source=fromReport?'true':"'cycle'";
+ return '<button class="season-calendar-entry" type="button" onclick="seasonHistoryReport(energyNavState.innerDays,\'all\','+source+')"><span class="season-calendar-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="grow"><strong>四季月历</strong><small>查看日期归属 · 修订历史</small></span><span aria-hidden="true">›</span></button>';
+}
 function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode='excluded'){
  days=[30,60,90].includes(days)?days:90;
  const cal=seasonHistoryMonth(month),rows=cal.cells.filter(r=>r&&!r.disabled);
@@ -1031,7 +1035,7 @@ function seasonHistoryReport(days=90,filter='all',fromReport=false,month='',mode
  const nav='<div class="season-history-nav"><button type="button" class="ghost" id="season-history-prev" aria-label="上个月">‹</button><strong>'+cal.year+'年'+cal.m+'月</strong><button type="button" class="ghost" id="season-history-next" aria-label="下个月" '+(cal.next?'':'disabled')+'>›</button></div>';
  const calendar='<div class="season-history-month"><div class="season-history-grid">'+['一','二','三','四','五','六','日'].map(w=>'<span class="season-history-weekday">'+w+'</span>').join('')+cal.cells.map(tile).join('')+'</div></div><div class="season-history-legend">'+legend+'</div>';
  const form='<form id="season-history-form" class="season-history-form">'+nav+calendar+'<div class="flex between"><small id="season-history-count" aria-live="polite">已选 0 天</small><button class="ghost" type="button" id="season-history-clear" disabled>取消选择</button></div><label class="field">批量处理<select name="mode">'+actions.map(([v,l])=>'<option value="'+v+'" '+(v===mode?'selected':'')+'>'+l+'</option>').join('')+'</select></label><button id="season-history-save" class="primary full" type="submit" disabled>保存修改</button></form>';
- modal('四季历史管理',form+'<p class="muted">点击历史日期多选，切换月份清空选择。仅修改四季分析归属，原始记录不变。</p><button class="ghost full" type="button" onclick="'+(fromReport?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">返回</button>','journal-sheet');
+ modal('四季历史管理',form+'<p class="muted">点击历史日期多选，切换月份清空选择。仅修改四季分析归属，原始记录不变。</p><button class="ghost full" type="button" onclick="'+(fromReport==='cycle'?'rhythmCycleArchive()':fromReport?'innerRhythmReport(energyNavState.innerDays)':'closeModal()')+'">返回</button>','journal-sheet');
  const f=el('season-history-form'),inputs=()=>Array.from(f.querySelectorAll('input[name="day"]'));
  const refresh=()=>{const n=inputs().filter(x=>x.checked).length;el('season-history-count').textContent='已选 '+n+' 天';el('season-history-save').disabled=n===0;el('season-history-clear').disabled=n===0;};
  const open=m=>seasonHistoryReport(days,filter,fromReport,m,f.elements.mode.value);
@@ -1055,7 +1059,7 @@ function innerRhythmReport(days=90){
   const values=metrics.map((k,i)=>'<div class="season-detail-metric"><span>'+labels[i]+'</span><strong>'+(g[counts[i]]<patternMinimum?'—':patternValue(g[k],' EP'))+'</strong><small>'+g[counts[i]]+' 天有效'+(g[counts[i]]>0&&g[counts[i]]<patternMinimum?' · 样本不足':'')+'</small></div>').join('');
   return '<section class="season-detail" style="--season-detail-color:'+g.color+'"><div class="season-detail-heading"><strong>'+esc(g.label)+'季</strong>'+(!hasSamples?'<small>样本不足</small>':'')+'</div><p class="season-detail-meta">'+esc(meta)+'</p>'+(counts.every(n=>g[n]===0)?'<p class="season-detail-empty">暂无有效能量记录</p>':'<div class="season-detail-grid">'+values+'</div>')+'</section>';
  }).join('');
- const calendarEntry='<button class="season-calendar-entry" type="button" onclick="seasonHistoryReport(energyNavState.innerDays,\'all\',true)"><span class="season-calendar-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="grow"><strong>四季月历</strong><small>查看日期归属 · 修订历史</small></span><span aria-hidden="true">›</span></button>';
+ const calendarEntry=seasonCalendarEntry(true);
  const note='<p class="muted">已结束经期以实际起止记录为准；当前经期进行中按内在四季暂归冬季，确认结束后自动重新归类。其他阶段是日期估算，非生理检测。已知完整周期按相邻开始日计算长度，当前周期使用设置长度。历史经期缺少结束记录、当前经期超过确认宽限或超出周期的日期不强行归类。各指标至少 '+patternMinimum+' 天有效样本才显示均值；今日不计入剩余、消耗或恢复。手动归属优先于历史推算，排除及未确认日期不参与四季均值。账面能量不代表生理测量，差异不等于因果。'+(r.excluded?' 有 '+r.excluded+' 天已手动排除。':'')+(r.unknown?' 有 '+r.unknown+' 天能量记录无法归类。':'')+'</p>';
  modal('个人能量图谱',head+patternSection('四季能量规律', calendarEntry+ongoingNote+'<h4>四季能量状态</h4>'+chart+'<h4>四季能量收支</h4>'+flow+'<details class="atlas-calibration"><summary><strong>数据明细</strong></summary><div class="season-detail-list">'+details+'</div></details><details class="atlas-calibration"><summary><strong>统计口径</strong></summary>'+note+'</details>','EP'),'atlas-report-sheet');
 }
