@@ -4765,6 +4765,17 @@ test('review time slices preserve task attribution, merge identical events and i
   assert.deepEqual(a.json('state'),before);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);
  }finally{a.run('Date.now=clock')}
 });
+test('review counts overlapping actual tasks and independent focus only once and retains source durations',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'work',type:'task',text:'备课',cat:0,date:d,minutes:60,actualPlacement:{start:at('09:00'),end:at('10:00'),kind:'actual'}},{id:'reading',type:'task',text:'阅读',cat:4,date:d,minutes:40,actualPlacement:{start:at('09:40'),end:at('10:20'),kind:'actual'}},{id:'focus',type:'focus',text:'独立专注',cat:3,date:d,minutes:30,sessionStartedAt:at('10:10'),sessionEndedAt:at('10:40')},{id:'point',type:'energy_event',date:d,energy:2,time:at('10:00')}];");
+ try{
+  const before=a.json('state'),r=a.json('reflectElements(d,d)');
+  assert.equal(r.totalMinutes,100);assert.equal(r.totalTasks,2);assert.equal(r.values[0].minutes,40);assert.equal(r.values[4].minutes,10);assert.equal(r.values[3].minutes,20);assert.equal(r.values[7].minutes,30);
+  const detail=a.json("recordTraceInvestmentRows(d,d,'minutes')");assert.equal(detail.reduce((n,x)=>n+x.amount,0),100);assert.equal(detail.find(x=>x.source==='task'&&x.cat===0).rawMinutes,60);assert.equal(detail.find(x=>x.source==='focus').rawMinutes,30);
+  assert.deepEqual(a.json('state'),before);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);
+  a.run("state.log=state.log.filter(x=>x.id!=='reading')");assert.equal(a.run('reflectElements(d,d).totalMinutes'),90);
+ }finally{a.run('Date.now=clock')}
+});
+
 test('review inherits reliable matching focus interval but never infers paused or planned intervals',()=>{
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'t',type:'task',taskId:'t',text:'阅读',cat:4,date:d,minutes:60},{id:'f',type:'focus',taskId:'t',date:d,minutes:60,sessionStartedAt:at('09:00'),sessionEndedAt:at('10:00')},{id:'p',type:'focus',date:d,minutes:30,sessionStartedAt:at('11:00'),sessionEndedAt:at('12:00')},{id:'e',type:'energy_event',date:d,text:'散步',energy:1,energyStartedAt:at('09:50'),time:at('10:10')},{id:'e2',type:'energy_event',date:d,text:'休息',energy:1,energyStartedAt:at('11:15'),time:at('11:25')}];");
  try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,110);assert.equal(r.values[4].minutes,60);}finally{a.run('Date.now=clock')}
