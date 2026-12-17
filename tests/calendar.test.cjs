@@ -2524,11 +2524,13 @@ test('energy event specific feeling is optional, editable, escaped, persisted an
 });
 
 
-test('timeline task EP matches former duration font size without enlarging manual energy events',()=>{
+test('timeline task EP and independent energy EP follow the updated readable hierarchy',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{flex:none;font-size:16px;font-weight:650;margin-right:18px\}/);
  assert.match(css,/@media\(max-width:370px\)\{\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{font-size:14px\}\}/);
- assert.match(css,/\.agenda-energy-value\{font-size:12px;font-weight:650/);
+ assert.match(css,/\.agenda-energy-value\{font-size:16px;font-weight:650/);
+ assert.match(css,/--type-energy:16px;/);
+ assert.match(css,/\.agenda-energy-summary strong,\.agenda-energy-value\{font-size:var\(--type-energy\)\}/);
 });
 
 
@@ -5648,4 +5650,34 @@ test('past timeline icons become muted while recorded focus keeps its element ti
  assert.match(css,/\.agenda-energy-event\[data-event-past="true"\] \.agenda-energy-node\{background:var\(--agenda-axis-past-tint,var\(--line\)\)\}/);
  assert.deepEqual(a.json('state'),before);
  }finally{a.run('Date.now=oldNow')}
+});
+
+test('timeline energy event typography follows the confirmed title, EP and duration hierarchy',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-energy-summary strong\{font-size:16px;line-height:1\.45;font-weight:550/);
+ assert.match(css,/\.agenda-energy-value\{font-size:16px;font-weight:650/);
+ assert.match(css,/\.agenda-energy-duration\{font-size:13px;/);
+ assert.match(css,/@media\(max-width:350px\)\{\.agenda-energy-summary strong,\.agenda-energy-value\{font-size:15px\}\.agenda-energy-duration\{font-size:12px\}/);
+ assert.match(css,/@media\(max-width:340px\)\{\.agenda-energy-summary\.has-duration\{gap:4px;grid-template-columns:minmax\(0,1fr\) auto 14px\}/);
+ assert.match(css,/\.home-main-timeline \.agenda-timed-row \.agenda-title strong\{font-size:17px\}/);
+});
+
+test('shared typography scale covers timeline labels, fixed-day energy details and primary reading surfaces',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const scale=css.split('/* Shared readable type scale.')[1].split('</style>')[0];
+ assert.match(scale,/--type-page:29px;--type-section:20px;--type-card:17px;--type-body:16px;--type-secondary:14px;--type-meta:13px/);
+ assert.match(scale,/--type-now:14px;--type-nested:14px;--type-nested-time:12px;--type-energy:16px;--type-energy-duration:13px/);
+ assert.match(scale,/\.agenda-hour-tick,\.agenda-energy-time,\.agenda-marker-time,[^{]*\{font-size:var\(--type-meta\)/);
+ assert.match(scale,/\.agenda-marker\.now \.agenda-marker-time,\.agenda-current-slot \.agenda-times \.agenda-now-clock\{font-size:var\(--type-now\)/);
+ assert.match(scale,/\.agenda-fixed-energy-fold>summary\{font-size:var\(--type-meta\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-chip\{font-size:var\(--type-nested\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-chip time\{font-size:var\(--type-nested-time\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-name\{white-space:normal;overflow-wrap:anywhere/);
+ assert.match(scale,/\.shopgrid \.shopcard h3\{font-size:var\(--type-body\)\}/);
+ assert.match(scale,/\.journal-note,\.rhythm-journal \.journal-note\{font-size:var\(--type-body\);line-height:1\.6\}/);
+ assert.match(scale,/\.journey-fold-copy h3\{font-size:var\(--type-card\)\}/);
+ assert.match(scale,/\.garden-shop-card-head strong\{font-size:var\(--type-secondary\)\}/);
+ assert.match(scale,/\.profile-tab-panel\[data-profile-tab=settings\] \.profile-fold-label,[^{]*\{font-size:var\(--type-body\)\}/);
+ assert.match(scale,/@media\(max-width:350px\)\{:root\{--type-section:18px;--type-card:16px;--type-body:15px;--type-secondary:13px;--type-meta:12px/);
+ assert.doesNotMatch(scale,/\.focus-timer-stage \.time|\.garden-detail-art|\.nav button|--agenda-time-width:/);
 });
