@@ -100,8 +100,14 @@ function jdone(p,logs=state?.log||[]){return jround(p.baseline+journeyRecords(p,
 function jweekdays(p){if(p.weekdays.length)return p.weekdays;return Array.from({length:p.frequency},(_,i)=>(1+Math.floor(i*7/p.frequency))%7)}
 function jallowed(p,n){return jweekdays(p).includes(new Date(n*JDAY).getUTCDay())}
 function jslots(p,from,to){if(!Number.isFinite(to)||to<from)return 0;let days=to-from+1,w=Math.floor(days/7),n=w*jweekdays(p).length;for(let k=0;k<days%7;k++)if(jallowed(p,from+w*7+k))n++;return n}
+// Project age is not evidence of a stable pace: actual samples must span a week.
+function journeyObservedWeek(records,qualifies){
+ let earliest=Infinity,latest=-Infinity;
+ for(const r of records){const day=jord(r.day);if(!Number.isFinite(day)||!qualifies(r))continue;earliest=Math.min(earliest,day);latest=Math.max(latest,day)}
+ return latest-earliest>=6;
+}
 function journeyCumulativeForecast(p,today=date()){
- const now=jord(today),start=jord(p.start),end=jord(p.target),records=journeyRecords(p).filter(r=>r.day>=p.start&&r.day<=today),minutes=records.reduce((a,r)=>a+r.minutes,0),perUnit=journeyLinkUnit(p)==='hour'?60:1,done=jround(p.baseline+minutes/perUnit),remaining=Math.max(0,jround(p.total-done)),days=Math.min(28,Math.max(1,now-start+1)),recent=records.filter(r=>jord(r.day)>=now-days+1),observed=days>=7&&recent.filter(r=>r.minutes>0).length>=2,pace=observed?recent.reduce((a,r)=>a+r.minutes,0)/perUnit/days*7:0,from=Math.max(now,start),left=Number.isFinite(end)?end-from+1:null;
+ const now=jord(today),start=jord(p.start),end=jord(p.target),records=journeyRecords(p).filter(r=>r.day>=p.start&&r.day<=today),minutes=records.reduce((a,r)=>a+r.minutes,0),perUnit=journeyLinkUnit(p)==='hour'?60:1,done=jround(p.baseline+minutes/perUnit),remaining=Math.max(0,jround(p.total-done)),days=Math.min(28,Math.max(1,now-start+1)),recent=records.filter(r=>jord(r.day)>=now-days+1),observed=journeyObservedWeek(recent,r=>r.minutes>0),pace=observed?recent.reduce((a,r)=>a+r.minutes,0)/perUnit/days*7:0,from=Math.max(now,start),left=Number.isFinite(end)?end-from+1:null;
  const finish=remaining===0?(records.filter(r=>r.minutes>0).map(r=>r.day).sort().pop()||today):pace>0&&remaining*7/pace<36500?jfrom(from+Math.max(0,Math.ceil(remaining*7/pace)-1)):'';
  return {done,remaining,minutes,perUnit,remainingMinutes:remaining*perUnit,observed,pace,finish,finishKind:remaining===0?'已完成':observed?'按近 '+days+' 天实际投入估算':'等待更多实际记录',next:Math.min(remaining,p.sessionMinutes/perUnit),nextDay:jfrom(from),cap:p.sessionMinutes/perUnit,slots:left||0,required:left>0?remaining/left:0,needWeekly:left>0?remaining*7/left:null,infeasible:false};
 }
@@ -110,7 +116,7 @@ function jforecast(p,today=date()){
  if(journeyOngoing(p)){const s=journeyPeriodStats(p,today);return {minutes:s.totalMinutes,done:s.current.minutes,remaining:Math.max(0,s.target-s.current.minutes),next:p.sessionMinutes,perUnit:1,finish:'',finishKind:'持续投入，无固定完成日期'}}
  let now=jord(today),start=jord(p.start),from=Math.max(now+(journeyRecords(p).some(r=>r.day===today)?1:0),start),end=jord(p.target),remaining=Math.max(0,jround(p.total-jdone(p))),records=journeyRecords(p).filter(r=>jord(r.day)>=start&&jord(r.day)<=now),minutes=records.reduce((a,r)=>a+r.minutes,0);
  let unitQty=records.reduce((a,r)=>a+r.quantity,0),perUnit=journeyTimeGoal(p)?(journeyLinkUnit(p)==='hour'?60:1):unitQty>0&&minutes>0?minutes/unitQty:p.unitMinutes;
- let cap=Math.floor(Math.min(p.cap,p.sessionMinutes/perUnit)*100)/100,days=Math.min(28,Math.max(1,now-start+1)),recent=records.filter(r=>jord(r.day)>=now-days+1),recentQty=recent.reduce((a,r)=>a+r.quantity,0),observed=days>=7&&recent.length>=2,pace=observed?recentQty/days*7:cap*jweekdays(p).length,slots=jslots(p,from,end),required=slots?remaining/slots:remaining===0?0:Infinity;
+ let cap=Math.floor(Math.min(p.cap,p.sessionMinutes/perUnit)*100)/100,days=Math.min(28,Math.max(1,now-start+1)),recent=records.filter(r=>jord(r.day)>=now-days+1),recentQty=recent.reduce((a,r)=>a+r.quantity,0),observed=journeyObservedWeek(recent,r=>r.minutes>0||r.quantity>0),pace=observed?recentQty/days*7:cap*jweekdays(p).length,slots=jslots(p,from,end),required=slots?remaining/slots:remaining===0?0:Infinity;
  let next=remaining===0?0:Math.min(remaining,cap,Number.isFinite(end)&&slots?Math.ceil(required*100)/100:cap);
  let nextDay=from;while(!jallowed(p,nextDay))nextDay++;
  let finish='',finishKind=observed?'近 '+days+' 天实际节奏（含休息日）':'按设定计划估算';
