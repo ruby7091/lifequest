@@ -923,13 +923,13 @@ test('Drive restore preserves original local backup, validates revisions and doe
  assert.equal(a.run("driveParse(JSON.stringify(snap),f).coins"),987);
  assert.throws(()=>a.run("driveParse(JSON.stringify({...snap,appVersion:'99.0.0'}),f)"));
  assert.throws(()=>a.run("driveParse(JSON.stringify({...snap,rev:'b'.repeat(32)}),f)"));
- assert.equal(a.run('driveApplyRestore(next,rev)'),true);assert.equal(a.run('state.coins'),987);assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.storage.get('lifequest-v1-drive-recovery'),a.run('original'));assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,987);
+ assert.equal(a.run('driveApplyRestore(next,rev)'),true);assert.equal(a.run('state.coins'),987);assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.run('driveRecoveryHistory()[0].raw'),a.run('original'));assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,987);
  assert.equal(a.run('state.log.length'),0);a.run("driveInvalidate()");assert.equal(a.run('driveBase()'),'');
 });
 test('Drive refuses active/paused timer and recovery storage failure leaves local state intact',()=>{
  const a=app();a.run("var rev='f'.repeat(32),before=JSON.stringify(state),next=JSON.parse(before);next.coins=123;state.timer.remaining-=1");
  assert.throws(()=>a.run('driveApplyRestore(next,rev)'));a.run('state.timer.remaining=state.timer.duration*60');
- a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery'))throw Error('quota');a.storage.set(k,v)};
+ a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery-history'))throw Error('quota');a.storage.set(k,v)};
  assert.throws(()=>a.run('driveApplyRestore(next,rev)'));assert.equal(a.run('JSON.stringify(state)===before'),true);
  assert.equal(a.run('driveBase()'),'');assert.match(a.run("profileView('settings')"),/Google Drive 云存档/);
 });
@@ -963,7 +963,7 @@ test('Drive smart sync integration uploads saved changes then downloads newer cl
  assert.equal(a.run('driveBase()'),'2'.repeat(32));assert.equal(a.run('snapshots[r2].coins'),5);assert.equal(a.run('driveAutoStatus'),'已同步');
  a.run("snapshots[r3]=JSON.parse(JSON.stringify(snapshots[r2]));snapshots[r3].coins+=7;cloud.push(file(r3,[r2]))");
  await a.run('driveAutoSync(true)');
- assert.equal(a.run('state.coins'),12);assert.equal(a.run('driveBase()'),'3'.repeat(32));assert.equal(JSON.parse(a.storage.get('lifequest-v1-drive-recovery')).coins,5);
+ assert.equal(a.run('state.coins'),12);assert.equal(a.run('driveBase()'),'3'.repeat(32));assert.equal(JSON.parse(a.run('driveRecoveryHistory()[0].raw')).coins,5);
 });
 test('Drive smart sync integration pauses when both sides changed and never overwrites edits during download',async()=>{
  const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32);var file=(rev,parents)=>({id:rev,appProperties:{rev,p:parents.join(',')}});var cloud=[file(r1,[]),file(r2,[r1])],original=JSON.parse(JSON.stringify(state)),remote=JSON.parse(JSON.stringify(state));remote.coins=20;driveSetBase(r1);driveSession.token='test-token';driveSession.expires=Date.now()+60000;driveList=async()=>{driveSession.files=cloud;driveSession.checked=true;return driveGraph(cloud)};driveRead=async f=>f.rev===r1?original:remote;driveWrite=async()=>{throw Error('unexpected upload')};state.coins=3;save()");
@@ -971,7 +971,7 @@ test('Drive smart sync integration pauses when both sides changed and never over
  assert.equal(a.run('driveAutoBlocked'),true);assert.equal(a.run('state.coins'),3);assert.equal(a.run('driveBase()'),'1'.repeat(32));
  a.run("state.coins=original.coins;save();driveAutoBlocked=false;driveRead=async f=>{if(f.rev===r2){state.coins=6;save();return remote}return original}");
  await a.run('driveAutoSync(true)');
- assert.equal(a.run('state.coins'),6);assert.equal(a.run('driveBase()'),'1'.repeat(32));assert.equal(a.storage.has('lifequest-v1-drive-recovery'),false);
+ assert.equal(a.run('state.coins'),6);assert.equal(a.run('driveBase()'),'1'.repeat(32));assert.equal(a.storage.has('lifequest-v1-drive-recovery-history'),false);
 });
 
 test('Drive indicator stays visible with automatic sync off, reflects manual changes and connection',()=>{
@@ -5472,4 +5472,31 @@ test('home timeline and rhythm use larger scoped typography without changing nav
  assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/jumpToNow\(\)/);assert.match(home,/任务管理/);
  const rhythm=a.run('rhythmView()');for(const id of ['body','season','behavior','energy'])assert.ok(rhythm.includes('id="rhythm-panel-'+id+'"'));
  assert.deepEqual(a.json('state'),before);
+});
+
+test('restore history retains three distinct recent snapshots across manual and automatic restores and migrates the old backup',()=>{
+ const a=app();a.context.localStorage.removeItem=k=>a.storage.delete(k);
+ a.run("var legacy=JSON.stringify({...state,coins:99});localStorage.setItem(KEY+'-drive-recovery',legacy);var restoreTo=(coins,source)=>driveApplyRestore({...JSON.parse(JSON.stringify(state)),coins},'a'.repeat(32),source)");
+ assert.equal(a.run('driveRecoveryHistory()[0].raw'),a.run('legacy'));
+ a.run("restoreTo(10,'manual')");assert.deepEqual(a.json("driveRecoveryHistory().map(e=>[JSON.parse(e.raw).coins,e.source])"),[[0,'manual'],[99,'legacy']]);assert.equal(a.storage.has('lifequest-v1-drive-recovery'),false);
+ a.run("restoreTo(20,'auto')");assert.deepEqual(a.json("driveRecoveryHistory().map(e=>JSON.parse(e.raw).coins)"),[10,0,99]);
+ a.run("restoreTo(30,'manual')");assert.deepEqual(a.json("driveRecoveryHistory().map(e=>JSON.parse(e.raw).coins)"),[20,10,0]);
+ const html=a.run('driveRecoveryMarkup()');assert.match(html,/本机恢复备份/);assert.match(html,/3 份/);assert.equal((html.match(/onclick="driveExportRecovery\(/g)||[]).length,3);
+ const before=a.run('JSON.stringify(state)'),history=a.storage.get('lifequest-v1-drive-recovery-history');
+ a.context.localStorage.setItem=(k,v)=>{if(k.endsWith('-drive-recovery-history'))throw Error('quota');a.storage.set(k,v)};
+ assert.throws(()=>a.run("restoreTo(40,'auto')"));assert.equal(a.run('JSON.stringify(state)'),before);assert.equal(a.storage.get('lifequest-v1-drive-recovery-history'),history);
+});
+test('restore backup staging is verified before pruning, failed pruning keeps four, and failed primary write does not prune',()=>{
+ const a=app();a.context.localStorage.removeItem=k=>a.storage.delete(k);
+ a.run("var restoreTo=(coins)=>driveApplyRestore({...JSON.parse(JSON.stringify(state)),coins},'b'.repeat(32));restoreTo(1);restoreTo(2);restoreTo(3)");
+ const key='lifequest-v1-drive-recovery-history',before=a.storage.get(key);let writes=[];
+ a.context.localStorage.setItem=(k,v)=>{if(k===key){writes.push(JSON.parse(v).length);if(JSON.parse(v).length===3)throw Error('prune failed')}a.storage.set(k,v)};
+ a.run('restoreTo(4)');assert.deepEqual(writes,[4,3]);assert.deepEqual(a.json("driveRecoveryHistory().map(e=>JSON.parse(e.raw).coins)"),[3,2,1,0]);
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('primary quota');a.storage.set(k,v)};
+ assert.throws(()=>a.run('restoreTo(5)'));assert.equal(a.run('state.coins'),4);assert.deepEqual(a.json("driveRecoveryHistory().map(e=>JSON.parse(e.raw).coins)"),[4,3,2,1,0]);
+});
+test('corrupt recovery directory fails closed rather than silently replacing backups',()=>{
+ const a=app();const key='lifequest-v1-drive-recovery-history';a.storage.set(key,'invalid-json');const before=a.run('JSON.stringify(state)');
+ assert.throws(()=>a.run("driveApplyRestore({...JSON.parse(JSON.stringify(state)),coins:123},'a'.repeat(32))"));
+ assert.equal(a.storage.get(key),'invalid-json');assert.equal(a.run('JSON.stringify(state)'),before);assert.match(a.run('driveRecoveryMarkup()'),/导出原始备份目录/);
 });
