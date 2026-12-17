@@ -2524,11 +2524,13 @@ test('energy event specific feeling is optional, editable, escaped, persisted an
 });
 
 
-test('timeline task EP matches former duration font size without enlarging manual energy events',()=>{
+test('timeline task EP and independent energy EP follow the updated readable hierarchy',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{flex:none;font-size:16px;font-weight:650;margin-right:18px\}/);
  assert.match(css,/@media\(max-width:370px\)\{\.agenda-timed-row \.agenda-name-line \.agenda-ep,\.history-untimed \.agenda-name-line \.agenda-ep\{font-size:14px\}\}/);
- assert.match(css,/\.agenda-energy-value\{font-size:12px;font-weight:650/);
+ assert.match(css,/\.agenda-energy-value\{font-size:16px;font-weight:650/);
+ assert.match(css,/--type-energy:16px;/);
+ assert.match(css,/\.agenda-energy-summary strong,\.agenda-energy-value\{font-size:var\(--type-energy\)\}/);
 });
 
 
