@@ -259,10 +259,10 @@ function agendaTaskItem(t,day,future=false){let p=displayedPlacement(t,day,futur
 /* Recorded activity projections for the timeline. A saved timestamp is not a time interval. */
 function agendaIndependentFocusPlacement(l,day,now=Date.now()){
  const start=l.sessionStartedAt,end=l.sessionEndedAt,m=l.minutes,b=LifeCalendar.bounds(new Date(day+'T12:00:00'));
- if(l.source==='manual'||!Number.isSafeInteger(m)||m<=0||!Number.isFinite(start)||!Number.isFinite(end)||start<b.start||end>b.end||end>now||end<=start||l.focusCountedMinutes>m||end-start<m*60000)return null;
- // A pause makes the elapsed span uncertain as an occupied interval, not as a session.
+ if(l.source==='manual'||!Number.isSafeInteger(m)||m<=0||!Number.isFinite(start)||!Number.isFinite(end)||start<b.start||end>b.end||end>now||end<=start||end-start<m*60000)return null;
+ // Pauses and corrected timers make the occupied interval uncertain, not the recorded session.
  // Anchor one card at the real end and retain the true session range for display only.
- if(end-start>=(m+1)*60000)return {start:end,end,kind:'focus-session',sessionSpan:{start,end}};
+ if(l.focusCountedMinutes>m||end-start>=(m+1)*60000)return {start:end,end,kind:'focus-session',sessionSpan:{start,end}};
  return {start,end,kind:'actual'};
 }
 function agendaRecordedActivityMarkup(r){
