@@ -5659,3 +5659,23 @@ test('timeline energy event typography follows the confirmed title, EP and durat
  assert.match(css,/@media\(max-width:340px\)\{\.agenda-energy-summary\.has-duration\{gap:4px;grid-template-columns:minmax\(0,1fr\) auto 14px\}/);
  assert.match(css,/\.home-main-timeline \.agenda-timed-row \.agenda-title strong\{font-size:17px\}/);
 });
+
+test('shared typography scale covers timeline labels, fixed-day energy details and primary reading surfaces',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const scale=css.split('/* Shared readable type scale.')[1].split('</style>')[0];
+ assert.match(scale,/--type-page:29px;--type-section:20px;--type-card:17px;--type-body:16px;--type-secondary:14px;--type-meta:13px/);
+ assert.match(scale,/--type-now:14px;--type-nested:14px;--type-nested-time:12px;--type-energy:16px;--type-energy-duration:13px/);
+ assert.match(scale,/\.agenda-hour-tick,\.agenda-energy-time,\.agenda-marker-time,[^{]*\{font-size:var\(--type-meta\)/);
+ assert.match(scale,/\.agenda-marker\.now \.agenda-marker-time,\.agenda-current-slot \.agenda-times \.agenda-now-clock\{font-size:var\(--type-now\)/);
+ assert.match(scale,/\.agenda-fixed-energy-fold>summary\{font-size:var\(--type-meta\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-chip\{font-size:var\(--type-nested\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-chip time\{font-size:var\(--type-nested-time\)\}/);
+ assert.match(scale,/\.agenda-fixed-energy-name\{white-space:normal;overflow-wrap:anywhere/);
+ assert.match(scale,/\.shopgrid \.shopcard h3\{font-size:var\(--type-body\)\}/);
+ assert.match(scale,/\.journal-note,\.rhythm-journal \.journal-note\{font-size:var\(--type-body\);line-height:1\.6\}/);
+ assert.match(scale,/\.journey-fold-copy h3\{font-size:var\(--type-card\)\}/);
+ assert.match(scale,/\.garden-shop-card-head strong\{font-size:var\(--type-secondary\)\}/);
+ assert.match(scale,/\.profile-tab-panel\[data-profile-tab=settings\] \.profile-fold-label,[^{]*\{font-size:var\(--type-body\)\}/);
+ assert.match(scale,/@media\(max-width:350px\)\{:root\{--type-section:18px;--type-card:16px;--type-body:15px;--type-secondary:13px;--type-meta:12px/);
+ assert.doesNotMatch(scale,/\.focus-timer-stage \.time|\.garden-detail-art|\.nav button|--agenda-time-width:/);
+});
