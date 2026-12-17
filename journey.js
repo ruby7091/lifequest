@@ -293,8 +293,9 @@ function journeyForm(id){
 function journeyStart(id){
  let p=jproject(id);if(!journeyCanRecord(p))return;
  if(focusLocked()){toast('请先结束当前专注。');return}
- let f=jforecast(p),m=journeyOngoing(p)?p.sessionMinutes:Math.min(p.sessionMinutes,Math.max(1,Math.ceil(f.next*f.perUnit)));
- if(!(f.next>0))return;
+ // Forecasts inform planning, not the user's selected focus duration.
+ let m=p.sessionMinutes;
+ if(!Number.isInteger(m)||m<1||m>180)return;
  state.timer.journeyId=p.id;state.timer.task='';state.timer.cat=p.cat;state.timer.duration=m;state.timer.remaining=m*60;state.timer.noteDraft='';save();switchPage('focus');toast('已设置专注计时，点击开始。');
 }
 
