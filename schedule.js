@@ -270,7 +270,7 @@ function agendaRecordedActivityMarkup(r){
  const content='<span class="agenda-name-line"><strong>'+esc(r.name)+'</strong>'+(Number.isFinite(r.energy)?timelineEP(null,r):'')+'</span><span class="agenda-meta"><span>'+esc(r.label)+'</span><span>'+(r.placement?.sessionSpan?'专注 ':'')+esc(jf(r.minutes))+' 分钟</span></span>';
  return '<div class="agenda-task agenda-done agenda-recorded-activity">'+(action?'<button type="button" class="agenda-title" onclick="'+esc(action)+'">'+content+'</button>':'<div class="agenda-title">'+content+'</div>')+'</div>';
 }
-function agendaRecordedActivityIcon(r){return r.source==='focus'?timelineSproutIcon(true):timelineGlyph(r.cat)}
+function agendaRecordedActivityIcon(r){return r.source==='focus'?(r.focusLinked?timelineSproutIcon(true).replace('class="focus-sprout-icon"','class="focus-sprout-icon focus-element-sprout"'):timelineSproutIcon(true)):timelineGlyph(r.cat)}
 function agendaRecordedActivities(day,represented=new Set(),now=Date.now()){
  if(!validPlanDay(day)||day>date())return {timed:[],untimed:[]};
  const timed=[],untimed=[],rows=reflectActivityRows(day,day,true,true).rows;
@@ -278,7 +278,7 @@ function agendaRecordedActivities(day,represented=new Set(),now=Date.now()){
  const add=r=>{const html=agendaRecordedActivityMarkup(r);if(r.placement)timed.push({...r.placement,cat:r.cat,completed:true,source:r.source,recordName:r.name,html,node:'<span class="agenda-node agenda-independent-node">'+agendaRecordedActivityIcon(r)+'</span>'});else untimed.push(r)};
  for(const l of state.log){
   if(l.type!=='focus'||l.date!==day||!(Number.isFinite(l.minutes)&&l.minutes>0)||l.taskId&&represented.has(l.taskId))continue;
-  add({source:'focus',name:focusRecordTitle(l),cat:reflectCat(l.cat),minutes:l.minutes,energy:l.energy,ref:recordTraceRef('focus',l.id),label:l.journeyId?'旅程专注':l.taskId?'任务专注':l.source==='manual'?'补录专注':'自由专注',placement:agendaIndependentFocusPlacement(l,day,now)});
+  add({source:'focus',focusLinked:!!(l.taskId||l.journeyId),name:focusRecordTitle(l),cat:reflectCat(l.cat),minutes:l.minutes,energy:l.energy,ref:recordTraceRef('focus',l.id),label:l.journeyId?'旅程专注':l.taskId?'任务专注':l.source==='manual'?'补录专注':'自由专注',placement:agendaIndependentFocusPlacement(l,day,now)});
  }
  for(const r of rows){
   if(r.minutes<=0||!['journey','activity'].includes(r.source))continue;
