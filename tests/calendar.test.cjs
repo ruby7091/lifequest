@@ -583,9 +583,9 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]'));
  assert.match(html,/\.nav button\.active \.nav-icon\{background:var\(--nav-selected\)/);
- assert.match(html,/stroke="url\(#focus-ring-gradient\)" stroke-width="4\.5"/);
+ assert.match(html,/stroke="url\(#focus-ring-gradient\)" stroke-width="2\.5"/);
  assert.match(html,/id="focus-ring-gradient"/);
- assert.match(html,/stop-color="var\(--gradient-start\)"/);
+ assert.match(html,/stop-color="var\(--gradient-mid\)"/);assert.match(html,/id="focus-mist-gradient"/);
  assert.match(html,/stop-color="var\(--gradient-end\)"/);
  assert.match(a.run("navIcon('timer')"),/url\(#nav-grad-timer\)/);
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]{--gradient-start:'));
@@ -1393,7 +1393,7 @@ test('focus studio compact layout avoids duplicate subject and groups stats with
  const before=a.json('state'),view=a.run('focusView()');
  assert.equal((view.match(/自由专注/g)||[]).length,1);
  assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><\/div>/);
- assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="4.5"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
+ assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="2\.5"/);assert.match(view,/stroke-width="2\.1"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
  a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
 });
 
@@ -5514,4 +5514,26 @@ test('recovery history write verification must succeed before a legacy backup ca
  const raw=a.run('JSON.stringify(state)');a.storage.set(legacy,raw);
  a.context.localStorage.setItem=(k,v)=>{if(k!==key)a.storage.set(k,v)};
  assert.equal(a.run('driveStoreRecovery(JSON.stringify({...state,coins:5}))'),false);assert.equal(a.storage.get(legacy),raw);assert.equal(a.storage.has(key),false);
+});
+
+test('immersive focus is reversible without changing timer or draft and resets for a new session',()=>{
+ const a=app();
+ assert.equal(a.run('focusImmersive()'),false);
+ a.run("state.timer.end=Date.now()+600000;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留灵感'");
+ assert.equal(a.run('focusImmersive()'),true);
+ assert.match(a.run('focusView()'),/class="focus-studio is-immersive"/);
+ assert.match(a.run('focusView()'),/focus-start-quiet/);
+ const timer=a.json('state.timer');
+ a.run('toggleFocusImmersion()');
+ assert.equal(a.run('focusImmersive()'),false);
+ assert.match(a.run('focusView()'),/>沉浸<\/button>/);
+ assert.deepEqual(a.json('state.timer'),timer);
+ a.run('toggleFocusImmersion()');
+ assert.equal(a.run('focusImmersive()'),true);
+ assert.deepEqual(a.json('state.timer'),timer);
+ a.run('toggleFocusImmersion();state.timer.sessionStartedAt+=1');
+ assert.equal(a.run('focusImmersive()'),true);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/body\.focus-immersive-screen \.nav\{display:none\}/);
+ assert.match(a.run('focusView()'),/保留灵感/);
 });
