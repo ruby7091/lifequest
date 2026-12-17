@@ -5744,3 +5744,11 @@ test('parent and child task typography preserves hierarchy and avoids iOS input 
  assert.ok(viewport);
  assert.doesNotMatch(viewport[1],/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?:,|$)/i);
 });
+
+
+test('focus archive and settings share readable type and icon sizing at all widths',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8').split('</style>')[0];
+ assert.match(css,/\.focus-subject \.focus-history-link,\.focus-subject \.focus-settings-link\{[^}]*font-size:var\(--type-secondary\);font-weight:600;[^}]*min-height:44px/);
+ assert.match(css,/\.focus-subject \.focus-history-link svg,\.focus-subject \.focus-settings-link svg\{width:16px;height:16px;flex:none\}/);
+ assert.doesNotMatch(css,/\.focus-subject \.focus-history-link\{[^}]*font-size:/);
+});
