@@ -1427,7 +1427,7 @@ test('timer and rewarded manual focus issue tomatoes exactly once; nonrewarded m
 test('early finish uses effective whole minutes, excludes paused time and only explicit distraction adds poison',()=>{
  const a=app();a.run("state.log=[];state.timer.duration=60;state.timer.remaining=900;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-7200000;var before=state.focusMinutes;state.tomatoHalfUnits=0");
  assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusEarly("done")'),true);assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes,state.timer.duration,state.timer.remaining,state.log[0].plannedMinutes,state.log[0].focusEndReason]'),[45,1.5,0,60,3600,60,'done']);assert.equal(a.run('finishFocusEarly("distracted")'),false);
- for(const reason of ['rest','interrupt','distracted']){a.run('state.timer.remaining=2280;state.timer.sessionStartedAt=Date.now()-9900000;closeModal()');assert.equal(a.run('finishFocusEarly('+JSON.stringify(reason)+')'),true)}
+ for(const reason of ['rest','interrupt','distracted']){a.run('state.timer.remaining=2280;state.timer.sessionStartedAt=Date.now()-9900000;closeModal()');assert.equal(a.run('finishFocusEarly('+JSON.stringify(reason)+(reason==='distracted'?',undefined,22':'')+')'),true)}
  assert.deepEqual(a.json('[state.focusMinutes-before,tomatoCount(),state.poisonTomatoes,state.log[0].poisonEarned]'),[111,3,1,1]);assert.match(a.run('focusJournalCard(state.log[0])'),/毒番茄 \+1/);
 });
 test('early finish while running, cancellation, mistake eligibility and expiration keep rewards consistent',()=>{
@@ -2184,7 +2184,7 @@ test('focus target becomes overtime once, no automatic settlement, and pause/res
   a.run("page='tasks';renderGlobalFocus()");assert.equal(a.run("el('global-focus-clock').textContent"),'12:00');
   a.run('focusControl();now+=8*60000;tick()');assert.equal(a.run('focusClockText()'),'12:00');assert.equal(a.run('state.timer.remaining'),-720);assert.equal(a.run('valid(state)'),true);
   const b=app(a.json('state'));assert.equal(b.run('focusClockText()'),'12:00');assert.equal(b.run('focusElapsedMinutes()'),37);assert.equal(b.run('state.timer.goalNotified'),true);assert.equal(b.run('valid(state)'),true);
-  a.run('focusResume();now+=8*60000;tick();focusEndForm()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/一直在专注/);assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);assert.equal(a.run('state.timer.end'),null);
+  a.run('focusResume();now+=8*60000;tick();focusEndForm()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/正常完成专注/);assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);assert.equal(a.run('state.timer.end'),null);
   a.run('now+=10*60000;tick()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusConfirmed(45)'),true);assert.equal(a.run('state.focusMinutes-before'),45);assert.equal(a.run('state.log[0].minutes'),45);assert.equal(a.run('state.log[0].plannedMinutes'),25);assert.equal(a.run('tomatoCount()'),1.5);assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('now-10*60000'));assert.equal(a.run('finishFocusConfirmed(45)'),false);assert.equal(a.run('state.timer.goalNotified'),undefined);
  }finally{a.run('Date.now=oldNow')}
 });
@@ -2202,10 +2202,10 @@ test('overtime correction validates integer minutes and settles confirmed durati
  }finally{a.run('Date.now=oldNow')}
 });
 
-test('exact target has normal confirmation without early-end reasons, zero correction earns nothing',()=>{
+test('exact target supports correction and distraction without early-end reasons, zero correction earns nothing',()=>{
  const a=app();a.run("var oldNow=Date.now,now=+new Date(date()+'T12:00:00');Date.now=()=>now;state.log=[];state.timer.duration=25;state.timer.remaining=1500;state.timer.task='';state.timer.journeyId='';state.tomatoHalfUnits=0;var before=state.focusMinutes");
  try{
-  a.run('toggleTimer();now+=25*60000;focusEndForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/请选择结束原因|忘记结束计时/);assert.equal(a.run('finishFocusConfirmed(25)'),true);assert.equal(a.run('tomatoCount()'),1);a.run('closeModal();toggleTimer();now+=30*60000;focusEndForm()');assert.equal(a.run('finishFocusConfirmed(0,true)'),true);assert.equal(a.run('state.focusMinutes-before'),25);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('tomatoCount()'),1);assert.equal(a.run('state.poisonTomatoes'),0);
+  a.run('toggleTimer();now+=25*60000;focusEndForm()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/请选择结束原因/);assert.equal(a.run('finishFocusConfirmed(25)'),true);assert.equal(a.run('tomatoCount()'),1);a.run('closeModal();toggleTimer();now+=30*60000;focusEndForm()');assert.equal(a.run('finishFocusConfirmed(0,true)'),true);assert.equal(a.run('state.focusMinutes-before'),25);assert.equal(a.run('state.log.length'),1);assert.equal(a.run('tomatoCount()'),1);assert.equal(a.run('state.poisonTomatoes'),0);
  }finally{a.run('Date.now=oldNow')}
 });
 
@@ -5811,4 +5811,41 @@ test('failed linked focus confirmation never proceeds to task completion and per
  const submit="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{}}})";
  a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modalBefore);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);assert.equal(a.run('done(state.tasks[0])'),false);assert.match(a.run("el('modal').innerHTML"),/完成任务/);
+});
+
+
+test('record management summary uses short labels without renaming settings',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.ok(html.includes('profileFold("records","记录管理","标签 · 联想 · 匹配",recordManagementView())'));
+});
+
+
+test('distraction before, at and after target settles only confirmed minutes with one poison',()=>{
+ for(const [counted,confirmed] of [[32,20],[45,20],[58,30]]){
+  const a=app();a.run("state.log=[];state.timer.duration=45;state.timer.remaining="+(45-counted)*60+";state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-"+counted*60000+";state.timer.task='';state.timer.journeyId=state.journeys[0].id;state.journeys[0].total=10;state.journeys[0].level=-2;state.tomatoHalfUnits=0;state.poisonTomatoes=0;save();focusEndForm()");
+  const before=a.json('state');assert.match(a.run("el('modal').innerHTML"),/中途分心/);assert.match(a.run("el('modal').innerHTML"),/无法确认有效专注时长/);
+  if(counted<45){a.context.FormData=class{get(k){return k==='reason'?'distracted':null}}}
+  const form=counted<45?'focusend':'focusgoalend',submit="el('"+form+"').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'distracted'},actualMinutes:{value:'"+confirmed+"'},journeyFeeling:{value:'2'}}}})";
+  a.run(submit);a.run(submit);const after=a.json('state'),l=after.log[0];
+  assert.equal(after.focusMinutes,before.focusMinutes+confirmed);assert.equal(after.poisonTomatoes,1);assert.equal(after.tomatoHalfUnits,Math.floor(confirmed/25)*2+(confirmed%25>=20?1:0));assert.equal(after.log.length,1);assert.equal(l.focusEndReason,'distracted');assert.equal(l.minutes,confirmed);assert.equal(l.focusCountedMinutes,counted);assert.equal(after.journeys[0].records.length,before.journeys[0].records.length+1);assert.equal(after.journeys[0].records.at(-1).minutes,confirmed);assert.equal(a.run('focusLocked()'),false);
+ }
+});
+test('unknown distraction at target persists a separate log with raw timer but no effective time or progress',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=45;state.timer.remaining=0;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-2700000;state.timer.task='';state.timer.journeyId=state.journeys[0].id;save();focusEndForm()");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modalBefore=a.run("el('modal').innerHTML");
+ const blank="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'distracted'},actualMinutes:{value:''}}}})";
+ a.run(blank);assert.deepEqual(a.json('state'),before);
+ for(const value of ['46','-1','2.5']){a.run(blank.replace("value:''","value:'"+value+"'"));assert.deepEqual(a.json('state'),before)}
+ const submit="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'distracted'},durationUnknown:{checked:true},actualMinutes:{value:'20'}}}})";
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modalBefore);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);
+ const after=a.json('state');assert.equal(after.focusMinutes,before.focusMinutes);assert.equal(after.coins,before.coins);assert.equal(after.xp,before.xp);assert.deepEqual(after.attr,before.attr);assert.equal(after.tomatoHalfUnits,before.tomatoHalfUnits);assert.equal(after.poisonTomatoes,before.poisonTomatoes+1);assert.deepEqual(after.journeys,before.journeys);assert.equal(after.log.length,1);assert.equal(after.log[0].type,'tomato');assert.equal(after.log[0].focusCountedMinutes,45);assert.equal(after.log[0].focusDurationUnknown,true);assert.match(after.log[0].text,/有效时长无法确认/);
+ const reload=app(JSON.parse(a.storage.get('lifequest-v1')));assert.equal(reload.run('state.log[0].focusCountedMinutes'),45);assert.equal(reload.run('state.poisonTomatoes'),before.poisonTomatoes+1);
+});
+test('forgotten timer can correct at exact target without poison',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=45;state.timer.remaining=0;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-2700000;state.timer.task='';state.timer.journeyId='';save();focusEndForm()");
+ const before=a.json('state');assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);
+ a.run("el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'correct'},actualMinutes:{value:'20'}}}})");
+ assert.equal(a.run('state.focusMinutes'),before.focusMinutes+20);assert.equal(a.run('state.poisonTomatoes'),before.poisonTomatoes);assert.equal(a.run('state.log[0].focusCountedMinutes'),45);
 });
