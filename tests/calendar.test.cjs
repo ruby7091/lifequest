@@ -4428,8 +4428,8 @@ test('timeline shows real standalone focus intervals and does not duplicate task
  const before=a.json('state'),html=a.run('historyTimeline(d)');assert.match(html,/自由阅读/);assert.match(html,/09:00 – 09:30/);assert.match(html,/agenda-independent-node/);assert.match(html,/专注 20 分钟/);assert.doesNotMatch(html,/关联阅读/);assert.equal(a.run("agendaRecordedActivities(d,new Set(['read'])).timed.length"),1);assert.deepEqual(a.json('state'),before);
 });
 test('duration-only sources appear without invented times or duplicate journey projections',()=>{
- const a=app();a.run("var d=date();state.tasks=[];state.log=[{id:'f1',type:'focus',date:d,focusTitle:'补录精听',source:'manual',minutes:25,cat:4,coins:0,xp:0},{id:'f2',type:'focus',date:d,focusTitle:'暂停后专注',minutes:30,cat:4,sessionStartedAt:Date.now()-3600000,sessionEndedAt:Date.now(),coins:0,xp:0}];state.journeys=[{...journeyDefault('词汇积累'),id:'p1',records:[{id:'r1',day:d,minutes:20,quantity:1,focusId:''},{id:'r2',day:d,minutes:25,quantity:0,focusId:'f1'}]}];state.behaviors=[{...bdefault(),id:'b1',name:'散步',entries:[{id:'b2',day:d,minutes:15,count:1,quantity:0,energy:1,time:Date.now()},{id:'b3',day:d,minutes:0,count:1,quantity:0}]}]");
- const before=a.json('state');assert.equal(a.run('agendaDayData(d).timed.length'),0);assert.equal(a.run('agendaDayData(d).untimedActivities.length'),4);const h=a.run('timelineHome()');for(const name of ['补录精听','暂停后专注','词汇积累','散步','未记录具体时间'])assert.ok(h.includes(name),name);assert.equal(a.run('reflectElements(d,d).totalMinutes'),90);assert.deepEqual(a.json('state'),before);
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00');state.tasks=[];state.log=[{id:'f1',type:'focus',date:d,focusTitle:'补录精听',source:'manual',minutes:25,cat:4,coins:0,xp:0},{id:'f2',type:'focus',date:d,focusTitle:'暂停后专注',minutes:30,cat:4,sessionStartedAt:at('00:00'),sessionEndedAt:at('01:00'),coins:0,xp:0}];state.journeys=[{...journeyDefault('词汇积累'),id:'p1',records:[{id:'r1',day:d,minutes:20,quantity:1,focusId:''},{id:'r2',day:d,minutes:25,quantity:0,focusId:'f1'}]}];state.behaviors=[{...bdefault(),id:'b1',name:'散步',entries:[{id:'b2',day:d,minutes:15,count:1,quantity:0,energy:1,time:Date.now()},{id:'b3',day:d,minutes:0,count:1,quantity:0}]}]");
+ a.run("var oldNow=Date.now;Date.now=()=>at('23:59')");const before=a.json('state');assert.equal(a.run('agendaDayData(d).timed.length'),1);assert.equal(a.run('agendaDayData(d).untimedActivities.length'),3);const h=a.run('timelineHome()');for(const name of ['补录精听','暂停后专注','词汇积累','散步','未记录具体时间'])assert.ok(h.includes(name),name);assert.equal(a.run('reflectElements(d,d).totalMinutes'),90);assert.deepEqual(a.json('state'),before);a.run('Date.now=oldNow');
 });
 test('standalone focus occupies a real past interval in gap detection; revised duration is untimed',()=>{
  const a=app();a.run("var d=date(),start=Date.now()-3600000,end=start+1800000;state.tasks=[];state.journeys=[];state.behaviors=[];state.log=[{id:'f1',type:'focus',date:d,focusTitle:'阅读',minutes:30,cat:4,sessionStartedAt:start,sessionEndedAt:end,coins:0,xp:0}];state.focusMinutes=30");
@@ -5569,4 +5569,36 @@ test('focus year rings freeze on pause and retain progress when switching immers
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.focus-studio\.is-immersive \.ring\{width:min\(380px,100%,90vw\);max-width:none/);
  assert.match(html,/\.focus-clock-colon:before,\.focus-clock-colon:after/);
+});
+
+test('paused journey focus appears once with its real session range and only valid investment minutes',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('23:59');state.tasks=[];state.behaviors=[];state.log=[];state.journeys=[{...journeyDefault('英语学习'),id:'learn',goalType:'ongoing',goalMinutes:30,sessionMinutes:30,cat:4,unit:'分钟'}];state.timer.task='';state.timer.journeyId='learn';state.timer.duration=30;state.timer.remaining=900;state.timer.cat=4;state.timer.end=null;state.timer.sessionStartedAt=at('12:00');state.timer.sessionPausedAt=at('12:18');");
+ try{
+ assert.equal(a.run("finishFocusEarly('interrupt')"),true);
+ assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),1);
+ assert.equal(a.run("state.journeys[0].records.length"),1);
+ assert.equal(a.run("journeyRecords(state.journeys[0])[0].minutes"),15);
+ const before=a.json('state'),data=a.json('agendaDayData(d)');
+ assert.equal(data.timed.length,1);assert.equal(data.untimedActivities.length,0);
+ assert.equal(data.timed[0].kind,'focus-session');assert.equal(data.timed[0].start,data.timed[0].end);
+ assert.equal(data.timed[0].sessionSpan.end-data.timed[0].sessionSpan.start,18*60000);
+ const h=a.run('timelineHome()');assert.match(h,/本轮<\/span> 12:00 – 12:18/);assert.match(h,/旅程专注/);assert.match(h,/专注 15 分钟/);
+ assert.equal((h.match(/class="agenda-task agenda-done agenda-recorded-activity"/g)||[]).length,1);
+ assert.match(a.run('historyTimeline(d)'),/专注 15 分钟/);
+ assert.equal(a.run('reflectElements(d,d).totalMinutes'),15);
+ assert.equal(a.run("agendaBackfillConflicts(d,{start:at('12:00'),end:at('12:18')}).actual.length"),0);
+ assert.equal(a.run("agendaFreeSegments(agendaDayData(d).timed,LifeCalendar.bounds()).filter(x=>x.kind==='gap').reduce((n,x)=>n+x.end-x.start,0)"),a.run('LifeCalendar.bounds().end-LifeCalendar.bounds().start'));
+ assert.deepEqual(a.json('state'),before);
+ const restored=app(before);assert.equal(restored.run("agendaRecordedActivities(d=state.log.find(l=>l.type==='focus').date,new Set(),state.log.find(l=>l.type==='focus').sessionEndedAt).timed.length"),1);
+ }finally{a.run('Date.now=oldNow')}
+});
+test('all journey goal types start with configured session duration regardless of forecast or previous task',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.tasks=[];state.journeys=[{...journeyDefault('完成型'),id:'complete',total:1,baseline:.8,unitMinutes:60,sessionMinutes:30},{...journeyDefault('累积型'),id:'cumulative',goalType:'cumulative',unit:'分钟',unitMinutes:1,total:12,sessionMinutes:30},{...journeyDefault('持续型'),id:'ongoing',goalType:'ongoing',unit:'分钟',goalMinutes:60,sessionMinutes:30}];");
+ assert.ok(a.run("jforecast(jproject('complete')).next*jforecast(jproject('complete')).perUnit")<30);
+ assert.ok(a.run("jforecast(jproject('cumulative')).next*jforecast(jproject('cumulative')).perUnit")<30);
+ for(const id of ['complete','cumulative','ongoing']){
+  a.run("state.timer.task='oldTask';state.timer.journeyId='';state.timer.duration=12;state.timer.remaining=720;state.timer.end=null;state.timer.sessionStartedAt=null");
+  a.run('journeyStart('+JSON.stringify(id)+')');
+  assert.deepEqual(a.json('[state.timer.journeyId,state.timer.task,state.timer.duration,state.timer.remaining]'),[id,'',30,1800]);
+ }
 });
