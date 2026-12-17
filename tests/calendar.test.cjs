@@ -5454,3 +5454,10 @@ test('home primary controls and character review settings gain space without cha
  assert.match(a.run("profileView('review')"),/periodReview\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('application update is the final settings section with all other sections unchanged',()=>{
+ const a=app(),html=a.run("profileView('settings')");
+ const labels=['奖励设置','记录管理','外观设置','云端同步','数据管理','应用更新'];
+ let prev=-1;for(const label of labels){const i=html.indexOf('>'+label+'</');assert.ok(i>prev,label+' order');prev=i}
+ assert.match(html,/onclick="checkForUpdate\(\)"/);assert.match(html,/当前版本 V0\.35\.39/);
+});
