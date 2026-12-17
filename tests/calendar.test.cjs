@@ -5921,3 +5921,37 @@ test('shared recurrence picker preserves monthly day selection, native interval 
  assert.match(css,/\.repeat-number-control,\.repeat-date-control\{[^}]*height:46px;min-height:46px;max-height:46px/);
  assert.match(css,/\.sheet \.repeat-date-control input\[type=date\]\{[^}]*-webkit-min-logical-width:0!important/);
 });
+
+
+test('recent deletion preserves identity, recurrence and ledger through reload',()=>{
+ const a=app();a.run("state.tasks=[{id:'read',...quickTaskDraft('每日阅读',30,'daily'),done:date(),tags:['English']}];state.log=[{id:'l',type:'task',taskId:'read',text:'每日阅读',date:date(),coins:10,xp:10,energy:-2}];state.coins=10;state.xp=10");
+ const before=a.json('state.tasks[0]'),ledger=a.json('state.log');
+ assert.equal(a.run("deleteTask('read')"),true);assert.equal(a.run('state.tasks.length'),0);
+ assert.match(a.run("el('toast').innerHTML"),/撤销/);assert.equal(a.run('valid(state)'),true);
+ const b=app(a.json('state'));assert.equal(b.run('deletedTaskRows().length'),1);
+ assert.equal(b.run("restoreDeletedTask('read')"),true);assert.deepEqual(b.json('state.tasks[0]'),before);
+ assert.deepEqual(b.json('state.log'),ledger);assert.equal(b.run('state.coins'),10);assert.equal(b.run('state.xp'),10);
+ b.run("complete('read')");assert.equal(b.run('state.coins'),10);assert.equal(b.run("restoreDeletedTask('read')"),false);
+ assert.equal(b.run('deletedTaskRows().length'),0);assert.equal(b.run('valid(state)'),true);
+});
+test('recent deletion expires after 30 days and supports older backups',()=>{
+ const a=app();a.run("state.tasks=[{id:'a',...quickTaskDraft('任务',30),done:''}];var oldNow=Date.now,now=Date.now();Date.now=()=>now");
+ try{
+  assert.equal(a.run("deleteTask('a')"),true);assert.equal(a.run('deletedTaskRows(now+deletedTaskLifetime()-1).length'),1);
+  assert.equal(a.run('deletedTaskRows(now+deletedTaskLifetime()).length'),0);
+  a.run('now+=deletedTaskLifetime()');assert.equal(a.run("restoreDeletedTask('a')"),false);
+  a.run('save()');assert.equal(a.run('state.deletedTasks.length'),0);
+ }finally{a.run('Date.now=oldNow')}
+ const old=a.json('state');delete old.deletedTasks;assert.equal(app(old).run('deletedTaskRows().length'),0);
+});
+test('restore reconnects children without stealing them from a new parent',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('父任务',null),done:'',repeat:'once',planInbox:true,planDay:'',planTime:'',subtaskIds:['c']},{id:'c',...quickTaskDraft('子任务',null),done:'',repeat:'once',planInbox:true,planDay:'',planTime:''}]");
+ assert.equal(a.run("deleteTask('p')"),true);assert.equal(a.run("!!taskParent(state.tasks[0])"),false);
+ assert.equal(a.run("restoreDeletedTask('p')"),true);assert.equal(a.run("taskParent(state.tasks.find(t=>t.id==='c')).id"),'p');
+ assert.equal(a.run("deleteTask('p')"),true);
+ a.run("state.tasks.push({id:'q',...quickTaskDraft('另一父任务',null),done:'',repeat:'once',planInbox:true,planDay:'',planTime:'',subtaskIds:['c']})");
+ assert.equal(a.run("restoreDeletedTask('p')"),false);assert.equal(a.run('deletedTaskRows().length'),1);
+ assert.equal(a.run("taskParent(state.tasks.find(t=>t.id==='c')).id"),'q');
+ assert.equal(a.run("deleteTask('q')"),true);assert.equal(a.run("restoreDeletedTask('p')"),true);
+ assert.equal(a.run("deleteTask('c')"),true);assert.equal(a.run("restoreDeletedTask('c')"),true);assert.equal(a.run("taskParent(state.tasks.find(t=>t.id==='c')).id"),'p');
+});
