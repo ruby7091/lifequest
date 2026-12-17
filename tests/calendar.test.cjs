@@ -5602,3 +5602,26 @@ test('all journey goal types start with configured session duration regardless o
   assert.deepEqual(a.json('[state.timer.journeyId,state.timer.task,state.timer.duration,state.timer.remaining]'),[id,'',30,1800]);
  }
 });
+
+test('corrected journey focus with pauses retains its timeline session and confirmed minutes',()=>{
+ const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('23:59');state.tasks=[];state.behaviors=[];state.log=[];state.journeys=[{...journeyDefault('Speakout 3rd Edition'),id:'learn',total:8,sessionMinutes:30,cat:4}];state.timer.task='';state.timer.journeyId='learn';state.timer.duration=12;state.timer.remaining=-1080;state.timer.cat=4;state.timer.end=null;state.timer.sessionStartedAt=at('11:31');state.timer.sessionPausedAt=at('12:04');");
+ try{
+ assert.equal(a.run('finishFocusConfirmed(15,true)'),true);
+ const before=a.json('state'),l=a.json("state.log.find(l=>l.type==='focus')");
+ assert.equal(l.minutes,15);assert.equal(l.focusCountedMinutes,30);
+ const data=a.json('agendaDayData(d)');assert.equal(data.timed.length,1);assert.equal(data.untimedActivities.length,0);
+ assert.equal(data.timed[0].kind,'focus-session');assert.equal(data.timed[0].start,data.timed[0].end);
+ assert.equal(data.timed[0].sessionSpan.end-data.timed[0].sessionSpan.start,33*60000);
+ const h=a.run('timelineHome()');assert.match(h,/本轮<\/span> 11:31 – 12:04/);assert.match(h,/专注 15 分钟/);assert.match(h,/Speakout 3rd Edition/);
+ assert.equal((h.match(/class="agenda-task agenda-done agenda-recorded-activity"/g)||[]).length,1);
+ assert.match(a.run('historyTimeline(d)'),/专注 15 分钟/);
+ assert.equal(a.run('reflectElements(d,d).totalMinutes'),15);
+ assert.equal(a.run("journeyRecords(state.journeys[0])[0].minutes"),15);
+ assert.equal(a.run("agendaBackfillConflicts(d,{start:at('11:31'),end:at('12:04')}).actual.length"),0);
+ assert.equal(a.run("agendaIndependentFocusPlacement({...state.log.find(l=>l.type==='focus'),sessionStartedAt:null},d)"),null);
+ assert.equal(a.run("agendaIndependentFocusPlacement({...state.log.find(l=>l.type==='focus'),source:'manual'},d)"),null);
+ assert.equal(a.run("agendaIndependentFocusPlacement({...state.log.find(l=>l.type==='focus'),sessionEndedAt:at('11:32')},d)"),null);
+ assert.deepEqual(a.json('state'),before);
+ const restored=app(before);assert.equal(restored.run("agendaRecordedActivities(state.log.find(l=>l.type==='focus').date,new Set(),state.log.find(l=>l.type==='focus').sessionEndedAt).timed.length"),1);
+ }finally{a.run('Date.now=oldNow')}
+});
