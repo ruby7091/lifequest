@@ -5582,7 +5582,7 @@ test('paused journey focus appears once with its real session range and only val
  assert.equal(data.timed.length,1);assert.equal(data.untimedActivities.length,0);
  assert.equal(data.timed[0].kind,'focus-session');assert.equal(data.timed[0].start,data.timed[0].end);
  assert.equal(data.timed[0].sessionSpan.end-data.timed[0].sessionSpan.start,18*60000);
- const h=a.run('timelineHome()');assert.match(h,/本轮<\/span> 12:00 – 12:18/);assert.match(h,/旅程专注/);assert.match(h,/专注 15 分钟/);
+ const h=a.run('timelineHome()');assert.match(h,/agenda-focus-session-point/);assert.match(h,/--hour-position:50%">12:18/);assert.doesNotMatch(h,/12:00 – 12:18/);assert.match(h,/旅程专注/);assert.match(h,/专注 15 分钟/);
  assert.equal((h.match(/class="agenda-task agenda-done agenda-recorded-activity"/g)||[]).length,1);
  assert.match(a.run('historyTimeline(d)'),/专注 15 分钟/);
  assert.equal(a.run('reflectElements(d,d).totalMinutes'),15);
@@ -5612,7 +5612,7 @@ test('corrected journey focus with pauses retains its timeline session and confi
  const data=a.json('agendaDayData(d)');assert.equal(data.timed.length,1);assert.equal(data.untimedActivities.length,0);
  assert.equal(data.timed[0].kind,'focus-session');assert.equal(data.timed[0].start,data.timed[0].end);
  assert.equal(data.timed[0].sessionSpan.end-data.timed[0].sessionSpan.start,33*60000);
- const h=a.run('timelineHome()');assert.match(h,/本轮<\/span> 11:31 – 12:04/);assert.match(h,/专注 15 分钟/);assert.match(h,/Speakout 3rd Edition/);
+ const h=a.run('timelineHome()');assert.match(h,/agenda-focus-session-point/);assert.match(h,/--hour-position:50%">12:04/);assert.doesNotMatch(h,/11:31 – 12:04/);assert.match(h,/专注 15 分钟/);assert.match(h,/Speakout 3rd Edition/);
  assert.equal((h.match(/class="agenda-task agenda-done agenda-recorded-activity"/g)||[]).length,1);
  assert.match(a.run('historyTimeline(d)'),/专注 15 分钟/);
  assert.equal(a.run('reflectElements(d,d).totalMinutes'),15);
