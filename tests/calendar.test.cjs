@@ -3982,7 +3982,7 @@ test('timeline focus shortcut selects a saved today task without starting or rep
  assert.equal(a.run("agendaFocusShortcut(state.tasks[2],true)"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],calendarKey:'cal'})"),'');
  assert.equal(a.run("agendaFocusShortcut({...state.tasks[0],done:date()})"),'');
- assert.equal(a.run("taskFocusEntry('work')"),true);assert.deepEqual(a.json('[state.timer.task,state.timer.cat,state.timer.duration,state.timer.remaining,state.timer.end,page]'),['work',0,45,2700,null,'focus']);
+ assert.equal(a.run("taskFocusEntry('work')"),true);assert.deepEqual(a.json('[state.timer.task,state.timer.cat,state.timer.duration,state.timer.remaining,state.timer.end,page]'),['work',0,90,5400,null,'focus']);
  a.run("state.timer.sessionStartedAt=Date.now();state.timer.end=Date.now()+100000;var oldEnd=state.timer.end");
  assert.equal(a.run("taskFocusEntry('read')"),false);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.equal(a.run("taskFocusEntry('work')"),true);assert.equal(a.run('state.timer.end===oldEnd'),true);assert.match(a.run("agendaFocusShortcut(state.tasks[0])"),/data-focus-active="true".*返回专注/);
  assert.match(a.run("agendaTaskContent(state.tasks[0],{rail:true})"),/专注中/);
@@ -5194,7 +5194,7 @@ test('task focus continuation suggests only remaining same-day planned minutes, 
  a.run('setDuration(12)');assert.equal(a.run('state.timer.duration'),12);
  a.run("state.log.push({id:'next',type:'focus',taskId:'vocab',date:day,minutes:5})");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).remaining'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
  a.run("state.tasks[0].minutes=null");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).remaining'),null);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
- a.run("state.tasks[0].minutes=15;state.log=[]");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).recorded'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),12);
+ a.run("state.tasks[0].minutes=15;state.log=[]");assert.equal(a.run('taskFocusRemaining(state.tasks[0]).recorded'),0);assert.equal(a.run("taskFocusEntry('vocab')"),true);assert.equal(a.run('state.timer.duration'),15);
 });
 
 test('completion guards running and paused associated focus without altering timer or ledger',()=>{
@@ -5706,4 +5706,26 @@ test('compact flexible tasks keep title and duration close without shrinking sch
  assert.match(block,/\.agenda-focus-shortcut\{min-height:24px;padding:0 4px;line-height:1\.2\}/);
  assert.match(css,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);
  assert.doesNotMatch(block,/\.agenda-timed-row/);
+});
+
+test('fresh task focus reads its own planned minutes and daily overrides, not the previous 45-minute timer',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.tasks=[{id:'vocab',...quickTaskDraft('百词斩',15),planDay:d,planInbox:false,done:''},{id:'read',...quickTaskDraft('阅读',5),planDay:d,planInbox:false,done:''},{id:'speech',...quickTaskDraft('感谢致辞',30),planDay:d,planInbox:false,done:''},{id:'repeat',...quickTaskDraft('重复任务',30,'daily'),occurrenceMinutes:{[d]:12},done:''},{id:'long',...quickTaskDraft('长任务',240),planDay:d,planInbox:false,done:''},{id:'unknown',...quickTaskDraft('未预设',null),planDay:d,planInbox:false,done:''}];state.timer.duration=45;state.timer.remaining=2700;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.task='';state.timer.journeyId=''");
+ const before=a.json('[state.tasks,state.log]');
+ for(const [id,minutes] of [['vocab',15],['read',5],['speech',30],['repeat',12],['long',180]]){
+  a.run('setDuration(45)');
+  assert.equal(a.run('taskFocusEntry('+JSON.stringify(id)+')'),true);
+  assert.deepEqual(a.json('[state.timer.task,state.timer.duration,state.timer.remaining,state.timer.end]'),[id,minutes,minutes*60,null]);
+ }
+ a.run('setDuration(45)');assert.equal(a.run("taskFocusEntry('unknown')"),true);assert.equal(a.run('state.timer.duration'),45);
+ assert.deepEqual(a.json('[state.tasks,state.log]'),before);
+});
+test('task management and inbox share readable compact task type and spacing',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),block=css.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
+ assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-title strong,[^{]*\{font-size:var\(--type-body\);font-weight:500;line-height:1\.3;letter-spacing:0\}/);
+ assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-meta,[^{]*\{font-size:var\(--type-meta\);line-height:1\.3;margin-top:0\}/);
+ assert.match(block,/\.task-group-child-name\{gap:2px\}/);
+ a.run("state.tasks=[{id:'read',...quickTaskDraft('阅读',5),planInbox:true,done:''}]");
+ for(const expr of ["managementTaskRow(state.tasks[0],{inbox:true})","homeInbox()"]){
+  const html=a.run(expr);assert.match(html,/management-task-row/);assert.match(html,/阅读/);assert.match(html,/5 分钟/);assert.match(html,/agenda-schedule/);assert.match(html,/agenda-check/);
+ }
 });
