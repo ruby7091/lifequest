@@ -34,10 +34,63 @@ async function driveWrite(s,parents,g){let rev=driveMakeRev(),snap=driveSnapshot
 async function driveRun(fn){if(driveSession.busy||!driveConnected())return;let g=driveSession.generation;driveSession.busy=true;driveSession.message='正在与 Google Drive 通信…';driveRefresh();try{await fn(g)}catch(e){if(g===driveSession.generation){driveSession.message=String(e.message||'云端操作失败。').slice(0,180);driveAutoStatus='同步失败'}}finally{if(g===driveSession.generation){driveSession.busy=false;driveRefresh()}}}
 function driveCheck(){return driveRun(async g=>{let graph=await driveList(g),p=drivePlan(graph,driveBase());if(p==='conflict'||p==='missing')driveAutoStatus='待处理';else if(p==='different')driveAutoStatus='版本不同';else if(p==='first')driveAutoStatus='待上传';else if(!driveAutoCache||driveAutoCache.rev!==driveBase())driveAutoStatus='待检查';else driveAutoStatus=driveAutoCanonical(state)===driveAutoCache.canonical?'已同步':'待同步';driveSession.message=({first:'尚无云存档，可从本机创建第一份。',ready:'本机基于当前云端版本，可上传新的存档。',different:'云端已有不同版本，请先查看并选择恢复，避免覆盖。',conflict:'检测到多个云端分支，所有版本均已保留。',missing:'当前账户没有本机对应的云版本，请确认是否切换了账户。'})[p]})}
 function drivePublish(choose=false){return driveRun(async g=>{let graph=await driveList(g),p=drivePlan(graph,driveBase());if(!el('drive-panel'))return;if(storageIssue||!localStorageCurrent())throw Error('本机存档存在冲突或未保存修改，请先导出备份。');if(driveTimerActive())throw Error('请先结束当前专注，再上传存档。');if(p==='missing')throw Error('云端没有本机对应版本，请确认账户，不能直接上传。');if(driveBase()&&!graph.all.some(f=>f.rev===driveBase())&&!choose)throw Error('本机基准不存在或已清理，请先导出本机 JSON 并手动选择正确版本。');if(!choose&&!['first','ready'].includes(p))throw Error('云端版本已变化，请恢复正确版本或明确选择保留本机为新版本。');if(graph.heads.length>3)throw Error('超过3个冲突分支，已停止上传；请先分别恢复并导出备份。');let question=choose?'将本机完整数据选为新的云端版本？现有云端记录不会被合并，旧存档会保留。':'将本机完整数据保存到当前 Google 账户的七境云存档？';if(!confirm(question)){driveSession.message='已取消上传。';return}let local=JSON.parse(JSON.stringify(state));if(!valid(local))throw Error('本机数据校验失败，请先导出 JSON。');let rev=await driveWrite(local,graph.heads.map(x=>x.rev),g);if(g!==driveSession.generation)return;let stored=driveSetBase(rev);if(stored)driveAutoManualDone(rev,local);try{await driveList(g)}catch{driveSession.checked=false}driveSession.message=stored?'已上传独立云存档；历史版本仍保留。':'已上传，但未能保存本机版本标记，请重新检查云端。'})}
-function driveStoreRecovery(raw){try{localStorage.setItem(KEY+'-drive-recovery',raw);return localStorage.getItem(KEY+'-drive-recovery')===raw}catch{return false}}
-function driveExportRecovery(){let raw=localStorage.getItem(KEY+'-drive-recovery');if(!raw)return;let u=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='lifequest-before-cloud-restore.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
-function driveApplyRestore(next,rev){if(storageIssue||!localStorageCurrent())throw Error('本机存档存在冲突或未保存修改，请先导出备份。');if(driveTimerActive()||driveTimerActive(next)||!valid(next))throw Error('请先结束专注，并检查备份格式。');let candidate=migrate(JSON.parse(JSON.stringify(next)));candidate.smartModel=1;if(!valid(candidate))throw Error('恢复数据校验失败。');let before=JSON.stringify(state),raw=JSON.stringify(candidate);if(!driveStoreRecovery(before))throw Error('无法保存恢复前备份，请先导出 JSON；本机未被覆盖。');if(!writePrimaryState(raw))throw Error('无法写入本地存档，已保留恢复前备份。');state=candidate;driveAutoSaved(raw);let ok=driveSetBase(rev);resetCalendarSession('云存档已恢复，请重新连接日历。');appleCalendarClear('云存档已恢复，请重新读取苹果日历。');googleCalendarExpanded=false;reminderSession={rows:[],scope:'',message:'云存档已恢复，请重新读取提醒事项。',raw:''};render();tick();return ok}
-function driveRestore(rev){return driveRun(async g=>{let graph=await driveList(g),f=graph.all.find(x=>x.rev===rev);if(!f)throw Error('该云端版本不存在。');let next=await driveRead(f,g);if(!el('drive-panel'))return;if(driveTimerActive())throw Error('请先结束本机专注。');if(!confirm('恢复 '+String(f.createdTime||'所选时间')+' 的完整云存档？本机当前数据将替换，并自动保留一份恢复前备份。任务与奖励不会自动合并。')){driveSession.message='已取消恢复。';return}let ok=driveApplyRestore(next,rev);if(ok)driveAutoManualDone(rev,state);driveSession.message=ok?'恢复成功，恢复前的本机数据可导出。':'恢复成功，但本机版本标记未保存，请重新检查云端。'})}
+// Device-local recovery history. Stage the new snapshot before touching the live state or pruning.
+const DRIVE_RECOVERY_LIMIT=3;
+function driveRecoveryHistory(){
+ const raw=localStorage.getItem(KEY+'-drive-recovery-history'),legacy=localStorage.getItem(KEY+'-drive-recovery');
+ let entries=raw===null?[]:JSON.parse(raw);
+ if(!Array.isArray(entries)||entries.some(e=>!e||typeof e.id!=='string'||!/^[a-z0-9-]+$/.test(e.id)||typeof e.raw!=='string'||!['manual','auto','legacy'].includes(e.source)||!(e.createdAt===null||Number.isFinite(e.createdAt)))||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error('本机恢复备份目录异常。');
+ if(legacy!==null&&!entries.some(e=>e.raw===legacy)){
+  let id='legacy';while(entries.some(e=>e.id===id))id+='-old';
+  entries.push({id,raw:legacy,source:'legacy',createdAt:null});
+ }
+ return entries;
+}
+function driveWriteRecoveryHistory(entries){
+ const raw=JSON.stringify(entries),key=KEY+'-drive-recovery-history';
+ try{localStorage.setItem(key,raw);return localStorage.getItem(key)===raw}catch{return false}
+}
+function driveStoreRecovery(raw,source='manual',rev=''){
+ try{
+  const entries=driveRecoveryHistory();
+  // A retry of an unsuccessful restore must not push older snapshots out of history.
+  if(entries[0]?.raw!==raw){
+   let id=uid();while(entries.some(e=>e.id===id))id+='-new';
+   entries.unshift({id,raw,source:source==='auto'?'auto':'manual',createdAt:Date.now(),rev:driveRev(rev)?rev:''});
+  }
+  if(!driveWriteRecoveryHistory(entries))return false;
+  // Legacy bytes are already in the verified history. If removal fails, retain both.
+  try{localStorage.removeItem(KEY+'-drive-recovery')}catch{}
+  return true;
+ }catch{return false}
+}
+function drivePruneRecovery(){
+ try{
+  if(localStorage.getItem(KEY+'-drive-recovery')!==null)return false;
+  const entries=driveRecoveryHistory();
+  return entries.length<=DRIVE_RECOVERY_LIMIT||driveWriteRecoveryHistory(entries.slice(0,DRIVE_RECOVERY_LIMIT));
+ }catch{return false}
+}
+function driveDownloadRecovery(raw,name){
+ let u=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)
+}
+function driveExportRecovery(id){
+ try{const entries=driveRecoveryHistory(),e=id===undefined?entries[0]:entries.find(e=>e.id===id);if(!e){toast('该备份已不在本机历史中，请重新打开云存档。');return}driveDownloadRecovery(e.raw,'lifequest-before-cloud-restore-'+e.id+'.json')}
+ catch{toast('恢复备份目录无法读取，请导出原始备份文件。')}
+}
+function driveExportRawRecovery(){
+ try{const raw=localStorage.getItem(KEY+'-drive-recovery-history');if(raw!==null)driveDownloadRecovery(raw,'lifequest-cloud-recovery-history-raw.json');else toast('没有恢复备份目录。')}catch{toast('无法读取恢复备份目录。')}
+}
+function driveExportLegacyRecovery(){
+ try{const raw=localStorage.getItem(KEY+'-drive-recovery');if(raw!==null)driveDownloadRecovery(raw,'lifequest-before-cloud-restore-legacy.json');else toast('没有旧版恢复备份。')}catch{toast('无法读取旧版恢复备份。')}
+}
+function driveRecoveryMarkup(){
+ let entries;try{entries=driveRecoveryHistory()}catch{return '<div class="card"><strong>本机恢复备份</strong><p>备份目录无法读取，已禁止覆盖。请先导出原始文件。</p><button class="full" onclick="driveExportRawRecovery()">导出原始备份目录</button><button class="full" onclick="driveExportLegacyRecovery()">导出旧版备份（如有）</button></div>'}
+ if(!entries.length)return '';
+ return '<details class="profile-fold drive-recovery-history"><summary><strong class="profile-fold-label">本机恢复备份</strong><small class="profile-fold-hint">'+entries.length+' 份</small><span class="profile-fold-chevron">›</span></summary><div class="profile-fold-body"><p class="muted">通常保留最近三份不同的本机存档。存储不足时停止恢复；清理失败时保留更多备份。备份仅保存在当前浏览器，可逐份导出 JSON。</p>'+entries.map(e=>{let count='';try{const s=JSON.parse(e.raw);if(Array.isArray(s.log))count=' · '+s.log.length+' 条流水'}catch{}const when=e.createdAt===null?'时间未知':new Date(e.createdAt).toLocaleString(),source=({manual:'手动恢复前',auto:'自动同步前',legacy:'旧版备份'})[e.source];return '<div class="card flex between"><div class="grow"><strong>'+esc(when)+'</strong><p class="muted">'+esc(source+count)+'</p></div><button class="ghost" onclick="driveExportRecovery(\''+e.id+'\')">导出 ›</button></div>'}).join('')+'</div></details>'
+}
+function driveApplyRestore(next,rev,source='manual'){if(storageIssue||!localStorageCurrent())throw Error('本机存档存在冲突或未保存修改，请先导出备份。');if(driveTimerActive()||driveTimerActive(next)||!valid(next))throw Error('请先结束专注，并检查备份格式。');let candidate=migrate(JSON.parse(JSON.stringify(next)));candidate.smartModel=1;if(!valid(candidate))throw Error('恢复数据校验失败。');let before=JSON.stringify(state),raw=JSON.stringify(candidate);if(!driveStoreRecovery(before,source,rev))throw Error('无法安全保存恢复前备份，请先导出本机 JSON 与已有备份；本机未被覆盖。');if(!writePrimaryState(raw))throw Error('无法写入本地存档，已保留恢复前备份。');state=candidate;drivePruneRecovery();driveAutoSaved(raw);let ok=driveSetBase(rev);resetCalendarSession('云存档已恢复，请重新连接日历。');appleCalendarClear('云存档已恢复，请重新读取苹果日历。');googleCalendarExpanded=false;reminderSession={rows:[],scope:'',message:'云存档已恢复，请重新读取提醒事项。',raw:''};render();tick();return ok}
+function driveRestore(rev){return driveRun(async g=>{let graph=await driveList(g),f=graph.all.find(x=>x.rev===rev);if(!f)throw Error('该云端版本不存在。');let next=await driveRead(f,g);if(!el('drive-panel'))return;if(driveTimerActive())throw Error('请先结束本机专注。');if(!confirm('恢复 '+String(f.createdTime||'所选时间')+' 的完整云存档？本机当前数据将替换，并自动保留恢复前备份（通常保留最近三份）。任务与奖励不会自动合并。')){driveSession.message='已取消恢复。';return}let ok=driveApplyRestore(next,rev);if(ok)driveAutoManualDone(rev,state);driveSession.message=ok?'恢复成功，恢复前的本机数据可导出。':'恢复成功，但本机版本标记未保存，请重新检查云端。'})}
 
 // Cleanup is explicit, root-first and limited to a verified single chain.
 // A child retains its original parents in both metadata and payload; a cut only
@@ -98,4 +151,4 @@ function driveHistoryMarkup(graph,disabled=''){
  return recent.map(renderCard).join('')+(important.length?'<h4 class="drive-history-note">其他最新分支（需保留可见）</h4>'+important.map(renderCard).join(''):'')+(history.length?'<details class="drive-history-fold" '+(driveHistoryExpanded?'open ':'')+'ontoggle="rememberDriveHistory(this)"><summary><span>更早的历史存档</span><small>'+history.length+' 份</small><span class="drive-history-chevron" aria-hidden="true">›</span></summary><div>'+history.map(renderCard).join('')+'</div></details>':'');
 }
 function rememberDriveHistory(node){if(node.isConnected)driveHistoryExpanded=node.open}
-function driveView(){let connected=driveConnected(),busy=driveSession.busy,graph=null;try{if(driveSession.checked)graph=driveGraph(driveSession.files)}catch{}let p=graph?drivePlan(graph,driveBase()):'',disabled=busy?'disabled':'';modal('Google Drive 云存档','<div id="drive-panel"><p>使用应用专属数据空间，支持智能同步及手动上传与恢复完整存档；不访问其他网盘文件。每次上传保留独立历史版本，不会覆盖旧文件。</p><div class="card"><strong>'+(connected?'已授权本次会话':'未连接 / 授权已过期')+'</strong><p role="status">'+esc(driveSession.message)+'</p>'+(connected?'<button class="full" '+disabled+' onclick="driveCheck()">检查云端版本</button><button class="ghost full" '+disabled+' onclick="driveDisconnect()">断开本次连接</button>':'<button class="primary full" '+disabled+' onclick="driveConnect()">连接 Google Drive</button>')+'</div><div class="card"><label class="flex"><input type="checkbox" '+(driveAutoEnabled()?'checked':'')+' '+disabled+' onchange="driveAutoSet(this.checked)"> 前台自动同步</label><p class="muted">本机变化静置约10秒后上传，前台每45秒检查；两端有变化时暂停，不自动合并。</p>'+(connected?'<button class="primary full" '+disabled+' onclick="driveAutoSync(true)">立即智能同步</button>':'')+'</div>'+(connected&&graph?'<div class="card"><strong>云端 '+graph.all.length+' 份存档 · '+graph.heads.length+' 个最新分支</strong><p class="muted">本机基准：'+(driveBase()?esc(driveBase().slice(0,8)):'未建立')+'</p>'+(['first','ready'].includes(p)?'<button class="primary full" '+disabled+' onclick="drivePublish()">上传本机存档</button>':(['different','conflict'].includes(p)?'<button class="full" '+disabled+' onclick="drivePublish(true)">明确保留本机为新的云端版本 ›</button>':'<p class="muted">请确认 Google 账户或选择恢复。</p>'))+'</div>'+driveCleanupMarkup(graph,disabled)+'<h3>云端历史存档</h3>'+driveHistoryMarkup(graph,disabled):'')+'<button class="full" onclick="exportData()">导出本机 JSON</button>'+(localStorage.getItem(KEY+'-drive-recovery')?'<button class="full" onclick="driveExportRecovery()">导出最近一次恢复前备份</button>':'')+(localStorage.getItem(KEY+'-drive-cleanup-recovery')?'<button class="full" onclick="driveExportCleanupRecovery()">导出最近一次清理前备份</button>':'')+'<p class="muted">首次请在数据最完整的设备上传，再用同一 Google 账户在其他设备恢复。关闭网页后需重新授权；可启用前台自动同步；不在后台持续运行、不自动合并；历史云存档仅在确认后手动清理。云端为 Google 托管的普通应用数据，并非额外端到端加密。请先结束专注再同步。</p></div>')}
+function driveView(){let connected=driveConnected(),busy=driveSession.busy,graph=null;try{if(driveSession.checked)graph=driveGraph(driveSession.files)}catch{}let p=graph?drivePlan(graph,driveBase()):'',disabled=busy?'disabled':'';modal('Google Drive 云存档','<div id="drive-panel"><p>使用应用专属数据空间，支持智能同步及手动上传与恢复完整存档；不访问其他网盘文件。每次上传保留独立历史版本，不会覆盖旧文件。</p><div class="card"><strong>'+(connected?'已授权本次会话':'未连接 / 授权已过期')+'</strong><p role="status">'+esc(driveSession.message)+'</p>'+(connected?'<button class="full" '+disabled+' onclick="driveCheck()">检查云端版本</button><button class="ghost full" '+disabled+' onclick="driveDisconnect()">断开本次连接</button>':'<button class="primary full" '+disabled+' onclick="driveConnect()">连接 Google Drive</button>')+'</div><div class="card"><label class="flex"><input type="checkbox" '+(driveAutoEnabled()?'checked':'')+' '+disabled+' onchange="driveAutoSet(this.checked)"> 前台自动同步</label><p class="muted">本机变化静置约10秒后上传，前台每45秒检查；两端有变化时暂停，不自动合并。</p>'+(connected?'<button class="primary full" '+disabled+' onclick="driveAutoSync(true)">立即智能同步</button>':'')+'</div>'+(connected&&graph?'<div class="card"><strong>云端 '+graph.all.length+' 份存档 · '+graph.heads.length+' 个最新分支</strong><p class="muted">本机基准：'+(driveBase()?esc(driveBase().slice(0,8)):'未建立')+'</p>'+(['first','ready'].includes(p)?'<button class="primary full" '+disabled+' onclick="drivePublish()">上传本机存档</button>':(['different','conflict'].includes(p)?'<button class="full" '+disabled+' onclick="drivePublish(true)">明确保留本机为新的云端版本 ›</button>':'<p class="muted">请确认 Google 账户或选择恢复。</p>'))+'</div>'+driveCleanupMarkup(graph,disabled)+'<h3>云端历史存档</h3>'+driveHistoryMarkup(graph,disabled):'')+'<button class="full" onclick="exportData()">导出本机 JSON</button>'+driveRecoveryMarkup()+(localStorage.getItem(KEY+'-drive-cleanup-recovery')?'<button class="full" onclick="driveExportCleanupRecovery()">导出最近一次清理前备份</button>':'')+'<p class="muted">首次请在数据最完整的设备上传，再用同一 Google 账户在其他设备恢复。关闭网页后需重新授权；可启用前台自动同步；不在后台持续运行、不自动合并；历史云存档仅在确认后手动清理。云端为 Google 托管的普通应用数据，并非额外端到端加密。请先结束专注再同步。</p></div>')}
