@@ -5752,3 +5752,63 @@ test('focus archive and settings share readable type and icon sizing at all widt
  assert.match(css,/\.focus-subject \.focus-history-link svg,\.focus-subject \.focus-settings-link svg\{width:16px;height:16px;flex:none\}/);
  assert.doesNotMatch(css,/\.focus-subject \.focus-history-link\{[^}]*font-size:/);
 });
+
+
+test('normal focus confirmation preserves paused timer and form after primary write failure, then settles once',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=25;state.timer.remaining=0;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1500000;state.timer.task='';state.timer.journeyId='';state.timer.noteDraft='本次心得';save();focusEndForm()");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modalBefore=a.run("el('modal').innerHTML");
+ let vibrations=0;a.context.navigator.vibrate=()=>{vibrations++};
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ const submit="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{}}})";
+ a.run(submit);
+ assert.deepEqual(a.json('state'),before);
+ assert.equal(a.storage.get('lifequest-v1'),raw);
+ assert.equal(a.run("el('modal').innerHTML"),modalBefore);
+ assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+ assert.doesNotMatch(a.run("el('toast').innerHTML"),/专注完成/);
+ assert.equal(vibrations,0);
+ assert.equal(a.run('focusLocked()'),true);
+ assert.equal(a.run('focusElapsedMinutes()'),25);
+ const reload=app(JSON.parse(raw));assert.equal(reload.run('focusLocked()'),true);assert.equal(reload.run('focusElapsedMinutes()'),25);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);
+ a.run(submit);a.run(submit);
+ assert.equal(a.run('focusLocked()'),false);
+ assert.equal(a.run('state.focusMinutes'),before.focusMinutes+25);
+ assert.equal(a.run('state.log.length'),1);
+ assert.equal(a.run('state.log[0].note'),'本次心得');
+ assert.equal(a.run('state.tomatoHalfUnits'),before.tomatoHalfUnits+2);
+ assert.equal(vibrations,1);
+ assert.match(a.run("el('toast').innerHTML"),/专注完成/);
+ assert.match(a.run("el('modal').innerHTML"),/本轮专注已记录/);
+ const persisted=JSON.parse(a.storage.get('lifequest-v1'));assert.equal(persisted.log.length,1);assert.equal(persisted.log[0].id,a.run('state.log[0].id'));assert.equal(persisted.focusMinutes,before.focusMinutes+25);
+});
+test('corrected journey focus rolls back all rewards, EP and growth on failed save and reuses confirmation input',()=>{
+ const a=app();a.run("state.log=[];state.timer.duration=25;state.timer.remaining=-900;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-2400000;state.timer.task='';state.timer.journeyId=state.journeys[0].id;state.timer.noteDraft='阅读记录';state.journeys[0].total=10;state.journeys[0].level=-2;save();focusEndForm()");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modalBefore=a.run("el('modal').innerHTML");
+ a.context.localStorage.setItem=()=>{throw Error('quota')};
+ const submit="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'correct'},actualMinutes:{value:'30'},journeyFeeling:{value:'2'}}}})";
+ a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modalBefore);assert.equal(a.run('focusElapsedMinutes()'),40);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);
+ a.run(submit);a.run(submit);const after=a.json('state');
+ assert.equal(after.focusMinutes,before.focusMinutes+30);assert.equal(after.log.length,1);assert.equal(after.log[0].minutes,30);assert.equal(after.log[0].focusCountedMinutes,40);assert.equal(after.log[0].note,'阅读记录');assert.equal(after.journeys[0].records.length,before.journeys[0].records.length+1);assert.equal(after.journeys[0].records.at(-1).focusId,after.log[0].id);assert.equal(after.tomatoHalfUnits,before.tomatoHalfUnits+2);
+ assert.equal(JSON.parse(a.storage.get('lifequest-v1')).log[0].id,after.log[0].id);
+});
+test('early end, zero-minute distracted end and mistaken start cannot clear timer on failed persistence',()=>{
+ for(const [remaining,reason,expected] of [[1200,'interrupt',5],[1500,'distracted',0],[1500,'mistake',0]]){
+  const a=app();a.run("state.log=[];state.timer.duration=25;state.timer.remaining="+remaining+";state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1000;state.timer.task='';state.timer.journeyId='';save();focusEndForm()");
+  a.context.FormData=class{get(k){return k==='reason'?reason:null}};
+  const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modalBefore=a.run("el('modal').innerHTML");
+  a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+  const submit="el('focusend').onsubmit({preventDefault(){},target:{elements:{}}})";
+  a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modalBefore);assert.equal(a.run('focusLocked()'),true);
+  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);
+  assert.equal(a.run('focusLocked()'),false);assert.equal(a.run('state.focusMinutes'),before.focusMinutes+expected);assert.equal(a.run('state.poisonTomatoes'),before.poisonTomatoes+(reason==='distracted'?1:0));assert.equal(a.run('state.log.length'),reason==='mistake'?0:1);
+ }
+});
+test('failed linked focus confirmation never proceeds to task completion and permits one successful retry',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[{id:'linked-save',...quickTaskDraft('备课',25),done:''}];state.timer.task='linked-save';state.timer.journeyId='';state.timer.duration=25;state.timer.remaining=0;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1500000;save();focusEndForm('linked-save')");
+ const before=a.json('state'),modalBefore=a.run("el('modal').innerHTML");a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ const submit="el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{}}})";
+ a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modalBefore);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);assert.equal(a.run('done(state.tasks[0])'),false);assert.match(a.run("el('modal').innerHTML"),/完成任务/);
+});
