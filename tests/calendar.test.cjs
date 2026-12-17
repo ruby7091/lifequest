@@ -376,7 +376,7 @@ test('monthly and interval form controls validate and migrate; switching repeat 
  assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'3'},intervalStart:{value:'2026-12-09'}}})"),{repeat:'interval',weekdays:[],intervalDays:3,intervalStart:'2026-12-09'});
  assert.equal(a.run("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'0'},intervalStart:{value:'2026-12-09'}}})"),null);
  assert.equal(a.run("readRepeat({elements:{repeat:{value:'interval'},intervalDays:{value:'3'},intervalStart:{value:'2026-02-30'}}})"),null);
- assert.match(a.run("repeatExtraFields({repeat:'monthly',monthDay:'last'},'edit')"),/value="last" selected/);
+ assert.match(a.run("repeatExtraFields({repeat:'monthly',monthDay:'last'},'edit')"),/value="last" checked/);
  assert.match(a.run("repeatExtraFields({repeat:'interval',intervalDays:4,intervalStart:'2026-12-09'},'quick')"),/value="2026-12-09"/);
  assert.deepEqual(a.json("applyRepeatSettings({repeat:'interval',intervalDays:3,intervalStart:'2026-12-09',tags:['生活']},{repeat:'monthly',monthDay:31,weekdays:[]})"),{repeat:'monthly',tags:['生活'],monthDay:31});
 });
@@ -5890,4 +5890,34 @@ test('second shadow batch preserves fixed poison cost, rarity and ordinary curre
   a.run('state.poisonTomatoes=3;state.tomatoHalfUnits='+(cost*2-1));assert.equal(a.run('gardenUnlock('+q+')'),false);
   a.run('state.tomatoHalfUnits='+cost*2);assert.equal(a.run('gardenUnlock('+q+')'),true);assert.deepEqual(a.json('[state.tomatoHalfUnits,state.poisonTomatoes]'),[0,0]);assert.equal(a.run('gardenUnlock('+q+')'),false);
  }
+});
+
+
+test('shared recurrence picker preserves monthly day selection, native interval start and compact control layout',()=>{
+ const a=app();
+ for(const prefix of ['quick','edit']){
+  const q=JSON.stringify(prefix),monthly=a.run("repeatExtraFields({repeat:'monthly',monthDay:31},"+q+")");
+  assert.match(monthly,/class="repeat-month-picker"/);assert.match(monthly,/data-repeat-month-value>31 日/);
+  assert.equal((monthly.match(/type="radio" name="monthDay"/g)||[]).length,32);
+  assert.equal((monthly.match(/name="monthDay" value="[^"]+" checked/g)||[]).length,1);
+  assert.match(monthly,/name="monthDay" value="31" checked/);assert.match(monthly,/name="monthDay" value="last"/);assert.doesNotMatch(monthly,/<select name="monthDay"/);
+  const interval=a.run("repeatExtraFields({repeat:'interval',intervalDays:2,intervalStart:'2026-12-17'},"+q+")");
+  assert.match(interval,/class="repeat-interval-grid"/);assert.match(interval,/name="intervalDays" type="number" inputmode="numeric" min="1" max="365" step="1" required value="2"/);
+  assert.match(interval,/data-repeat-date-value aria-hidden="true">2026-12-17/);
+  assert.match(interval,/name="intervalStart" type="date" aria-label="起始日期" required value="2026-12-17"/);
+  assert.match(interval,/id="(?:quick|edit)-monthly" hidden disabled/);
+  assert.match(monthly,/id="(?:quick|edit)-interval" hidden disabled/);
+ }
+ a.run("var pickerLabel={textContent:''},pickerInput={value:'last',closest:()=>({querySelector:()=>pickerLabel})};syncRepeatMonthDay(pickerInput)");
+ assert.equal(a.run('pickerLabel.textContent'),'最后一天');
+ a.run("pickerInput.value='29';syncRepeatMonthDay(pickerInput)");assert.equal(a.run('pickerLabel.textContent'),'29 日');
+ a.run("pickerInput.value='2027-01-02';syncRepeatStartDate(pickerInput)");assert.equal(a.run('pickerLabel.textContent'),'2027-01-02');
+ a.run("pickerInput.value='';syncRepeatStartDate(pickerInput)");assert.equal(a.run('pickerLabel.textContent'),'选择日期');
+ assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'monthly'},monthDay:{value:'29'}}})"),{repeat:'monthly',weekdays:[],monthDay:29});
+ assert.equal(a.run("readRepeat({elements:{repeat:{value:'monthly'},monthDay:{value:''}}})"),null);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.repeat-month-grid\{display:grid;grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.repeat-interval-grid\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.55fr\)/);
+ assert.match(css,/\.repeat-number-control,\.repeat-date-control\{[^}]*height:46px;min-height:46px;max-height:46px/);
+ assert.match(css,/\.sheet \.repeat-date-control input\[type=date\]\{[^}]*-webkit-min-logical-width:0!important/);
 });
