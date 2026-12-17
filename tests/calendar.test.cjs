@@ -5687,7 +5687,7 @@ test('shared typography scale covers timeline labels, fixed-day energy details a
 
 test('daily journey start and end labels use shared readable sizes on home and history',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
- assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:var\(--type-body\);line-height:1\.4\}/);
+ assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:calc\(var\(--type-meta\) - 1px\);line-height:1\.4\}/);
  assert.match(css,/\.agenda-marker \.journey-marker-edit \.agenda-boundary-range\{font-size:var\(--type-meta\)\}/);
  assert.match(css,/\.planning-date \.journey-switch-label\{font-size:15px;width:75px\}/);
  assert.match(css,/@media\(max-width:350px\)\{\.planning-date \.journey-switch-label\{font-size:14px;width:70px\}\}/);
