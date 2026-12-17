@@ -5437,3 +5437,20 @@ test('home cloud and toolbox use centered inline SVG icons and sync updates pres
  a.run("var node=el('drive-indicator'),statusLabel={textContent:''};node.innerHTML=homeCloudMarkup();node.querySelector=()=>statusLabel;driveAutoIndicator()");
  assert.match(a.run("node.innerHTML"),/<svg/);assert.equal(a.run('statusLabel.textContent'),a.run('driveIndicatorText()'));
 });
+
+test('home primary controls and character review settings gain space without changing behavior',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),before=a.json('state'),home=a.run('tasksView()');
+ assert.match(css,/\.planning-date \.planning-date-chip-text\{font-size:16px/);
+ assert.match(css,/\.planning-date \.journey-switch-track\{width:132px;height:36px;--journey-travel:77px\}/);
+ assert.match(css,/\.planning-date \.planning-week button\{min-height:54px/);
+ assert.match(css,/\.home-energy-compact summary\{min-height:54px/);
+ assert.match(css,/\.home-timeline-shortcuts \.pending-shortcut\{min-height:54px/);
+ assert.match(css,/\.home-page-heading \.page-heading-actions\{gap:0;align-items:center\}/);
+ assert.match(home,/planningMonthToggle\(\)/);assert.match(home,/role="switch"/);
+ assert.match(a.run('todayPendingSummary()'),/class="pending-title">任务板/);
+ assert.match(a.run('compactHomeEnergy([],0,0)'),/energyEventForm\(\)/);
+ for(const tab of ['review','settings'])assert.match(a.run("profileView('"+tab+"')"),new RegExp('data-profile-tab="'+tab+'"'));
+ assert.match(css,/\.profile-tab-panel\[data-profile-tab=review\],\.profile-tab-panel\[data-profile-tab=settings\]\{padding-top:5px\}/);
+ assert.match(a.run("profileView('review')"),/periodReview\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
+ assert.deepEqual(a.json('state'),before);
+});
