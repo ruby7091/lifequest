@@ -5687,7 +5687,7 @@ test('shared typography scale covers timeline labels, fixed-day energy details a
 
 test('daily journey start and end labels use shared readable sizes on home and history',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
- assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:var\(--type-body\);line-height:1\.4\}/);
+ assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:calc\(var\(--type-meta\) - 1px\);line-height:1\.4\}/);
  assert.match(css,/\.agenda-marker \.journey-marker-edit \.agenda-boundary-range\{font-size:var\(--type-meta\)\}/);
  assert.match(css,/\.planning-date \.journey-switch-label\{font-size:15px;width:75px\}/);
  assert.match(css,/@media\(max-width:350px\)\{\.planning-date \.journey-switch-label\{font-size:14px;width:70px\}\}/);
@@ -5743,4 +5743,12 @@ test('parent and child task typography preserves hierarchy and avoids iOS input 
  const viewport=html.match(/<meta name="viewport" content="([^"]+)"/);
  assert.ok(viewport);
  assert.doesNotMatch(viewport[1],/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?:,|$)/i);
+});
+
+
+test('focus archive and settings share readable type and icon sizing at all widths',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8').split('</style>')[0];
+ assert.match(css,/\.focus-subject \.focus-history-link,\.focus-subject \.focus-settings-link\{[^}]*font-size:var\(--type-secondary\);font-weight:600;[^}]*min-height:44px/);
+ assert.match(css,/\.focus-subject \.focus-history-link svg,\.focus-subject \.focus-settings-link svg\{width:16px;height:16px;flex:none\}/);
+ assert.doesNotMatch(css,/\.focus-subject \.focus-history-link\{[^}]*font-size:/);
 });
