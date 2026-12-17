@@ -1022,3 +1022,52 @@ function taskGroupForm(id){
  el('task-group-edit').onsubmit=e=>{e.preventDefault();const name=e.target.elements.name.value.trim(),deadline=e.target.elements.deadline.value;if(!name||name.length>100||deadline&&!validPlanDay(deadline))return;p.name=name;p.deadline=deadline;if(save()){render();taskGroupForm(id)}};
 }
 function openTaskGroups(){return state.tasks.filter(t=>isTaskGroup(t)&&!done(t))}
+
+
+/* Recently deleted tasks retain original identity and never rewrite historical ledgers. */
+function deletedTaskLifetime(){return 30*86400000}
+function validDeletedTasks(s){
+ if(s.deletedTasks===undefined)return true;
+ if(!Array.isArray(s.deletedTasks))return false;
+ const ids=new Set(s.tasks.map(t=>t.id));
+ return s.deletedTasks.every(e=>{
+  const t=e?.task;
+  if(!t||typeof t.id!=='string'||!/^[a-z0-9]+$/.test(t.id)||ids.has(t.id)||!Number.isSafeInteger(e.deletedAt)||e.deletedAt<0||!Number.isSafeInteger(e.index)||e.index<0||typeof t.name!=='string'||!Number.isInteger(t.cat)||t.cat<0||t.cat>6||!Number.isSafeInteger(t.coins)||t.coins<0||!Number.isSafeInteger(t.xp)||t.xp<0||typeof t.done!=='string'||!validRepeat(t)||!validPlanning(t)||!validTaskMinutes(t.minutes)||!validTaskGroups({tasks:[t]}))return false;
+  ids.add(t.id);return true;
+ });
+}
+function pruneDeletedTasks(s,now=Date.now()){
+ if(s.deletedTasks===undefined)s.deletedTasks=[];
+ if(Array.isArray(s.deletedTasks))s.deletedTasks=s.deletedTasks.filter(e=>!Number.isSafeInteger(e?.deletedAt)||now-e.deletedAt<deletedTaskLifetime());
+ return s;
+}
+function deletedTaskRows(now=Date.now()){
+ if(!Array.isArray(state.deletedTasks))return [];
+ return state.deletedTasks.filter(e=>e?.task&&Number.isSafeInteger(e.deletedAt)&&now-e.deletedAt<deletedTaskLifetime()).slice().sort((a,b)=>b.deletedAt-a.deletedAt);
+}
+function archiveDeletedTask(t,now=Date.now()){
+ if(!validDeletedTasks(state))return false;
+ const index=state.tasks.indexOf(t);if(index<0)return false;
+ pruneDeletedTasks(state,now);
+ state.deletedTasks.push({task:JSON.parse(JSON.stringify(t)),deletedAt:now,index});
+ state.tasks=state.tasks.filter(x=>x!==t);return true;
+}
+function restoreDeletedTask(id,fromArchive=false){
+ if(!validDeletedTasks(state)){toast('最近删除数据存在冲突，请先导出备份。');return false}
+ const e=deletedTaskRows().find(x=>x.task.id===id);if(!e){toast('该任务已恢复或超过保留期限。');if(fromArchive)recentDeletedTasksView();return false}
+ const t=e.task;
+ if(state.tasks.some(x=>x.id===id||t.calendarKey&&x.calendarKey===t.calendarKey||t.reminderKey&&x.reminderKey===t.reminderKey)){toast('已有相同任务，无法重复恢复。');return false}
+ const tasks=state.tasks.slice();tasks.splice(Math.min(e.index,tasks.length),0,t);
+ if(!validTaskGroups({tasks})){toast('子任务归属已变化，请先调整相关任务后再恢复。');return false}
+ state.tasks=tasks;state.deletedTasks=state.deletedTasks.filter(x=>x!==e);rememberTags(t.tags);
+ if(!save())return false;
+ render();if(fromArchive)recentDeletedTasksView();toast('任务已恢复');return true;
+}
+function recentDeletedTasksView(){
+ if(!validDeletedTasks(state)){modal('最近删除','<p class="muted">最近删除数据存在冲突，请先导出备份。</p>');return}
+ const now=Date.now(),rows=deletedTaskRows(now);
+ modal('最近删除','<p class="muted">任务保留30天，到期后自动清理；历史流水不受影响。</p>'+ (rows.length?rows.map(e=>{
+  const t=e.task,days=Math.min(30,Math.max(1,Math.ceil((deletedTaskLifetime()-now+e.deletedAt)/86400000)));
+  return '<div class="card flex between" data-element="'+t.cat+'"><div class="grow"><strong style="overflow-wrap:anywhere">'+esc(t.name)+'</strong><div class="muted">'+(isTaskGroup(t)?'父任务':recurring(t)?'重复任务':'普通任务')+' · 剩余'+days+'天</div></div><button type="button" class="ghost" onclick="restoreDeletedTask(\''+t.id+'\',true)">恢复</button></div>';
+ }).join(''):'<div class="card empty">暂无已删除任务</div>'));
+}
