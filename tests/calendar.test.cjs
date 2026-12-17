@@ -5459,5 +5459,17 @@ test('application update is the final settings section with all other sections u
  const a=app(),html=a.run("profileView('settings')");
  const labels=['奖励设置','记录管理','外观设置','云端同步','数据管理','应用更新'];
  let prev=-1;for(const label of labels){const i=html.indexOf('>'+label+'</');assert.ok(i>prev,label+' order');prev=i}
- assert.match(html,/onclick="checkForUpdate\(\)"/);assert.match(html,/当前版本 V0\.35\.39/);
+ assert.match(html,/onclick="checkForUpdate\(\)"/);assert.ok(html.includes('当前版本 V'+a.run('APP_VERSION')));
+});
+
+test('home timeline and rhythm use larger scoped typography without changing navigation or state',()=>{
+ const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),before=a.json('state'),home=a.run('timelineHome()');
+ assert.match(css,/\.home-timeline-toolbar h2\{font-size:19px\}/);
+ assert.match(css,/\.home-timeline-toolbar\.agenda-today-heading \.agenda-now-jump,\.home-timeline-toolbar \.home-task-management\.ghost\{font-size:14px/);
+ assert.match(css,/\.home-main-timeline \.agenda-timed-row \.agenda-title strong\{font-size:17px\}/);
+ assert.match(css,/\.rhythm-tabs>button\{font-size:16px\}/);
+ assert.match(css,/\.rhythm-panel \.rhythm-entry,\.rhythm-panel \.rhythm-behavior-name strong\{font-size:15px\}/);
+ assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/jumpToNow\(\)/);assert.match(home,/任务管理/);
+ const rhythm=a.run('rhythmView()');for(const id of ['body','season','behavior','energy'])assert.ok(rhythm.includes('id="rhythm-panel-'+id+'"'));
+ assert.deepEqual(a.json('state'),before);
 });
