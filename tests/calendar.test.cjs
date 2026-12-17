@@ -5639,9 +5639,11 @@ test('past timeline icons become muted while recorded focus keeps its element ti
  const future=a.run("agendaEnergyMarker({id:'e2',energy:-2,time:at('19:00'),text:'通勤'},b,null,at('18:00'))");
  assert.doesNotMatch(future,/data-event-past="true"/);assert.match(future,/energy-drain/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(css,/\.agenda-focus-record\{--focus-element-tint:var\(--agenda-tint\)\}/);
- assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail \.agenda-independent-node\{border-radius:50%;background:var\(--focus-element-tint\);filter:none/);
- assert.match(css,/\.agenda-recorded-untimed\.agenda-focus-record>\.agenda-flex-icon\{border-radius:50%;background:var\(--focus-element-tint\);filter:none/);
+ assert.match(css,/\.agenda-focus-record\{--focus-element-tint:var\(--agenda-tint\);--focus-element-accent:var\(--agenda-accent\)\}/);
+ assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail\{--agenda-accent:var\(--focus-element-accent\);--agenda-tint:var\(--focus-element-tint\)\}/);
+ assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail:before\{background:linear-gradient\(to bottom,var\(--capsule-color-top\) 0%,var\(--capsule-color-upper\) 34%,var\(--capsule-color-lower\) 72%,var\(--capsule-color-bottom\) 100%\)/);
+ assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail \.agenda-independent-node\{border-radius:0;background:transparent;filter:none/);
+ assert.match(css,/\.agenda-recorded-untimed\.agenda-focus-record>\.agenda-flex-icon\{background:transparent;filter:none/);
  assert.match(css,/\.agenda-timed-row\[data-axis-phase="past"\]:not\(\.agenda-focus-record\)[^{]*\{color:var\(--muted\);filter:grayscale\(1\)/);
  assert.match(css,/\.agenda-energy-event\[data-event-past="true"\] \.agenda-energy-node\{background:var\(--agenda-axis-past-tint,var\(--line\)\)\}/);
  assert.deepEqual(a.json('state'),before);
