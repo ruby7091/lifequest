@@ -5681,3 +5681,18 @@ test('shared typography scale covers timeline labels, fixed-day energy details a
  assert.match(scale,/@media\(max-width:350px\)\{:root\{--type-section:18px;--type-card:16px;--type-body:15px;--type-secondary:13px;--type-meta:12px/);
  assert.doesNotMatch(scale,/\.focus-timer-stage \.time|\.garden-detail-art|\.nav button|--agenda-time-width:/);
 });
+
+test('daily journey start and end labels use shared readable sizes on home and history',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
+ assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:var\(--type-body\);line-height:1\.4\}/);
+ assert.match(css,/\.agenda-marker \.journey-marker-edit \.agenda-boundary-range\{font-size:var\(--type-meta\)\}/);
+ assert.match(css,/\.planning-date \.journey-switch-label\{font-size:15px;width:75px\}/);
+ assert.match(css,/@media\(max-width:350px\)\{\.planning-date \.journey-switch-label\{font-size:14px;width:70px\}\}/);
+ assert.match(css,/\.journey-status-options button\{font-size:var\(--type-body\)\}/);
+ const before=a.json('state');
+ for(const kind of ['wake','sleep']){
+  const h=a.run("journeyTimelineMarker('"+kind+"','07:30',date())");
+  assert.match(h,/agenda-marker-label journey-marker-edit/);assert.match(h,/agenda-boundary-range">07:30/);
+ }
+ assert.deepEqual(a.json('state'),before);
+});
