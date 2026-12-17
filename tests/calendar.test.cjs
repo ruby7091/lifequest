@@ -5625,3 +5625,25 @@ test('corrected journey focus with pauses retains its timeline session and confi
  const restored=app(before);assert.equal(restored.run("agendaRecordedActivities(state.log.find(l=>l.type==='focus').date,new Set(),state.log.find(l=>l.type==='focus').sessionEndedAt).timed.length"),1);
  }finally{a.run('Date.now=oldNow')}
 });
+
+test('past timeline icons become muted while recorded focus keeps its element tint and energy signs keep meaning',()=>{
+ const a=app();a.run("var d=date(),b=LifeCalendar.bounds(),at=h=>+new Date(d+'T'+h+':00'),oldNow=Date.now;Date.now=()=>at('18:00');state.tasks=[];state.journeys=[];state.behaviors=[];state.log=[{id:'f1',type:'focus',date:d,focusTitle:'英语阅读',cat:4,minutes:15,sessionStartedAt:at('12:00'),sessionEndedAt:at('12:20'),coins:0,xp:0},{id:'f2',type:'focus',date:d,focusTitle:'补录',cat:1,minutes:10,source:'manual',coins:0,xp:0}];");
+ try{
+ const before=a.json('state'),h=a.run('timelineHome()');
+ assert.match(h,/agenda-focus-session-point agenda-focus-record" data-element="4"/);
+ assert.match(h,/agenda-recorded-untimed agenda-focus-record" data-element="1"/);
+ assert.match(h,/focus-sprout-icon/);
+ assert.match(a.run("agendaTimelineRows([{start:at('09:00'),end:at('10:00'),cat:0,html:'过去事件'},{start:at('19:00'),end:at('20:00'),cat:3,html:'未来事件'}],b,true,at('18:00'))"),/data-axis-phase="past"/);
+ const past=a.run("agendaEnergyMarker({id:'e1',energy:2,time:at('10:00'),text:'休息'},b,null,at('18:00'))");
+ assert.match(past,/energy-recover/);assert.match(past,/data-event-past="true"/);assert.match(past,/\+2 EP/);
+ const future=a.run("agendaEnergyMarker({id:'e2',energy:-2,time:at('19:00'),text:'通勤'},b,null,at('18:00'))");
+ assert.doesNotMatch(future,/data-event-past="true"/);assert.match(future,/energy-drain/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-focus-record\{--focus-element-tint:var\(--agenda-tint\)\}/);
+ assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail \.agenda-independent-node\{border-radius:50%;background:var\(--focus-element-tint\);filter:none/);
+ assert.match(css,/\.agenda-recorded-untimed\.agenda-focus-record>\.agenda-flex-icon\{border-radius:50%;background:var\(--focus-element-tint\);filter:none/);
+ assert.match(css,/\.agenda-timed-row\[data-axis-phase="past"\]:not\(\.agenda-focus-record\)[^{]*\{color:var\(--muted\);filter:grayscale\(1\)/);
+ assert.match(css,/\.agenda-energy-event\[data-event-past="true"\] \.agenda-energy-node\{background:var\(--agenda-axis-past-tint,var\(--line\)\)\}/);
+ assert.deepEqual(a.json('state'),before);
+ }finally{a.run('Date.now=oldNow')}
+});
