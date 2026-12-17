@@ -583,10 +583,10 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]'));
  assert.match(html,/\.nav button\.active \.nav-icon\{background:var\(--nav-selected\)/);
- assert.match(html,/stroke="url\(#focus-ring-gradient\)" stroke-width="2\.5"/);
- assert.match(html,/id="focus-ring-gradient"/);
- assert.match(html,/stop-color="var\(--gradient-mid\)"/);assert.match(html,/id="focus-mist-gradient"/);
- assert.match(html,/stop-color="var\(--gradient-end\)"/);
+ assert.match(html,/stroke="var\(--focus-ring\)" stroke-opacity="\.82" stroke-width="1\.9"/);
+ assert.match(html,/class="focus-year-rings"/);
+ assert.match(html,/class="focus-ring-core"[^>]*fill="var\(--light\)"/);assert.doesNotMatch(html,/focus-mist-gradient/);
+ assert.match(html,/stroke="var\(--accent-border\)"/);
  assert.match(a.run("navIcon('timer')"),/url\(#nav-grad-timer\)/);
  for(const key of ['winter','spring','summer','autumn'])assert.ok(html.includes(':root[data-theme="'+key+'"]{--gradient-start:'));
  assert.match(a.run("profileView('settings')"),/主题设置/);
@@ -754,10 +754,10 @@ test('seasonal seed choices follow inner seasons, not visual theme; existing spe
 });
 test('timer-first view keeps countdown, presets, subject settings, notes and history; active sessions lock changes',()=>{
  const a=app();a.run("state.timer.duration=25;state.timer.remaining=1500;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.noteDraft='';state.tasks=[{id:'study',...quickTaskDraft('阅读',30),cat:4,done:'',planDay:date(),planInbox:false}];state.journeys=[{...journeyDefault('Speakout'),id:'learn',total:10,cat:1}]");
- let v=a.run('focusView()');assert.match(v,/id="clock">25:00/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('id="clock"')<v.indexOf('专注随手记'));assert.doesNotMatch(v,/id="duration"/);
+ let v=a.run('focusView()');assert.match(v,/id="clock" aria-label="25:00"/);assert.match(v,/focus-settings-link/);assert.match(v,/onclick="focusArchive\(\)"/);assert.ok(v.indexOf('id="clock"')<v.indexOf('专注随手记'));assert.doesNotMatch(v,/id="duration"/);
  assert.equal(a.run("applyFocusSettings(45,'task:study',0)"),true);assert.deepEqual(a.json('[state.timer.duration,state.timer.remaining,state.timer.cat,state.timer.task,state.timer.journeyId]'),[45,2700,4,'study','']);
  assert.equal(a.run("applyFocusSettings(30,'journey:learn',0)"),true);assert.deepEqual(a.json('[state.timer.cat,state.timer.task,state.timer.journeyId]'),[1,'','learn']);
- a.run("state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留笔记'");assert.equal(a.run("applyFocusSettings(25,'',3)"),false);assert.equal(a.run('focusLocked()'),true);v=a.run('focusView()');assert.match(v,/已暂停/);assert.match(v,/id="clock">10:00/);assert.match(v,/继续/);assert.match(v,/保留笔记/);assert.match(v,/focus-note-fold">[\s\S]*已有草稿/);
+ a.run("state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000;state.timer.noteDraft='保留笔记'");assert.equal(a.run("applyFocusSettings(25,'',3)"),false);assert.equal(a.run('focusLocked()'),true);v=a.run('focusView()');assert.match(v,/已暂停/);assert.match(v,/id="clock" aria-label="10:00"/);assert.match(v,/继续/);assert.match(v,/保留笔记/);assert.match(v,/focus-note-fold">[\s\S]*已有草稿/);
  a.run("state.timer.end=Date.now()+600000");assert.match(a.run('focusView()'),/专注进行中/);assert.equal(a.run("applyFocusSettings(15,'',0)"),false);
 });
 
@@ -1393,7 +1393,7 @@ test('focus studio compact layout avoids duplicate subject and groups stats with
  const before=a.json('state'),view=a.run('focusView()');
  assert.equal((view.match(/自由专注/g)||[]).length,1);
  assert.match(view,/class="focus-subject-meta"/);assert.match(view,/class="focus-stats">[\s\S]*?今日专注[\s\S]*?累计专注[\s\S]*?manual-focus-entry[\s\S]*?补录专注<\/button><\/div>/);
- assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="2\.5"/);assert.match(view,/stroke-width="2\.1"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
+ assert.match(view,/resource-icon resource-xp/);assert.match(view,/stroke-width="1\.9"/);assert.match(view,/stroke-width="1\.4"/);assert.doesNotMatch(view,/专注于当下/);assert.deepEqual(a.json('state'),before);
  a.run('state.timer.remaining=600;state.timer.sessionStartedAt=Date.now()-1000');const paused=a.run('focusView()');assert.match(paused,/已暂停/);assert.match(paused,/本轮 \d+ 分钟/);assert.match(paused,/manual-focus-entry" onclick="manualFocusForm\(\)" disabled/);
 });
 
@@ -1460,7 +1460,7 @@ test('tomato inventory is in focus popup; focus keeps reward preview and larger 
  assert.doesNotMatch(v,/tomato-panel|番茄仓库|资源仓库/);assert.match(v,/resource-tomato tomato-icon[\s\S]*?<\/svg> 1\.5/);
  for(const tab of ['shop','bag']){a.run('chooseRewardTab('+JSON.stringify(tab)+')');const r=a.run('rewardView()');assert.doesNotMatch(r,/资源仓库|reward-coin-panel/);assert.doesNotMatch(r,/tomato-count|poison-count|poisonPurifyForm|gardenShop|tomatoSpendForm/);}a.run("switchPage('focus');focusTomatoWallet()");const popup=a.run("el('modal').innerHTML");assert.match(popup,/番茄仓库/);assert.match(popup,/tomato-count">3\.5/);assert.match(popup,/poison-count">2/);assert.match(popup,/poisonPurifyForm/);assert.match(popup,/gardenShop/);
  assert.deepEqual(a.json('state'),before);
- const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(280px,79.84375vw)'));assert.ok(html.includes('font-size:clamp(50.3125px,16.40625vw,72.1875px)'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.ok(html.includes('.focus-timer-stage .ring{width:min(280px,79.84375vw)'));assert.ok(html.includes('font-size:19.47cqi'));assert.ok(html.includes('.focus-controls button{min-height:48px;font-size:16px}'));
 });
 
 test('ordinary and poison tomatoes share custom SVG silhouette and render consistently across views',()=>{
@@ -5536,4 +5536,37 @@ test('immersive focus is reversible without changing timer or draft and resets f
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/body\.focus-immersive-screen \.nav\{display:none\}/);
  assert.match(a.run('focusView()'),/保留灵感/);
+});
+
+test('natural focus year rings grow with elapsed time and add exactly one overtime ring',()=>{
+ const a=app();
+ for(const m of [1,15,25,45,60,180]){
+  assert.deepEqual(a.json('focusRingProgress({duration:'+m+'},'+m*60+')'),{main:0,extra:0});
+  assert.deepEqual(a.json('focusRingProgress({duration:'+m+'},'+m*30+')'),{main:.5,extra:0});
+  assert.deepEqual(a.json('focusRingProgress({duration:'+m+'},0)'),{main:1,extra:0});
+  assert.deepEqual(a.json('focusRingProgress({duration:'+m+'},-'+m*30+')'),{main:1,extra:.5});
+  assert.deepEqual(a.json('focusRingProgress({duration:'+m+'},-'+m*120+')'),{main:1,extra:1});
+ }
+ const ring=a.run('focusRingMarkup({duration:15,remaining:450,end:null})');
+ const paths=[...ring.matchAll(/<path id="(focus-ring-track|arc)" d="([^"]+)"/g)];
+ assert.equal(paths.length,2);assert.equal(paths[0][2],paths[1][2]);assert.match(paths[0][2],/ Z$/);
+ assert.match(ring,/id="arc"[^>]*stroke-dasharray="500 1000" visibility="visible"/);
+ assert.match(ring,/id="focus-overtime-ring"[^>]*visibility="hidden"/);
+ const done=a.run('focusRingMarkup({duration:15,remaining:0,end:null})');
+ assert.match(done,/id="arc"[^>]*stroke-dasharray="none" visibility="visible"/);
+ assert.match(done,/id="focus-ring-track"[^>]*visibility="hidden"/);
+ const extra=a.run('focusRingMarkup({duration:15,remaining:-300,end:null})');
+ assert.match(extra,/id="focus-overtime-ring"[^>]*visibility="visible"/);
+ assert.match(a.run('focusRingMarkup({duration:15,remaining:-900,end:null})'),/id="focus-overtime-ring"[^>]*stroke-dasharray="none" visibility="visible"/);
+ assert.equal((extra.match(/id="focus-overtime-ring"/g)||[]).length,1);
+});
+test('focus year rings freeze on pause and retain progress when switching immersion',()=>{
+ const a=app();a.run("state.timer.duration=25;state.timer.remaining=900;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-600000;state.timer.noteDraft='年轮'");
+ const before=a.json('state.timer'),p=a.json('focusRingProgress()');
+ assert.equal(p.main,.4);a.run('toggleFocusImmersion()');assert.deepEqual(a.json('focusRingProgress()'),p);assert.deepEqual(a.json('state.timer'),before);
+ a.run('toggleFocusImmersion()');assert.deepEqual(a.json('focusRingProgress()'),p);
+ const v=a.run('focusView()');assert.match(v,/id="clock" aria-label="15:00"/);assert.match(v,/class="focus-clock-colon"/);
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.focus-studio\.is-immersive \.ring\{width:min\(380px,100%,90vw\);max-width:none/);
+ assert.match(html,/\.focus-clock-colon:before,\.focus-clock-colon:after/);
 });
