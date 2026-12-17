@@ -5412,7 +5412,7 @@ test('primary page heading cleanup keeps only relevant balances and preserves to
   const html=a.run(view+'()');assert.match(html,/class="page-heading /);assert.match(html,new RegExp('<h1>'+title+'</h1>'));assert.equal(html.includes('id="wallet"'),['shopView','bagView'].includes(view));assert.equal(html.includes('id="focus-tomato-wallet"'),view==='focusView');assert.equal(html.includes('id="drive-indicator"'),view==='tasksView');
  }
  const home=a.run('tasksView()');assert.match(home,/home-journey-switch-row[\s\S]*?role="switch"/);assert.ok(home.indexOf('home-journey-switch-row')>home.indexOf('class="planning-date"'));assert.ok(home.includes(a.run('dateStrip()')));
- assert.match(a.run('focusView()'),/focusArchive\(\)/);a.run('homeSources()');assert.match(a.run("el('modal').innerHTML"),/driveView\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
+ assert.match(a.run('focusView()'),/focusArchive\(\)/);a.run('homeSources()');const importMenu=a.run("el('modal').innerHTML");assert.doesNotMatch(importMenu,/driveView\(\)|云同步|Google Drive|▦|☷/);assert.match(importMenu,/>日历导入 <span>/);assert.match(importMenu,/>苹果提醒事项 <span>/);assert.equal((importMenu.match(/<button onclick="closeModal\(\);/g)||[]).length,2);assert.match(a.run('homeCloudMarkup()'),/onclick="driveView\(\)"/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
 });
 
 test('week swipe preserves rolling date navigation without treating vertical scroll as a swipe',()=>{
