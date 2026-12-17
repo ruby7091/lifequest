@@ -5955,3 +5955,35 @@ test('restore reconnects children without stealing them from a new parent',()=>{
  assert.equal(a.run("deleteTask('q')"),true);assert.equal(a.run("restoreDeletedTask('p')"),true);
  assert.equal(a.run("deleteTask('c')"),true);assert.equal(a.run("restoreDeletedTask('c')"),true);assert.equal(a.run("taskParent(state.tasks.find(t=>t.id==='c')).id"),'p');
 });
+
+
+test('linked focus end offers completion with reason-sensitive defaults and keeps manual choice on correction',()=>{
+ const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining=780;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1920000;focusEndForm()");
+ assert.match(a.run("el('modal').innerHTML"),/同时完成关联任务/);
+ a.run("var f={elements:{finishTask:{checked:false,disabled:false,dataset:{explicit:'false',reason:''}}}};focusEndTaskReason(f,'done')");
+ assert.equal(a.run('f.elements.finishTask.checked'),true);
+ a.run("focusEndTaskReason(f,'rest')");assert.equal(a.run('f.elements.finishTask.checked'),false);
+ a.run("focusEndTaskReason(f,'distracted');f.elements.finishTask.checked=true;focusEndTaskReason(f,'distracted')");
+ assert.equal(a.run('f.elements.finishTask.checked'),true);
+ a.run("focusEndTaskReason(f,'mistake')");assert.equal(a.run('f.elements.finishTask.disabled'),true);
+ assert.equal(a.run("focusEndSelectedTaskId(state.timer,f,'mistake','readfocus')"),'');
+ a.run("state.timer.task='';focusEndForm()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/同时完成关联任务/);
+});
+test('early and goal focus completion route uses recorded time and never auto completes or duplicates settlement',()=>{
+ for(const [count,reason,checked] of [[32,'done',true],[32,'interrupt',false],[45,'actual',true],[58,'actual',true]]){
+  const a=app();a.run("state.log=[];state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining="+(45-count)*60+";state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-"+count*60000+";focusEndForm()");
+  a.context.FormData=class{get(k){return k==='reason'?reason:null}};
+  const form=count<45?'focusend':'focusgoalend',submit="el('"+form+"').onsubmit({preventDefault(){},target:{elements:{finishTask:{checked:"+checked+",disabled:false},overtimeChoice:{value:'"+reason+"'}}}})";
+  const before=a.run('state.focusMinutes');a.run(submit);a.run(submit);
+  assert.equal(a.run('state.focusMinutes'),before+count);assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);assert.equal(a.run('done(state.tasks[0])'),false);
+  if(checked){assert.match(a.run("el('modal').innerHTML"),/完成任务/);assert.equal(a.run('completionDurationDefaults(state.tasks[0],date()).minutes'),count)}
+  else assert.match(a.run("el('modal').innerHTML"),/专注记录/);
+ }
+});
+test('unknown effective duration does not silently use planned minutes when completing from focus',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining=780;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1920000;focusEndForm()");
+ a.context.FormData=class{get(k){return k==='reason'?'distracted':null}};
+ a.run("el('focusend').onsubmit({preventDefault(){},target:{elements:{finishTask:{checked:true,disabled:false},durationUnknown:{checked:true}}}})");
+ assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),0);
+ assert.equal(a.run('state.poisonTomatoes'),1);assert.equal(a.run('done(state.tasks[0])'),false);assert.match(a.run("el('modal').innerHTML"),/完成任务/);assert.match(a.run("el('modal').innerHTML"),/待填写时长/);
+});
