@@ -5649,3 +5649,13 @@ test('past timeline icons become muted while recorded focus keeps its element ti
  assert.deepEqual(a.json('state'),before);
  }finally{a.run('Date.now=oldNow')}
 });
+
+test('timeline energy event typography follows the confirmed title, EP and duration hierarchy',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-energy-summary strong\{font-size:16px;line-height:1\.45;font-weight:550/);
+ assert.match(css,/\.agenda-energy-value\{font-size:16px;font-weight:650/);
+ assert.match(css,/\.agenda-energy-duration\{font-size:13px;/);
+ assert.match(css,/@media\(max-width:350px\)\{\.agenda-energy-summary strong,\.agenda-energy-value\{font-size:15px\}\.agenda-energy-duration\{font-size:12px\}/);
+ assert.match(css,/@media\(max-width:340px\)\{\.agenda-energy-summary\.has-duration\{gap:4px;grid-template-columns:minmax\(0,1fr\) auto 14px\}/);
+ assert.match(css,/\.home-main-timeline \.agenda-timed-row \.agenda-title strong\{font-size:17px\}/);
+});
