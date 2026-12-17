@@ -1413,7 +1413,7 @@ test('tomato half-units, atomic spending, and permanent seed unlocks survive mig
  const b=app(a.json('state'));assert.equal(b.run('tomatoCount()'),0.5);assert.ok(b.run('state.gardenUnlocked.includes("coral")'));
 });
 test('all species use unique mature emoji and appropriate six-stage category copy; no icons before completion',()=>{
- const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,89);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
+ const a=app(),rows=a.json('gardenSpecies'),templates=a.json('gardenStages');assert.equal(rows.length,95);assert.equal(new Set(rows.map(r=>r[0])).size,rows.length);assert.equal(new Set(rows.filter(r=>r[2]).map(r=>r[2].replace(/\uFE0F/g,''))).size,51);
  assert.equal(Object.keys(templates).length,9);for(const r of rows){const t=templates[r[6]];assert.equal(t.length,6);assert.equal(new Set(t.map(s=>s[0])).size,6);assert.ok(t.every(s=>s.length===2&&s[1].length>5));}
  a.run("var p={...journeyDefault(),plant:'coral',total:10,baseline:8,start:'2020-01-01',gardenSince:'2020-01-01',records:[]};state.journeys=[p];state.gardenUnlocked=['coral'];state.gardenCollection=[];state.gardenPending=[]");
  assert.equal(a.run('gardenState(p).icon'),'');assert.match(a.run('gardenCard(p)'),/成形/);assert.doesNotMatch(a.run('gardenCard(p)'),/🪸|枯黄|干渴/);assert.doesNotMatch(a.run('gardenPlantField(p,true)'),/🪸/);
@@ -3133,7 +3133,7 @@ test('journey uses reward-style header actions and a collapsed-only seed footer'
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.journeys=[{...journeyDefault('Speakout'),id:'one',total:8,baseline:6}]");
  const v=a.run('journeyView()');
- assert.match(v,/<h1>我的旅程<\/h1>[\s\S]*?<div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/88<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button>/);
+ assert.match(v,/<h1>我的旅程<\/h1>[\s\S]*?<div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex\(\)">生物图鉴 <span>\d+\/94<\/span><\/button><button type="button" onclick="gardenShop\(\)">种子商店<\/button>/);
  assert.doesNotMatch(v,/class="garden-tools"/);
  const summary=v.match(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/)[0];
  assert.ok(summary.indexOf('role="progressbar"')<summary.indexOf('class="journey-seed-summary"'));
@@ -4321,13 +4321,13 @@ test('world encounters are optional, calendar-based, local and independent of ac
 });
 test('world encounter gifts cannot be purchased, do not alter existing collections and are persisted once',()=>{
  const a=app();a.run("state.gardenUnlocked=[];state.gardenCollection=[];state.journeys=[];delete state.worldEcho;state.tomatoHalfUnits=40");
- assert.equal(a.run("gardenVisibleSpecies().length"),88);
+ assert.equal(a.run("gardenVisibleSpecies().length"),94);
  assert.equal(a.run("gardenUnlock(gardenEchoId)"),false);
  assert.equal(a.run("gardenShopSections(1).flatMap(x=>x.rows).some(r=>r[0]===gardenEchoId)"),false);
  assert.equal(a.run("gardenSeedChoices(0).some(r=>r[0]===gardenEchoId)"),false);
  const result=a.json("worldEchoRead('2027-01-16')");assert.equal(result.grant,true);
  assert.equal(a.run("worldEchoRead('2027-01-16')"),null);assert.equal(a.run('state.tomatoHalfUnits'),40);
- assert.equal(a.run("state.gardenCollection.length"),0);assert.equal(a.run("gardenVisibleSpecies().length"),89);
+ assert.equal(a.run("state.gardenCollection.length"),0);assert.equal(a.run("gardenVisibleSpecies().length"),95);
  assert.equal(a.run("gardenSeedChoices(0).some(r=>r[0]===gardenEchoId)"),true);
  assert.equal(a.run("gardenShopSections(1).flatMap(x=>x.rows).some(r=>r[0]===gardenEchoId)"),false);
  const b=app(a.json('state'));assert.equal(b.run("state.gardenUnlocked.includes(gardenEchoId)"),true);
@@ -5860,4 +5860,34 @@ test('timeline distinguishes green free sprouts from linked element sprouts with
  assert.match(css,/\.agenda-focus-record \.focus-element-sprout,\.agenda-meta \.agenda-focus-label:not\(\[data-focus-active=true\]\) \.focus-sprout-icon\{--sprout-stem:var\(--agenda-accent,#63865f\)/);
  assert.match(css,/\.agenda-meta button\.agenda-focus-shortcut\.agenda-focus-label\{background:var\(--agenda-tint,#e5eddf\);color:var\(--agenda-accent,#527449\)/);
  assert.deepEqual(a.json('state'),before);
+});
+
+
+test('shadow seeds require both resources and never charge twice or change rewards',()=>{
+ const a=app();a.run("state.log=[];state.gardenUnlocked=[];state.tomatoHalfUnits=20;state.poisonTomatoes=2;save()");
+ const before=a.json('state');assert.equal(a.run("gardenUnlock('batflower')"),false);assert.deepEqual(a.json('state'),before);
+ assert.equal(a.run("gardenShopFilteredSections({section:'shadow',status:'affordable'},1).flatMap(s=>s.rows).length"),0);
+ a.run("state.poisonTomatoes=3;state.tomatoHalfUnits=19;save()");assert.equal(a.run("gardenUnlock('batflower')"),false);
+ a.run("state.tomatoHalfUnits=20;save()");assert.equal(a.run("gardenShopFilteredSections({section:'shadow',status:'affordable'},1).flatMap(s=>s.rows).length"),5);
+ assert.match(a.run("gardenShopCard(gardenSpeciesRow('batflower'))"),/resource-poison/);
+ const ready=a.json('state'),raw=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("gardenUnlock('batflower')"),false);assert.deepEqual(a.json('state'),ready);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("gardenUnlock('batflower')"),true);assert.equal(a.run("gardenUnlock('batflower')"),false);
+ const after=a.json('state');assert.equal(after.tomatoHalfUnits,0);assert.equal(after.poisonTomatoes,0);assert.deepEqual(after.gardenUnlocked,['batflower']);assert.equal(after.log[0].tomatoSpent,10);assert.equal(after.log[0].poisonSpent,3);assert.equal(after.coins,ready.coins);assert.equal(after.xp,ready.xp);assert.equal(after.focusMinutes,ready.focusMinutes);assert.deepEqual(after.journeys,ready.journeys);
+ const b=app(JSON.parse(a.storage.get('lifequest-v1')));for(const season of [-1,0,1,2,3])assert.ok(b.run("gardenSeedChoices("+season+").some(r=>r[0]==='batflower')"));
+ assert.equal(b.run("gardenShopSections(1).filter(s=>s.key!=='shadow').flatMap(s=>s.rows).some(r=>gardenPoisonCost(r[0])>0)"),false);
+ assert.equal(b.run("gardenShopSections(1).find(s=>s.key==='shadow').rows.length"),6);
+ assert.equal(b.run("gardenUnlock(gardenEchoId)"),false);
+ for(const id of ['batflower','ghostpipe','glowmushroom'])assert.match(fs.readFileSync(require.resolve('../assets/garden/'+id+'.svg'),'utf8'),/<svg/);
+});
+
+
+test('second shadow batch preserves fixed poison cost, rarity and ordinary currency prices',()=>{
+ const a=app();a.run("state.gardenUnlocked=[];state.poisonTomatoes=0;state.tomatoHalfUnits=100");
+ for(const [id,cost,rarity] of [['ghostorchid',6,'rare'],['nightdevour',10,'precious'],['moonshadow',15,'legendary']]){
+  const q=JSON.stringify(id),m=a.json('gardenMeta('+q+')');assert.equal(m.rarity,rarity);assert.equal(m.unlockCost,cost);assert.equal(m.poisonCost,3);
+  a.run('state.poisonTomatoes=2;state.tomatoHalfUnits='+cost*2);assert.equal(a.run('gardenUnlock('+q+')'),false);
+  a.run('state.poisonTomatoes=3;state.tomatoHalfUnits='+(cost*2-1));assert.equal(a.run('gardenUnlock('+q+')'),false);
+  a.run('state.tomatoHalfUnits='+cost*2);assert.equal(a.run('gardenUnlock('+q+')'),true);assert.deepEqual(a.json('[state.tomatoHalfUnits,state.poisonTomatoes]'),[0,0]);assert.equal(a.run('gardenUnlock('+q+')'),false);
+ }
 });
