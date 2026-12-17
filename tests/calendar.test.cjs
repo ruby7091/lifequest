@@ -530,10 +530,13 @@ test('task reward choice validation, legacy migration and settings controls',()=
 });
 
 
-test('journey page separates labels, full dates, progress and actions without changing forecast or state',()=>{
+test('journey page shows approximate remaining duration, progress and actions without changing forecast or state',()=>{
  const a=app();a.run("state.journeys=[{...journeyDefault('Speakout 3rd Edition'),id:'journey',total:8,baseline:6,unit:'单元',unitMinutes:45,sessionMinutes:45,frequency:3,cap:2,target:'',start:date()}]");
  const before=a.json('state'),forecast=a.json('jforecast(state.journeys[0])'),view=a.run('journeyView()');
- assert.match(view,/<small>预计完成<\/small><strong class="journey-date">\d{4}-\d{2}-\d{2}<\/strong>/);
+ const days=Math.max(1,Math.round((Date.parse(forecast.finish)-Date.parse(a.run('date()')))/86400000)+1);
+ const expected=days<7?'约 '+days+' 天':'约 '+Math.round(days/7*10)/10+' 周';
+ assert.ok(view.includes('<small>预计剩余</small><strong class="journey-date">'+expected+'</strong>'));
+ assert.match(view,/按设定计划估算/);
  assert.match(view,/<strong class="journey-hours">1\.5 <span>h<\/span><\/strong>/);
  assert.match(view,/75%/);assert.match(view,/<small>已记录<\/small><strong class="journey-hours">0 <span>h<\/span><\/strong>/);
  assert.match(view,/计划节奏/);assert.match(view,/每周 3 单元/);assert.match(view,/journey-next-head/);
