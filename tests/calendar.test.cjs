@@ -5696,3 +5696,14 @@ test('daily journey start and end labels use shared readable sizes on home and h
  }
  assert.deepEqual(a.json('state'),before);
 });
+
+test('compact flexible tasks keep title and duration close without shrinking schedule and completion targets',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const block=css.split('/* Compact task rows: title and duration')[1].split('</style>')[0];
+ assert.match(block,/\.agenda-flex-row\.compact-flexible \.agenda-title\{padding:3px 0;justify-content:center;gap:0\}/);
+ assert.match(block,/\.agenda-title strong\{font-size:var\(--type-body\);font-weight:500;line-height:1\.3;letter-spacing:0\}/);
+ assert.match(block,/\.agenda-meta\{font-size:var\(--type-meta\);line-height:1\.3;margin-top:0;column-gap:5px;row-gap:2px\}/);
+ assert.match(block,/\.agenda-focus-shortcut\{min-height:24px;padding:0 4px;line-height:1\.2\}/);
+ assert.match(css,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);
+ assert.doesNotMatch(block,/\.agenda-timed-row/);
+});
