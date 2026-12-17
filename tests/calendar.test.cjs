@@ -5701,8 +5701,8 @@ test('compact flexible tasks keep title and duration close without shrinking sch
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const block=css.split('/* Compact task rows: title and duration')[1].split('</style>')[0];
  assert.match(block,/\.agenda-flex-row\.compact-flexible \.agenda-title\{padding:3px 0;justify-content:center;gap:0\}/);
- assert.match(block,/\.agenda-title strong\{font-size:var\(--type-body\);font-weight:500;line-height:1\.3;letter-spacing:0\}/);
- assert.match(block,/\.agenda-meta\{font-size:var\(--type-meta\);line-height:1\.3;margin-top:0;column-gap:5px;row-gap:2px\}/);
+ assert.match(block,/\.agenda-title strong\{font-size:16px;font-weight:600;line-height:1\.3;letter-spacing:0\}/);
+ assert.match(block,/\.agenda-meta\{font-size:13px;line-height:1\.3;margin-top:0;column-gap:5px;row-gap:2px\}/);
  assert.match(block,/\.agenda-focus-shortcut\{min-height:24px;padding:0 4px;line-height:1\.2\}/);
  assert.match(css,/\.compact-flexible \.agenda-check,\.compact-flexible \.agenda-schedule\{width:44px;height:44px;min-height:44px\}/);
  assert.doesNotMatch(block,/\.agenda-timed-row/);
@@ -5721,11 +5721,23 @@ test('fresh task focus reads its own planned minutes and daily overrides, not th
 });
 test('task management and inbox share readable compact task type and spacing',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),block=css.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
- assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-title strong,[^{]*\{font-size:var\(--type-body\);font-weight:500;line-height:1\.3;letter-spacing:0\}/);
- assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-meta,[^{]*\{font-size:var\(--type-meta\);line-height:1\.3;margin-top:0\}/);
+ assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-title strong,[^{]*\{font-size:16px;font-weight:600;line-height:1\.3;letter-spacing:0\}/);
+ assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-meta,[^{]*\{font-size:13px;line-height:1\.3;margin-top:0\}/);
  assert.match(block,/\.task-group-child-name\{gap:2px\}/);
  a.run("state.tasks=[{id:'read',...quickTaskDraft('阅读',5),planInbox:true,done:''}]");
  for(const expr of ["managementTaskRow(state.tasks[0],{inbox:true})","homeInbox()"]){
   const html=a.run(expr);assert.match(html,/management-task-row/);assert.match(html,/阅读/);assert.match(html,/5 分钟/);assert.match(html,/agenda-schedule/);assert.match(html,/agenda-check/);
  }
+});
+
+
+test('parent and child task typography preserves hierarchy and avoids iOS input zoom',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const block=html.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
+ assert.match(block,/\.task-group-heading strong\{font-size:16px;font-weight:600;/);
+ assert.match(block,/\.task-group-child-name strong\{font-size:15px;font-weight:400;/);
+ assert.match(html,/\.task-subtask-draft-row input\{[^}]*font-size:16px\}/);
+ const viewport=html.match(/<meta name="viewport" content="([^"]+)"/);
+ assert.ok(viewport);
+ assert.doesNotMatch(viewport[1],/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?:,|$)/i);
 });
