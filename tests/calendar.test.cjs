@@ -149,10 +149,10 @@ test('V0.4 snapshot preserves existing state, creates unconfigured Speakout, imp
 test('journey rolling estimate distinguishes actual and planned pace and respects caps',()=>{
  const a=app();a.run("var p={...journeyDefault(),total:24,baseline:6,start:'2026-12-01',target:'2026-12-31',unitMinutes:45,sessionMinutes:90,frequency:3,cap:2};");
  let f=a.json("jforecast(p,'2026-12-09')");assert.equal(f.remaining,18);assert.equal(f.observed,false);assert.equal(f.cap,2);
- a.run("p.records=[{day:'2026-12-02',minutes:45,quantity:1},{day:'2026-12-08',minutes:45,quantity:1}]");
- f=a.json("jforecast(p,'2026-12-09')");assert.equal(f.observed,true);assert.equal(f.remaining,16);assert.equal(f.perUnit,45);assert.ok(f.next<=2);
+ a.run("p.records=[{day:'2026-12-02',minutes:45,quantity:1},{day:'2026-12-05',minutes:45,quantity:1},{day:'2026-12-08',minutes:45,quantity:1}]");
+ f=a.json("jforecast(p,'2026-12-09')");assert.equal(f.observed,true);assert.equal(f.remaining,15);assert.equal(f.perUnit,45);assert.ok(f.next<=2);
  a.run("p.target='2026-12-09'");assert.equal(a.run("jforecast(p,'2026-12-09').infeasible"),true);
- a.run("p.records=[{day:'2026-12-03',minutes:45,quantity:0},{day:'2026-12-09',minutes:45,quantity:0}]");assert.equal(a.run("jforecast(p,'2026-12-09').finish"),'');assert.equal(a.run("jforecast(p,'2026-12-09').pace"),0);
+ a.run("p.records=[{day:'2026-12-03',minutes:45,quantity:0},{day:'2026-12-06',minutes:45,quantity:0},{day:'2026-12-09',minutes:45,quantity:0}]");assert.equal(a.run("jforecast(p,'2026-12-09').finish"),'');assert.equal(a.run("jforecast(p,'2026-12-09').pace"),0);
  a.run("p.baseline=24");assert.equal(a.run("jforecast(p,'2026-12-09').remaining"),0);
 });
 test('journey session settlement links a note and progress once, ordinary focus still no EP',()=>{
