@@ -1647,7 +1647,7 @@ test('agenda focus label totals saved linked sessions by task and date without e
  assert.match(a.run("historyTimeline(old)"),/专注 15 分钟/);assert.equal(a.run("agendaDayData(day).timed.length"),1);
  a.run("state.tasks[0].done=day");assert.match(a.run("agendaTaskContent(state.tasks[0])"),/专注 45 分钟/);a.run("state.tasks[0].done=''");assert.deepEqual(a.json('state'),before);
  a.run("state.tasks=state.tasks.filter(t=>t.id!=='read')");assert.match(a.run("historyTimeline(old)"),/专注 15 分钟/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:#e5eddf;color:#527449/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-meta \.agenda-focus-label\{[^}]*background:var\(--agenda-tint,#e5eddf\);color:var\(--agenda-accent,#527449\)/);
 });
 
  test('focus task choices follow today agenda and exclude completed or unscheduled tasks',()=>{const a=app();a.run("state.tasks=[{id:'today',name:'今日',repeat:'once',planDay:date(),planInbox:false,done:'',cat:1},{id:'inbox',name:'待办池',repeat:'once',planInbox:true,done:'',cat:1},{id:'future',name:'明天',repeat:'once',planDay:addPlanDays(date(),1),done:'',cat:1},{id:'finished',name:'完成',repeat:'once',planDay:date(),done:date(),cat:1},{id:'daily',name:'每日',repeat:'daily',done:'',cat:1},{id:'doneDaily',name:'完成重复',repeat:'daily',done:date(),cat:1}]");assert.deepEqual(a.json('state.tasks.filter(eligibleFocusTask).map(t=>t.id)'),['today','daily']);assert.equal(a.run("focusSettingTarget('task:inbox')===undefined"),true);a.run("state.timer.task='finished';normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'');a.run("state.timer.task='finished';state.timer.sessionStartedAt=Date.now();state.timer.remaining=600;normalizeIdleFocusTask()");assert.equal(a.run('state.timer.task'),'finished')});
@@ -5646,11 +5646,11 @@ test('past timeline icons become muted while recorded focus keeps its element ti
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.agenda-focus-record\{--focus-element-tint:var\(--agenda-tint\);--focus-element-accent:var\(--agenda-accent\)\}/);
  assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail\{--agenda-accent:var\(--focus-element-accent\);--agenda-tint:var\(--focus-element-tint\)\}/);
- assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail:before\{background:linear-gradient\(to bottom,var\(--capsule-color-top\) 0%,var\(--capsule-color-upper\) 34%,var\(--capsule-color-lower\) 72%,var\(--capsule-color-bottom\) 100%\)/);
+ assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail:before\{background:var\(--focus-element-tint\);box-shadow:none/);
  assert.match(css,/\.agenda-timed-row\.agenda-focus-record \.agenda-rail \.agenda-independent-node\{border-radius:0;background:transparent;filter:none/);
  assert.match(css,/\.agenda-recorded-untimed\.agenda-focus-record>\.agenda-flex-icon\{background:transparent;filter:none/);
  assert.match(css,/\.agenda-timed-row\[data-axis-phase="past"\]:not\(\.agenda-focus-record\)[^{]*\{color:var\(--muted\);filter:grayscale\(1\)/);
- assert.match(css,/\.agenda-energy-event\[data-event-past="true"\] \.agenda-energy-node\{background:var\(--agenda-axis-past-tint,var\(--line\)\)\}/);
+ assert.doesNotMatch(css,/\.agenda-energy-event\[data-event-past="true"\] \.agenda-energy-node\{[^}]*background:/);assert.match(css,/\.agenda-energy-event\.energy-recover\{--event-color:#527a62;--event-tint:#dce8d7\}/);assert.match(css,/\.agenda-energy-event\.energy-drain\{--event-color:#a76a50;--event-tint:#eeddd4\}/);
  assert.deepEqual(a.json('state'),before);
  }finally{a.run('Date.now=oldNow')}
 });
@@ -5848,4 +5848,16 @@ test('forgotten timer can correct at exact target without poison',()=>{
  const before=a.json('state');assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);
  a.run("el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{overtimeChoice:{value:'correct'},actualMinutes:{value:'20'}}}})");
  assert.equal(a.run('state.focusMinutes'),before.focusMinutes+20);assert.equal(a.run('state.poisonTomatoes'),before.poisonTomatoes);assert.equal(a.run('state.log[0].focusCountedMinutes'),45);
+});
+
+
+test('timeline distinguishes green free sprouts from linked element sprouts without changing activity data',()=>{
+ const a=app(),before=a.json('state');
+ const free=a.run("agendaRecordedActivityIcon({source:'focus',cat:3,focusLinked:false})"),linked=a.run("agendaRecordedActivityIcon({source:'focus',cat:3,focusLinked:true})");
+ assert.match(free,/class="focus-sprout-icon"/);assert.doesNotMatch(free,/focus-element-sprout/);assert.match(linked,/class="focus-sprout-icon focus-element-sprout"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-focus-record \.focus-sprout-icon\{filter:none;opacity:1;--sprout-stem:#63865f;--sprout-left:#b9cea7;--sprout-right:#88af94/);
+ assert.match(css,/\.agenda-focus-record \.focus-element-sprout,\.agenda-meta \.agenda-focus-label:not\(\[data-focus-active=true\]\) \.focus-sprout-icon\{--sprout-stem:var\(--agenda-accent,#63865f\)/);
+ assert.match(css,/\.agenda-meta button\.agenda-focus-shortcut\.agenda-focus-label\{background:var\(--agenda-tint,#e5eddf\);color:var\(--agenda-accent,#527449\)/);
+ assert.deepEqual(a.json('state'),before);
 });
