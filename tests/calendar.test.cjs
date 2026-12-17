@@ -5812,3 +5812,9 @@ test('failed linked focus confirmation never proceeds to task completion and per
  a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modalBefore);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);assert.equal(a.run('done(state.tasks[0])'),false);assert.match(a.run("el('modal').innerHTML"),/完成任务/);
 });
+
+
+test('record management summary uses short labels without renaming settings',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.ok(html.includes('profileFold("records","记录管理","标签 · 联想 · 匹配",recordManagementView())'));
+});
