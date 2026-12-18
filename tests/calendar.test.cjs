@@ -5977,20 +5977,26 @@ test('restore reconnects children without stealing them from a new parent',()=>{
 });
 
 
-test('linked focus end offers completion with reason-sensitive defaults and keeps manual choice on correction',()=>{
+test('linked focus end keeps task completion opt-in across reasons and goal settlement',()=>{
  const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining=780;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1920000;focusEndForm()");
- assert.match(a.run("el('modal').innerHTML"),/同时完成关联任务/);
+ const early=a.run("el('modal').innerHTML");
+ assert.match(early,/同时完成关联任务/);assert.match(early,/仅结算专注/);
+ assert.doesNotMatch(early,/name="finishTask"[^>]*\bchecked\b/);
  a.run("var f={elements:{finishTask:{checked:false,disabled:false,dataset:{explicit:'false',reason:''}}}};focusEndTaskReason(f,'done')");
+ assert.equal(a.run('f.elements.finishTask.checked'),false);
+ a.run("focusEndTaskReason(f,'rest');focusEndTaskReason(f,'actual')");assert.equal(a.run('f.elements.finishTask.checked'),false);
+ a.run("f.elements.finishTask.checked=true;focusEndTaskReason(f,'distracted');focusEndTaskReason(f,'correct')");
  assert.equal(a.run('f.elements.finishTask.checked'),true);
- a.run("focusEndTaskReason(f,'rest')");assert.equal(a.run('f.elements.finishTask.checked'),false);
- a.run("focusEndTaskReason(f,'distracted');f.elements.finishTask.checked=true;focusEndTaskReason(f,'distracted')");
- assert.equal(a.run('f.elements.finishTask.checked'),true);
- a.run("focusEndTaskReason(f,'mistake')");assert.equal(a.run('f.elements.finishTask.disabled'),true);
+ a.run("focusEndTaskReason(f,'mistake')");assert.equal(a.run('f.elements.finishTask.disabled'),true);assert.equal(a.run('f.elements.finishTask.checked'),false);
  assert.equal(a.run("focusEndSelectedTaskId(state.timer,f,'mistake','readfocus')"),'');
+ a.run("focusEndTaskReason(f,'done')");assert.equal(a.run('f.elements.finishTask.disabled'),false);assert.equal(a.run('f.elements.finishTask.checked'),false);
+ a.run("state.timer.remaining=0;focusGoalEndForm()");
+ const goal=a.run("el('modal').innerHTML");assert.match(goal,/仅结算专注/);assert.doesNotMatch(goal,/name="finishTask"[^>]*\bchecked\b/);
+ a.run("focusGoalEndForm(state.timer,'readfocus')");assert.match(a.run("el('modal').innerHTML"),/name="finishTask"[^>]*\bchecked\b/);
  a.run("state.timer.task='';focusEndForm()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/同时完成关联任务/);
 });
 test('early and goal focus completion route uses recorded time and never auto completes or duplicates settlement',()=>{
- for(const [count,reason,checked] of [[32,'done',true],[32,'interrupt',false],[45,'actual',true],[58,'actual',true]]){
+ for(const [count,reason,checked] of [[32,'done',false],[32,'done',true],[32,'interrupt',false],[45,'actual',false],[45,'actual',true],[58,'actual',false],[58,'actual',true]]){
   const a=app();a.run("state.log=[];state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining="+(45-count)*60+";state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-"+count*60000+";focusEndForm()");
   a.context.FormData=class{get(k){return k==='reason'?reason:null}};
   const form=count<45?'focusend':'focusgoalend',submit="el('"+form+"').onsubmit({preventDefault(){},target:{elements:{finishTask:{checked:"+checked+",disabled:false},overtimeChoice:{value:'"+reason+"'}}}})";
