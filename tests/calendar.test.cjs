@@ -49,7 +49,7 @@ test('forecast orders timed activities before unscheduled; imported/done/deleted
   assert.deepEqual(plan.map(t=>t.name),['会议','imported late','unscheduled']);
   assert.equal(C.plan([],es,es.map(e=>e.key),[],()=>false,today).length,0);
 });
-function app(initial) {
+function app(initial, fresh=false) {
   const storage=new Map(initial?[['lifequest-v1',JSON.stringify(initial)]]:[]),elements=new Map();
   const context={console,URL,URLSearchParams,Blob,Date,Intl,Math,JSON,Map,Set,Promise,
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
@@ -59,7 +59,10 @@ function app(initial) {
   vm.createContext(context);
   for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','patterns.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js','drive-auto.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
+  let source=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  // Synthetic fixtures live only in tests; fresh=true exercises the unmodified app shell.
+  if(!initial&&!fresh)source=source.replace('tasks:[],shop:',"tasks:[['背单词 30 个',4,15,15],['阅读一篇文章',4,20,20],['系统学习 15 分钟',4,15,15],['完成一项工作任务',0,30,30],['运动 30 分钟',3,25,25],['写下今天的一件快乐小事',5,10,10]].map(a=>({id:uid(),name:a[0],cat:a[1],coins:a[2],xp:a[3],energy:[-5,-6,-8,-15,-10,3][a[1]===4?(a[0].startsWith('背')?0:a[0].startsWith('阅读')?1:2):a[1]===0?3:a[1]===3?4:5],repeat:'daily',done:''})),journeys:[journeyDefault('阅读计划')],shop:");
+  vm.runInContext(source,context);
   return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
 }
 test('V0.3 round trip retains balances, EP, cycle, timer, inventory, logs; no repeat migration',()=>{
@@ -142,9 +145,9 @@ test('service worker only caches app shell, cache bumped for V0.10',()=>{
   assert.match(sw,/origin!==self.location.origin/);
 });
 
-test('V0.4 snapshot preserves existing state, creates unconfigured Speakout, import is idempotent',()=>{
+test('V0.4 snapshot preserves existing state, does not inject a default journey, import is idempotent',()=>{
  const old=app().json('state');delete old.journeys;delete old.journeyModel;delete old.timer.journeyId;delete old.timer.noteDraft;old.coins=200;old.xp=123;old.calendar.selected=['sample'];old.rhythm.cycle.enabled=true;
- const a=app(old),s=a.json('state');assert.equal(s.coins,200);assert.equal(s.xp,123);assert.equal(s.rhythm.cycle.enabled,true);assert.deepEqual(s.calendar.selected,['sample']);assert.equal(s.journeys[0].name,'Speakout 3rd Edition');assert.equal(s.journeys[0].total,0);assert.equal(a.storage.get('lifequest-v1-pre-v05'),JSON.stringify(old));assert.deepEqual(app(s).json('state'),s);
+ const a=app(old),s=a.json('state');assert.equal(s.coins,200);assert.equal(s.xp,123);assert.equal(s.rhythm.cycle.enabled,true);assert.deepEqual(s.calendar.selected,['sample']);assert.deepEqual(s.journeys,[]);assert.equal(a.storage.get('lifequest-v1-pre-v05'),JSON.stringify(old));assert.deepEqual(app(s).json('state'),s);
 });
 test('journey rolling estimate distinguishes actual and planned pace and respects caps',()=>{
  const a=app();a.run("var p={...journeyDefault(),total:24,baseline:6,start:'2026-12-01',target:'2026-12-31',unitMinutes:45,sessionMinutes:90,frequency:3,cap:2};");
@@ -172,7 +175,7 @@ test('daily check-in preserves previous ledger and uses the chosen budget',()=>{
 });
 test('quick matching differentiates work, learning and recovery; feedback calibrates future estimates once',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1)");
- assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-9.5);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('Speakout',45).cat"),4);
+ assert.equal(a.run("energyOf(quickTaskDraft('上课',180))"),-9.5);assert.equal(a.run("energyOf(quickTaskDraft('午休',30))"),5);assert.equal(a.run("quickTaskDraft('系统学习',45).cat"),4);
  a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
  const before=a.json('[state.coins,state.xp,state.completions]');
  a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
@@ -236,7 +239,7 @@ test('version checker reads explicit release metadata and compares numeric versi
 });
 
 test('reward multipliers are independent, actual minutes determine auto rewards, EP unchanged',()=>{
- const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);state.tasks.push({id:'testtask',...quickTaskDraft('百词斩',30),done:''})");
+ const a=app();a.run("state.tasks=[];state.log=[];chooseDailyMode(1);state.tasks.push({id:'testtask',...quickTaskDraft('背单词',30),done:''})");
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:20,xp:29});
  a.run("setRewardMultiplier(4,'coins',2);setRewardMultiplier(-1,'xp',1)");
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:30,xp:58});
@@ -270,7 +273,7 @@ test('profile reward settings use independent accessible native range inputs',()
 
 
 test('undo removes actual settlement once, restores task and draft, excludes feedback and supports repeat completion',()=>{
- const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('背单词',30,'daily'),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:15,energy:-3,note:'keep this',calibrate:true})");
  const id=a.run('state.log[0].id');assert.equal(a.run('state.coins'),10);assert.equal(a.run('state.xp'),14);assert.equal(a.run('state.attr[4]'),14);assert.equal(a.run('energyToday().raw'),37);
  a.run("todayPending()");assert.match(a.run('todayPendingSummary()'),/completedTaskOptions\('learn'\)/);a.run("todayPending()");
  assert.equal(a.run("undoCompletion('learn',"+JSON.stringify(id)+")"),true);
@@ -283,7 +286,7 @@ test('undo removes actual settlement once, restores task and draft, excludes fee
  assert.deepEqual(restored.json('[state.coins,state.xp,state.completions,state.log.length,energyToday().raw]'),[10,14,1,1,39]);assert.equal(restored.run('state.tasks[0].completionDraft'),undefined);
 });
 test('edit uses historical reward receipt after multiplier and category changes, adjusts original element and EP',()=>{
- const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('百词斩',30),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:30,energy:-2,note:'before',calibrate:true});setRewardMultiplier(4,'coins',3);setRewardMultiplier(4,'xp',3);state.tasks[0].cat=1");
+ const a=app();a.run("state.tasks=[{id:'learn',...quickTaskDraft('背单词',30),done:''}];state.log=[];chooseDailyMode(1);complete('learn',{minutes:30,energy:-2,note:'before',calibrate:true});setRewardMultiplier(4,'coins',3);setRewardMultiplier(4,'xp',3);state.tasks[0].cat=1");
  let id=a.run('state.log[0].id');const edit="editCompletion("+JSON.stringify(id)+",{minutes:60,energy:-5,note:'after',calibrate:false})";
  assert.equal(a.run(edit),true);assert.equal(a.run(edit),true);
  assert.deepEqual(a.json('[state.coins,state.xp,state.attr[4],state.attr[1],state.completions,state.log.length,energyToday().raw]'),[39,58,58,0,1,1,35]);
@@ -329,7 +332,7 @@ test('weekly tasks only count on selected local weekdays, repeat independently p
  const restored=app(a.json('state'));assert.equal(restored.run('state.tasks[0].repeat'),'weekly');assert.equal(restored.run('valid(state)'),true);
 });
 test('multi-tag filters combine with element and scope; labels escaped and deduplicated',()=>{
- const a=app();a.run("state.tasks=[{id:'one',...quickTaskDraft('备课',60),tags:cleanTags('工作，备课, 工作, #英语') ,done:''},{id:'two',...quickTaskDraft('百词斩',15),tags:cleanTags('英语，学习'),done:''}]");
+ const a=app();a.run("state.tasks=[{id:'one',...quickTaskDraft('备课',60),tags:cleanTags('工作，备课, 工作, #英语') ,done:''},{id:'two',...quickTaskDraft('背单词',15),tags:cleanTags('英语，学习'),done:''}]");
  assert.deepEqual(a.json('state.tasks[0].tags'),['工作','备课','英语']);
  a.run("setTaskTagFilter('英语')");assert.equal(a.run('visibleTasks().length'),2);
  a.run("filter='0'");assert.equal(a.run('visibleTasks().length'),1);
@@ -434,7 +437,7 @@ test('new default rules put reading in earth, exercise in fire and distinguish d
  assert.deepEqual(a.json("[smartMatch('阅读经济学人').cat,smartMatch('尊巴课程').cat,smartMatch('Speakout 学习').cat,smartMatch('上课').cat]"),[4,3,4,0]);
  assert.equal(a.run("quickTaskDraft('尊巴课程',45).rewardType"),'sport');
  assert.equal(a.run("quickTaskDraft('阅读经济学人',30).cat"),4);
- assert.equal(a.run("smartMatch('Speakout').minutes"),45);
+ assert.equal(a.run("smartMatch('系统学习').minutes"),45);
 });
 test('editable keyword rules prefer specific keywords, can reorder, validate, persist and select custom activity types',()=>{
  const a=app();a.run("saveActivityType('','专题积累',1.4,1.6);var customId=activityTypes().at(-1)[0]");
@@ -2494,11 +2497,11 @@ test('quiet gap duration is the full-width action with an adjacent plus, no repe
 });
 
 test('completed timeline puts recorded EP beside title, hides plan snapshot, opens complete detail',()=>{
- const a=app();a.run("var now0=Date.now;Date.now=()=>+new Date(date()+'T20:00:00');var day=date(),at=t=>+new Date(day+'T'+t+':00');state.tasks=[{id:'read',...quickTaskDraft('百词斩',15),done:'',planDay:day,planTime:'17:27',planInbox:false}];complete('read',{minutes:19,energy:-.9,note:'今日随记',actualPlacement:{start:at('17:27'),end:at('17:46'),kind:'actual'}});state.log.push({id:'f1',type:'focus',taskId:'read',date:day,minutes:19})");
+ const a=app();a.run("var now0=Date.now;Date.now=()=>+new Date(date()+'T20:00:00');var day=date(),at=t=>+new Date(day+'T'+t+':00');state.tasks=[{id:'read',...quickTaskDraft('背单词',15),done:'',planDay:day,planTime:'17:27',planInbox:false}];complete('read',{minutes:19,energy:-.9,note:'今日随记',actualPlacement:{start:at('17:27'),end:at('17:46'),kind:'actual'}});state.log.push({id:'f1',type:'focus',taskId:'read',date:day,minutes:19})");
  try{
  const before=a.json('state'),html=a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],day),LifeCalendar.bounds())');
  assert.match(html,/实际<\/span> 17:27 – 17:46/);assert.doesNotMatch(html,/17:42|原计划|今天截止/);
- assert.match(html,/<strong>百词斩<\/strong><span class="agenda-ep negative">-0.9 EP<\/span>/);
+ assert.match(html,/<strong>背单词<\/strong><span class="agenda-ep negative">-0.9 EP<\/span>/);
  assert.match(html,/class="agenda-focus-label">.*专注 19 分钟/);assert.equal((html.match(/class="agenda-focus-label"/g)||[]).length,1);assert.doesNotMatch(html,/class="agenda-duration"/);assert.match(html,/onclick="completedTaskOptions\('read'\)"/);
  for(const minutes of [12,0,19]){a.run('state.log.find(l=>l.id==="f1").minutes='+minutes);const current=a.run('agendaTimeRow(agendaTaskItem(state.tasks[0],day),LifeCalendar.bounds())'),historic=a.run('historyTimeline(day)');for(const row of [current,historic]){assert.doesNotMatch(row,/class="agenda-duration"/);if(minutes)assert.match(row,new RegExp('class="agenda-focus-label">.*专注 '+minutes+' 分钟'));else assert.doesNotMatch(row,/agenda-focus-label/);}}
 
@@ -5712,7 +5715,7 @@ test('compact flexible tasks keep title and duration close without shrinking sch
 });
 
 test('fresh task focus reads its own planned minutes and daily overrides, not the previous 45-minute timer',()=>{
- const a=app();a.run("var d=date();state.log=[];state.tasks=[{id:'vocab',...quickTaskDraft('百词斩',15),planDay:d,planInbox:false,done:''},{id:'read',...quickTaskDraft('阅读',5),planDay:d,planInbox:false,done:''},{id:'speech',...quickTaskDraft('感谢致辞',30),planDay:d,planInbox:false,done:''},{id:'repeat',...quickTaskDraft('重复任务',30,'daily'),occurrenceMinutes:{[d]:12},done:''},{id:'long',...quickTaskDraft('长任务',240),planDay:d,planInbox:false,done:''},{id:'unknown',...quickTaskDraft('未预设',null),planDay:d,planInbox:false,done:''}];state.timer.duration=45;state.timer.remaining=2700;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.task='';state.timer.journeyId=''");
+ const a=app();a.run("var d=date();state.log=[];state.tasks=[{id:'vocab',...quickTaskDraft('背单词',15),planDay:d,planInbox:false,done:''},{id:'read',...quickTaskDraft('阅读',5),planDay:d,planInbox:false,done:''},{id:'speech',...quickTaskDraft('感谢致辞',30),planDay:d,planInbox:false,done:''},{id:'repeat',...quickTaskDraft('重复任务',30,'daily'),occurrenceMinutes:{[d]:12},done:''},{id:'long',...quickTaskDraft('长任务',240),planDay:d,planInbox:false,done:''},{id:'unknown',...quickTaskDraft('未预设',null),planDay:d,planInbox:false,done:''}];state.timer.duration=45;state.timer.remaining=2700;state.timer.end=null;state.timer.sessionStartedAt=null;state.timer.task='';state.timer.journeyId=''");
  const before=a.json('[state.tasks,state.log]');
  for(const [id,minutes] of [['vocab',15],['read',5],['speech',30],['repeat',12],['long',180]]){
   a.run('setDuration(45)');
@@ -5986,4 +5989,18 @@ test('unknown effective duration does not silently use planned minutes when comp
  a.run("el('focusend').onsubmit({preventDefault(){},target:{elements:{finishTask:{checked:true,disabled:false},durationUnknown:{checked:true}}}})");
  assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),0);
  assert.equal(a.run('state.poisonTomatoes'),1);assert.equal(a.run('done(state.tasks[0])'),false);assert.match(a.run("el('modal').innerHTML"),/完成任务/);assert.match(a.run("el('modal').innerHTML"),/待填写时长/);
+});
+
+
+test('fresh install starts without personal tasks, journeys, name suggestions or profile name',()=>{
+ const a=app(undefined,true);
+ assert.deepEqual(a.json('state.tasks'),[]);assert.deepEqual(a.json('state.journeys'),[]);
+ assert.deepEqual(a.json("taskNameSuggestions('阅读')"),[]);
+ assert.equal(a.run('valid(state)'),true);
+ assert.doesNotMatch(a.run('profileView()'),/Ruby/);
+ assert.doesNotMatch(JSON.stringify(a.json('state.matchRules')),/百词斩|speakout|经济学人/i);
+ assert.doesNotMatch(JSON.stringify(a.json('state.calendar.rules')),/speakout/i);
+ assert.match(a.run('journeyView()'),/新建旅程/);
+ const old=app().json('state');old.tasks[0].name='我的私有任务';old.journeys[0].name='我的私有旅程';old.matchRules[0].keywords='我的自定义规则';
+ const restored=app(old).json('state');assert.deepEqual(restored.tasks,old.tasks);assert.deepEqual(restored.journeys,old.journeys);assert.deepEqual(restored.matchRules,old.matchRules);
 });
