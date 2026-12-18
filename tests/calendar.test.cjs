@@ -6243,3 +6243,14 @@ test('occurrence editor retry writes a live task, not a stale reference after ro
  a.context.localStorage.setItem=set;submit();
  assert.equal(JSON.parse(a.storage.get('lifequest-v1')).tasks[0].occurrenceTimes[a.run('date()')],'10:00');
 });
+
+test('home task board uses subtle compact section titles only for actual groups and no extra separator',()=>{
+ const a=app();a.run("var d=date();state.log=[];state.tasks=[{id:'p',...quickTaskDraft('项目示例',null),subtaskIds:['c'],planInbox:true,done:''},{id:'c',...quickTaskDraft('项目子项',10),planDay:d,done:''},{id:'f',...quickTaskDraft('灵活示例',20,'daily'),done:''}];todayPendingDay=d");
+ const before=a.json('state'),heading=h=>Array.from(h.matchAll(/class="pending-section-title">([^<]+)<\/strong>/g),m=>m[1]);
+ let h=a.run('todayPendingSummary()');assert.deepEqual(heading(h),['进行中的项目','灵活任务']);assert.ok(h.indexOf('项目示例')<h.indexOf('class="pending-section-title">灵活任务'));assert.ok(h.indexOf('class="pending-section-title">灵活任务')<h.indexOf('灵活示例'));assert.doesNotMatch(h,/项目子项|<hr\b/);assert.deepEqual(a.json('state'),before);
+ a.run("state.tasks.push({id:'due',...quickTaskDraft('截止示例',30),done:'',planInbox:true,deadline:d})");assert.deepEqual(heading(a.run('todayPendingSummary()')),['进行中的项目','截止与灵活任务']);
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='f')");assert.deepEqual(heading(a.run('todayPendingSummary()')),['进行中的项目','截止提醒']);
+ a.run("state.tasks=state.tasks.filter(t=>t.id!=='due')");assert.deepEqual(heading(a.run('todayPendingSummary()')),['进行中的项目']);
+ a.run("state.tasks=[{id:'f',...quickTaskDraft('灵活示例',20,'daily'),done:''}]");assert.deepEqual(heading(a.run('todayPendingSummary()')),[]);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.today-pending-list \.pending-section-title\{display:block;margin:0 0 2px;font-size:var\(--type-meta\);font-weight:500;line-height:1\.3;color:var\(--muted\)\}/);assert.match(css,/\.task-group-section\+\.pending-section-title\{margin-top:6px\}/);assert.match(css,/\.today-pending-list \.task-group-section \.task-group-card\{border-bottom:0\}/);assert.match(css,/\.today-pending-list \.agenda-flex-row\+\.agenda-flex-row\{border-top:1px solid var\(--line\)\}/);
+});
