@@ -5557,16 +5557,33 @@ test('natural focus year rings grow with elapsed time and add exactly one overti
  }
  const ring=a.run('focusRingMarkup({duration:15,remaining:450,end:null})');
  const paths=[...ring.matchAll(/<path id="(focus-ring-track|arc)" d="([^"]+)"/g)];
- assert.equal(paths.length,2);assert.equal(paths[0][2],paths[1][2]);assert.match(paths[0][2],/ Z$/);
- assert.match(ring,/id="arc"[^>]*stroke-dasharray="500 1000" visibility="visible"/);
- assert.match(ring,/id="focus-overtime-ring"[^>]*visibility="hidden"/);
+ assert.equal(paths.length,2);assert.notEqual(paths[0][2],paths[1][2]);assert.match(paths[0][2],/ Z$/);assert.doesNotMatch(paths[1][2],/ Z$/);
+ assert.doesNotMatch(ring,/stroke-dasharray|pathLength=/);
+ assert.match(ring,/id="arc"[^>]*visibility="visible"/);assert.match(ring,/id="focus-overtime-ring"[^>]*visibility="hidden"/);
  const done=a.run('focusRingMarkup({duration:15,remaining:0,end:null})');
- assert.match(done,/id="arc"[^>]*stroke-dasharray="none" visibility="visible"/);
+ assert.match(done,/id="arc" d="[^"]+ Z"[^>]*visibility="visible"/);
  assert.match(done,/id="focus-ring-track"[^>]*visibility="hidden"/);
  const extra=a.run('focusRingMarkup({duration:15,remaining:-300,end:null})');
- assert.match(extra,/id="focus-overtime-ring"[^>]*visibility="visible"/);
- assert.match(a.run('focusRingMarkup({duration:15,remaining:-900,end:null})'),/id="focus-overtime-ring"[^>]*stroke-dasharray="none" visibility="visible"/);
+ assert.match(extra,/id="focus-overtime-ring"[^>]*visibility="visible"/);assert.doesNotMatch(extra,/id="focus-overtime-ring" d="[^"]+ Z"/);
+ assert.match(a.run('focusRingMarkup({duration:15,remaining:-900,end:null})'),/id="focus-overtime-ring" d="[^"]+ Z"[^>]*visibility="visible"/);
  assert.equal((extra.match(/id="focus-overtime-ring"/g)||[]).length,1);
+});
+test('focus ring progress is exactly one contiguous prefix by measured distance and never closes early',()=>{
+ const a=app(),points=d=>Array.from(d.matchAll(/[ML](-?[0-9.]+) (-?[0-9.]+)/g),m=>[Number(m[1]),Number(m[2])]),len=pts=>pts.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]),0);
+ for(const index of [2,3]){
+  const full=a.run('focusRingPaths['+index+']'),all=points(full),total=len(all);
+  for(const p of [0,1/10800,.01,.25,.5,.75,.99,1-1/10800,1]){
+   const d=a.run('focusRingPartial('+index+','+p+')'),curr=points(d);
+   assert.equal((d.match(/M/g)||[]).length,1);assert.equal(d.endsWith(' Z'),p===1);
+   assert.deepEqual(curr[0],all[0]);
+   for(let i=0;i<curr.length-1;i++)assert.deepEqual(curr[i],all[i]);
+   assert.ok(Math.abs(len(curr)/total-p)<.000003,'incorrect progress '+p);
+   if(p>0&&p<1)assert.notDeepEqual(curr.at(-1),all[0]);
+  }
+ }
+ const updates={};for(const id of ['arc','focus-ring-track','focus-overtime-ring']){updates[id]={};a.context.document.getElementById(id).setAttribute=(key,value)=>updates[id][key]=value}
+ a.run('focusPaintRings({main:.25,extra:0})');assert.equal(updates.arc.d,a.run('focusRingPartial(2,.25)'));assert.equal(updates['focus-overtime-ring'].visibility,'hidden');assert.equal(updates['focus-ring-track'].visibility,'visible');
+ a.run('focusPaintRings({main:1,extra:.25})');assert.equal(updates.arc.d,a.run('focusRingPaths[2]'));assert.equal(updates['focus-overtime-ring'].d,a.run('focusRingPartial(3,.25)'));assert.equal(updates['focus-ring-track'].visibility,'hidden');
 });
 test('focus year rings freeze on pause and retain progress when switching immersion',()=>{
  const a=app();a.run("state.timer.duration=25;state.timer.remaining=900;state.timer.end=null;state.timer.sessionStartedAt=Date.now()-600000;state.timer.noteDraft='年轮'");
@@ -5782,7 +5799,7 @@ test('normal focus confirmation preserves paused timer and form after primary wr
  assert.equal(a.run('state.tomatoHalfUnits'),before.tomatoHalfUnits+2);
  assert.equal(vibrations,1);
  assert.match(a.run("el('toast').innerHTML"),/专注完成/);
- assert.match(a.run("el('modal').innerHTML"),/本轮专注已记录/);
+ assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('state.log[0].notePending'),false);
  const persisted=JSON.parse(a.storage.get('lifequest-v1'));assert.equal(persisted.log.length,1);assert.equal(persisted.log[0].id,a.run('state.log[0].id'));assert.equal(persisted.focusMinutes,before.focusMinutes+25);
 });
 test('corrected journey focus rolls back all rewards, EP and growth on failed save and reuses confirmation input',()=>{
@@ -5980,7 +5997,7 @@ test('early and goal focus completion route uses recorded time and never auto co
   const before=a.run('state.focusMinutes');a.run(submit);a.run(submit);
   assert.equal(a.run('state.focusMinutes'),before+count);assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);assert.equal(a.run('done(state.tasks[0])'),false);
   if(checked){assert.match(a.run("el('modal').innerHTML"),/完成任务/);assert.equal(a.run('completionDurationDefaults(state.tasks[0],date()).minutes'),count)}
-  else assert.match(a.run("el('modal').innerHTML"),/专注记录/);
+  else {assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('state.log[0].notePending'),false);}
  }
 });
 test('unknown effective duration does not silently use planned minutes when completing from focus',()=>{
@@ -6395,4 +6412,26 @@ test('permanent behavior deletion requires confirmation, retains modal and data 
  a.context.localStorage.setItem=setter;assert.equal(a.run("behaviorToggleArchive('water')"),true);
  a.run("behaviorArchive()");assert.match(a.run("el('modal').innerHTML"),/behaviorDelete\('water',true\)/);
  assert.equal(a.run("behaviorDelete('water',true)"),true);assert.equal(a.run("state.behaviors.length"),0);assert.match(a.run("el('modal').innerHTML"),/暂无归档行为/);
+});
+
+test('focus settlement mood maps explicit reasons, permits edits and retains same-reason choice',()=>{
+ const a=app();
+ assert.deepEqual(a.json("['distracted','rest','done','interrupt','actual','correct'].map(focusEndMoodDefault)"),['分心','疲惫','','','','']);
+ a.run("var mood={value:'',dataset:{}},buttons=['心流','专注','分心','疲惫'].map(v=>({dataset:{mood:v},setAttribute(k,v){this[k]=v}})),form={elements:{mood},querySelectorAll:()=>buttons};focusEndMoodSync(form,'distracted')");
+ assert.equal(a.run('mood.value'),'分心');assert.equal(a.run("buttons[2]['aria-pressed']"),'true');
+ a.run("mood.value='专注';focusEndMoodSync(form,'distracted')");assert.equal(a.run('mood.value'),'专注');
+ a.run("focusEndMoodSync(form,'rest')");assert.equal(a.run('mood.value'),'疲惫');
+ a.run("focusEndMoodSync(form,'interrupt')");assert.equal(a.run('mood.value'),'');
+ a.run("mood.value='心流';focusEndMoodSync(form,'done')");assert.equal(a.run('mood.value'),'心流');
+});
+test('single focus settlement saves mood note and optional journey quantity atomically without opening a second record form',()=>{
+ const a=app();a.run("state.log=[];state.tasks=[];state.timer.duration=25;state.timer.remaining=300;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1200000;state.timer.task='';state.timer.journeyId=state.journeys[0].id;state.journeys[0].goalType='completion';state.journeys[0].total=10;state.timer.noteDraft='已有草稿';save();focusEndForm()");
+ const modal=a.run("el('modal').innerHTML"),before=a.json('state'),raw=a.storage.get('lifequest-v1');
+ assert.match(modal,/专注状态/);assert.match(modal,/专注随记/);assert.match(modal,/已有草稿/);assert.match(modal,/name="quantity"/);
+ a.context.FormData=class{get(k){return k==='reason'?'rest':null}};
+ const submit="el('focusend').onsubmit({preventDefault(){},target:{elements:{mood:{value:'专注'},note:{value:'改写的随记'},quantity:{value:'2'}}}})";
+ a.context.localStorage.setItem=()=>{throw Error('quota')};a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);
+ assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].focusMood'),'专注');assert.equal(a.run('state.log[0].note'),'改写的随记');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.journeys[0].records.at(-1).quantity'),2);assert.equal(a.run("el('modal').innerHTML"),'');
+ a.run('focusNoteForm(state.log[0].id)');assert.match(a.run("el('modal').innerHTML"),/改写的随记/);assert.match(a.run("el('modal').innerHTML"),/name="mood" value="专注"/);
 });
