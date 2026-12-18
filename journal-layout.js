@@ -53,7 +53,7 @@ function journeyWeekRecordCard(p,r,back){
  const ref=behavior?recordTraceRef('behavior',r.sourceId,r.behaviorId):
   log?recordTraceRef(logType,logId):
   !logType&&!r.sourceId?recordTraceRef('journey',r.id,p.id):null;
- const source=({task:'完成任务',energy_event:'能量实践',focus:'专注'})[logType]||(r.sourceType==='behavior'?'手动行为':'手动投入');
+ const source=({task:'完成任务',energy_event:'能量事件',focus:'专注'})[logType]||(r.sourceType==='behavior'?'手动行为':'手动投入');
  const title=behavior?.name||(log?.type==='focus'?focusRecordTitle(log):log?.text)||p.name;
  const duration=r.minutes>0?journeyWeekDuration(r.minutes):'';
  const quantity=journeyLinkUnit(p)==='quantity'&&r.quantity>0?jf(r.quantity)+' '+p.unit:'';
