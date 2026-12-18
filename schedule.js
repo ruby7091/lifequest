@@ -104,7 +104,8 @@ function todayPendingContent(due,flex,other){
  // Promote unfinished daily repeats after deadline reminders; preserve the order of all other rows.
  const daily=[],rest=[];for(const t of other)(t.repeat==='daily'&&!done(t)?daily:rest).push(t);
  const rows=[...due.map(t=>flexibleIds.has(t.id)?compactFlexibleRow(t,false,true):deadlineRow(t)),...[...daily,...rest].map(t=>compactFlexibleRow(t))];
- const groups=openTaskGroups();return '<div class="today-pending-list">'+(groups.length?'<div class="task-group-section"><strong>进行中的项目</strong>'+groups.map(taskGroupRow).join('')+'</div>':'')+(rows.length?'<div class="agenda-list">'+rows.join('')+'</div>':groups.length?'':'<p class="agenda-empty">今天暂无任务。</p>')+'</div>';
+ const groups=openTaskGroups(),rowTitle=due.length?(other.length?'截止与灵活任务':'截止提醒'):'灵活任务';
+ return '<div class="today-pending-list">'+(groups.length?'<div class="task-group-section"><strong class="pending-section-title">进行中的项目</strong>'+groups.map(taskGroupRow).join('')+'</div>':'')+(rows.length?(groups.length?'<strong class="pending-section-title">'+rowTitle+'</strong>':'')+'<div class="agenda-list">'+rows.join('')+'</div>':groups.length?'':'<p class="agenda-empty">今天暂无任务。</p>')+'</div>';
 }
 function todayPending(){
  todayPendingDay=todayPendingDay===date()?'':date();render();
