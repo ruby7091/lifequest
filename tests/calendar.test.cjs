@@ -6312,3 +6312,54 @@ test('optional daily behavior reference uses actual counts only, preserves weekl
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);assert.equal(a.run("behaviorById('water').dailyReference"),5);assert.match(a.run("behaviorCard(behaviorById('water'))"),/今日 4\/5 次/);
  a.run("behaviorForm('water');form.elements.dailyReference.value=''");a.run(submit);assert.equal(a.run("behaviorById('water').dailyReference"),undefined);assert.doesNotMatch(a.run("behaviorCard(behaviorById('water'))"),/今日 [0-9]+\//);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log,state.behaviors[0].rules]'),before);
 });
+
+test('compact behavior entry shows only primary metric, reference and optional details; edit exposes deletion',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'water',name:'喝水',dailyReference:7,rules:[brule({from:bweek(day),metric:'count'})]};state.behaviors=[b];behaviorAdd(b.id,{count:4});behaviorRecordForm(b.id)");
+ let html=a.run("el('modal').innerHTML");
+ assert.match(html,/sheet behavior-entry-sheet/);
+ assert.match(html,/data-entry-primary><div[^>]*data-entry-metric="count"/);
+ assert.match(html,/今日 4\/7 次 已记录/);
+ assert.match(html,/<details class="behavior-entry-more" >/);
+ assert.match(html,/减少一次/);assert.match(html,/增加一次/);
+ assert.match(html,/data-entry-extras><div[^>]*data-entry-metric="minutes"/);
+ assert.doesNotMatch(html,/class="primary full"/);
+ assert.doesNotMatch(html,/删除记录/);
+ a.run("var form={elements:{count:{value:'1'}}};behaviorRecordStep(form,-1)");assert.equal(a.run('form.elements.count.value'),1);
+ a.run("behaviorRecordStep(form,1)");assert.equal(a.run('form.elements.count.value'),2);
+ a.run("form.elements.count.value='10000';behaviorRecordStep(form,1)");assert.equal(a.run('form.elements.count.value'),10000);
+ a.run("behaviorRecordForm(b.id,b.entries[0].id)");html=a.run("el('modal').innerHTML");assert.match(html,/behaviorDeleteFromForm/);
+ a.run("b.rules=[brule({from:bweek(day),metric:'minutes'})];behaviorRecordForm(b.id)");html=a.run("el('modal').innerHTML");
+ assert.match(html,/data-entry-primary><div[^>]*data-entry-metric="minutes"/);assert.doesNotMatch(html,/今日 4\/7/);
+ a.run("b.rules=[brule({from:bweek(day),metric:'quantity'})];behaviorRecordForm(b.id)");html=a.run("el('modal').innerHTML");assert.match(html,/data-entry-primary><div[^>]*data-entry-metric="quantity"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.behavior-entry-actions>button\{width:auto;min-height:36px;height:36px/);
+ assert.match(css,/\.behavior-history-delete\.ghost\{[^}]*width:36px;height:36px/);
+});
+test('behavior history groups days, hides zero secondary metrics, keeps locked and linked records read-only',()=>{
+ const a=app();
+ a.run("var day=date(),y=addPlanDays(day,-1),old=addPlanDays(day,-8),b={...bdefault(),id:'water',name:'喝水',created:old,dailyReference:7,rules:[brule({from:bweek(old),metric:'count'})]};state.behaviors=[b];state.log=[];behaviorAdd(b.id,{count:2});behaviorAdd(b.id,{count:2});behaviorAdd(b.id,{day:y,count:3});behaviorAdd(b.id,{day:old});b.reviews=[{week:bweek(old),linked:[]}];behaviorHistory(b.id,7,'detail')");
+ let h=a.run("el('modal').innerHTML");
+ assert.match(h,/sheet behavior-history-sheet/);assert.match(h,/今天<\/strong><small>4\/7 次/);assert.match(h,/昨天<\/strong><small>3 次/);
+ assert.equal((h.match(/data-trace-detail="behavior-day-/g)||[]).length,3);
+ assert.equal((h.match(/aria-label="删除记录"/g)||[]).length,3);
+ assert.equal((h.match(/aria-label="编辑记录"/g)||[]).length,3);
+ assert.match(h,/已结算/);assert.doesNotMatch(h,/0 分钟|0 个/);assert.match(h,/behavior-history-day[^>]+ open/);
+ const action=Number(h.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+action+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑 · 喝水/);
+ a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/记录明细/);
+ a.run("var linked={id:'linked',day,count:1,minutes:0,quantity:0,linked:true,title:'自动记录',source:'任务'}");
+ h=a.run("behaviorHistoryDetail(b,[linked],7,'detail',30)");assert.match(h,/随原记录更新/);assert.doesNotMatch(h,/behaviorDeleteEntry|编辑记录/);
+});
+test('behavior deletion through history and edit is transactional, updates daily totals and linked EP, preserves window on cancellation or failure',()=>{
+ const a=app();
+ a.run("var d=date(),b={...bdefault(),id:'water',name:'喝水',dailyReference:7};state.behaviors=[b];state.log=[];behaviorAdd(b.id,{count:3,energy:2});behaviorAdd(b.id,{count:1});var eid=b.entries[0].id,other=b.entries[1].id;behaviorHistory(b.id,7,'detail')");
+ const raw=a.storage.get('lifequest-v1'),prior=a.json('state'),modal=a.run("el('modal').innerHTML"),save=a.context.localStorage.setItem;
+ a.context.confirm=()=>false;assert.equal(a.run("behaviorDeleteEntry('water',eid,7,'detail')"),false);assert.deepEqual(a.json('state'),prior);
+ a.context.confirm=()=>true;a.context.localStorage.setItem=()=>{throw Error('quota')};
+ assert.equal(a.run("behaviorDeleteEntry('water',eid,7,'detail')"),false);assert.equal(a.run("el('modal').innerHTML"),modal);assert.deepEqual(a.json('state'),prior);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=save;assert.equal(a.run("behaviorDeleteEntry('water',eid,7,'detail')"),true);
+ assert.match(a.run("el('modal').innerHTML"),/1\/7 次/);assert.equal(a.run('state.log.length'),0);
+ a.run("behaviorRecordForm('water',other)");const edit=a.run("el('modal').innerHTML");
+ a.context.localStorage.setItem=()=>{throw Error('quota')};assert.equal(a.run("behaviorDeleteFromForm('water',other)"),false);assert.equal(a.run("el('modal').innerHTML"),edit);
+ a.context.localStorage.setItem=save;assert.equal(a.run("behaviorDeleteFromForm('water',other)"),true);assert.equal(a.run("behaviorById('water').entries.length"),0);assert.equal(a.run("behaviorDailyProgress(behaviorById('water'))"),'今日 0/7 次');
+});
