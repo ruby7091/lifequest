@@ -1145,9 +1145,12 @@ function restoreDeletedTask(id,fromArchive=false){
  if(state.tasks.some(x=>x.id===id||t.calendarKey&&x.calendarKey===t.calendarKey||t.reminderKey&&x.reminderKey===t.reminderKey)){toast('已有相同任务，无法重复恢复。');return false}
  const tasks=state.tasks.slice();tasks.splice(Math.min(e.index,tasks.length),0,t);
  if(!validTaskGroups({tasks})){toast('任务的项目归属已变化，请先调整相关任务后再恢复。');return false}
- state.tasks=tasks;state.deletedTasks=state.deletedTasks.filter(x=>x!==e);rememberTags(t.tags);
- if(!save())return false;
- render();if(fromArchive)recentDeletedTasksView();toast(isTaskGroup(t)?'项目已恢复':'任务已恢复');return true;
+ const before=JSON.stringify(state);state.tasks=tasks;state.deletedTasks=state.deletedTasks.filter(x=>x!==e);rememberTags(t.tags);
+ // A restored unfinished task must not remain hidden inside a closed project.
+ const project=isTaskGroup(t)?t:taskParent(t),reopened=!!project&&done(project)&&taskGroupChildren(project).some(child=>!done(child));
+ if(reopened)project.done='';
+ if(!saveStateOrRollback(before))return false;
+ render();if(fromArchive)recentDeletedTasksView();toast(reopened?'已恢复，项目已重新打开':isTaskGroup(t)?'项目已恢复':'任务已恢复');return true;
 }
 function recentDeletedTasksView(){
  if(!validDeletedTasks(state)){modal('最近删除','<p class="muted">最近删除数据存在冲突，请先导出备份。</p>');return}
