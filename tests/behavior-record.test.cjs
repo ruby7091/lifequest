@@ -10,13 +10,13 @@ function fixture(){
 test('record form prioritizes its main metric and preserves optional fields',()=>{
  const a=fixture();a.run("behaviorRecordForm('water')");let html=a.events.at(-1).html;
  assert.match(html,/data-entry-main><div class="behavior-entry-metric" data-entry-metric="count"/);
- assert.match(html,/增加一次/);assert.match(html,/其他记录指标/);assert.match(html,/能量与备注/);assert.match(html,/关联长期旅程/);assert.doesNotMatch(html,/删除此记录/);
+ assert.match(html,/增加一次/);assert.match(html,/其他记录指标/);assert.match(html,/能量与备注/);assert.match(html,/关联长期旅程/);assert.doesNotMatch(html,/class="ghost behavior-entry-delete"/);
  a.b.rules[0].metric='minutes';a.run("behaviorRecordForm('water')");html=a.events.at(-1).html;
  assert.match(html,/data-entry-main><div class="behavior-entry-metric" data-entry-metric="minutes"/);
  assert.match(html,/name="minutes"[^>]*min="1"[^>]*required/);
  a.b.rules[0].metric='quantity';a.run("behaviorRecordForm('water','first')");html=a.events.at(-1).html;
  assert.match(html,/data-entry-main><div class="behavior-entry-metric" data-entry-metric="quantity"/);
- assert.match(html,/name="quantity"[^>]*min="0.01"[^>]*required/);assert.match(html,/删除此记录/);
+ assert.match(html,/name="quantity"[^>]*min="0.01"[^>]*required/);assert.match(html,/class="ghost behavior-entry-delete"/);
 });
 test('grouped details expose delete only on editable manual originals and support older rows',()=>{
  const a=fixture();a.b.entries.push({id:'linked',day:'2026-12-18',title:'关联活动',linked:true,count:1,source:'任务'},{id:'locked',day:'2026-12-10',count:1});
