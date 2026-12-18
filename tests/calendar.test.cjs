@@ -6218,3 +6218,28 @@ test('home task board promotes unfinished daily repeats after deadlines without 
  a.run("state.tasks.find(t=>t.id==='dailyfirst').done=d");h=a.run('todayPendingSummary()');
  assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日乙','普通甲','已完成日常','每日甲','普通乙','每周活动']);
 });
+
+test('ordinary daily task scheduling preserves original plan and open form on save failure, then retries',()=>{
+ const a=app();a.run("state.tasks=[{id:'read',...quickTaskDraft('测试阅读',20,'daily'),done:''}];save();openTaskScheduling('read')");
+ const prior=a.json('state'),modal=a.run("el('modal').innerHTML"),raw=a.storage.get('lifequest-v1'),set=a.context.localStorage.setItem;
+ a.context.localStorage.setItem=(key,value)=>{if(key==='lifequest-v1')throw Error('quota');a.storage.set(key,value)};
+ assert.equal(a.run("saveTaskSchedule('read','10:00',20)"),false);assert.deepEqual(a.json('state'),prior);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=set;
+ assert.equal(a.run("saveTaskSchedule('read','10:00',20)"),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).tasks[0].occurrenceTimes[a.run('date()')],'10:00');
+});
+test('daily journey edit keeps prior boundary and form when storage fails, then saves retry',()=>{
+ const a=app();a.run("var d=date();Date.now=()=>+new Date(d+'T17:00:00');setJourneyBoundary(d,'07:00');journeyBoundaryForm(d)");
+ const modal=a.run("el('modal').innerHTML"),raw=a.storage.get('lifequest-v1'),set=a.context.localStorage.setItem;
+ a.context.localStorage.setItem=(key,value)=>{if(key==='lifequest-v1')throw Error('quota');a.storage.set(key,value)};
+ assert.equal(a.run("setJourneyBoundary(d,'07:30','',false,'备注')"),false);assert.equal(a.run('dailyJourney(d).wake'),'07:00');assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=set;
+ assert.equal(a.run("setJourneyBoundary(d,'07:30','',false,'备注')"),true);assert.equal(a.run('dailyJourney(d).wake'),'07:30');assert.equal(a.run('dailyJourney(d).note'),'备注');
+});
+test('occurrence editor retry writes a live task, not a stale reference after rollback',()=>{
+ const a=app();a.run("state.tasks=[{id:'read',...quickTaskDraft('测试阅读',20,'daily'),done:''}];save();openOccurrenceScheduling('read',date())");
+ const set=a.context.localStorage.setItem,submit=()=>a.context.document.getElementById('occurrence-schedule').onsubmit({preventDefault(){},target:{elements:{start:{value:'10:00'}}}});
+ a.context.localStorage.setItem=(key,value)=>{if(key==='lifequest-v1')throw Error('quota');a.storage.set(key,value)};
+ submit();assert.equal(a.run("state.tasks[0].occurrenceTimes?.[date()]"),undefined);assert.match(a.run("el('modal').innerHTML"),/调整本次安排/);
+ a.context.localStorage.setItem=set;submit();
+ assert.equal(JSON.parse(a.storage.get('lifequest-v1')).tasks[0].occurrenceTimes[a.run('date()')],'10:00');
+});
