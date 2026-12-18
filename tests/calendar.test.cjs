@@ -5977,6 +5977,15 @@ test('restore reconnects children without stealing them from a new parent',()=>{
 });
 
 
+test('pending task completion offers explicit cancellation and preserves settled focus',()=>{
+ const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:''}];state.log=[];state.timer.task='readtask';state.timer.journeyId='';state.timer.duration=30;state.timer.remaining=0;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1800000;focusGoalEndForm()");
+ a.run("el('focusgoalend').onsubmit({preventDefault(){},target:{elements:{finishTask:{checked:true,disabled:false},overtimeChoice:{value:'actual'}}}})");
+ assert.match(a.run("el('modal').innerHTML"),/type="button" class="ghost full" onclick="closeModal\(\)">撤销完成/);
+ assert.equal(a.run('state.log.filter(l=>l.type==="focus").length'),1);
+ const before=a.json('state');a.run('closeModal()');assert.deepEqual(a.json('state'),before);assert.equal(a.run('done(state.tasks[0])'),false);
+ assert.equal(a.run('state.log.filter(l=>l.type==="task").length'),0);
+});
+
 test('linked focus end keeps task completion opt-in across reasons and goal settlement',()=>{
  const a=app();a.run("state.tasks=[{...quickTaskDraft('阅读',45),id:'readfocus',done:''}];state.timer.task='readfocus';state.timer.journeyId='';state.timer.duration=45;state.timer.remaining=780;state.timer.end=null;state.timer.sessionPausedAt=Date.now();state.timer.sessionStartedAt=state.timer.sessionPausedAt-1920000;focusEndForm()");
  const early=a.run("el('modal').innerHTML");
