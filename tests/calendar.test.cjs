@@ -5729,7 +5729,7 @@ test('task management and inbox share readable compact task type and spacing',()
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),block=css.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
  assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-title strong,[^{]*\{font-size:16px;font-weight:600;line-height:1\.3;letter-spacing:0\}/);
  assert.match(block,/\.management-task-list \.agenda-flex-row\.compact-flexible \.agenda-meta,[^{]*\{font-size:13px;line-height:1\.3;margin-top:0\}/);
- assert.match(block,/\.task-group-child-name\{gap:2px\}/);
+ assert.match(block,/\.task-group-detail \.agenda-meta\{font-size:13px;line-height:1\.3;margin-top:0\}/);
  a.run("state.tasks=[{id:'read',...quickTaskDraft('阅读',5),planInbox:true,done:''}]");
  for(const expr of ["managementTaskRow(state.tasks[0],{inbox:true})","homeInbox()"]){
   const html=a.run(expr);assert.match(html,/management-task-row/);assert.match(html,/阅读/);assert.match(html,/5 分钟/);assert.match(html,/agenda-schedule/);assert.match(html,/agenda-check/);
@@ -5740,8 +5740,8 @@ test('task management and inbox share readable compact task type and spacing',()
 test('parent and child task typography preserves hierarchy and avoids iOS input zoom',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const block=html.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
- assert.match(block,/\.task-group-heading strong\{font-size:16px;font-weight:600;/);
- assert.match(block,/\.task-group-child-name strong\{font-size:15px;font-weight:400;/);
+ assert.match(block,/\.task-group-heading \.task-group-name-line strong\{font-size:16px;font-weight:600;/);
+ assert.match(html,/\.agenda-flex-row\.compact-flexible \.agenda-title strong\{font-size:16px;font-weight:600;/);
  assert.match(html,/\.task-subtask-draft-row input\{[^}]*font-size:16px\}/);
  const viewport=html.match(/<meta name="viewport" content="([^"]+)"/);
  assert.ok(viewport);
@@ -6005,27 +6005,64 @@ test('fresh install starts without personal tasks, journeys, name suggestions or
  const restored=app(old).json('state');assert.deepEqual(restored.tasks,old.tasks);assert.deepEqual(restored.journeys,old.journeys);assert.deepEqual(restored.matchRules,old.matchRules);
 });
 
-test('parent task list and detail retain progress, editability and compact controls',()=>{
- const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('测试项目',null),done:'',repeat:'once',planInbox:true,deadline:'2026-12-22',subtaskIds:['c']},{id:'c',...quickTaskDraft('准备资料',15),done:'',repeat:'once',planInbox:true}]");
+test('parent task row and detail reuse ordinary task controls, separate editor and quick focus',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('测试项目',null),cat:0,rewardType:'work',done:'',repeat:'once',planInbox:true,deadline:'2026-12-22',subtaskIds:['c','u']},{id:'c',...quickTaskDraft('准备资料',15),cat:0,rewardType:'work',done:'',repeat:'once',planInbox:false,planDay:date(),planTime:''},{id:'u',...quickTaskDraft('未安排子项',null),cat:0,rewardType:'work',done:'',repeat:'once',planInbox:true,planDay:'',planTime:''}]");
  const row=a.run("taskGroupRow(state.tasks[0])"),before=a.json('[state.tasks,state.log,state.coins,state.xp]');
- assert.match(row,/task-group-card/);assert.match(row,/taskGroupForm\('p'\)/);assert.match(row,/累计投入/);assert.match(row,/0\/1/);assert.match(row,/role="progressbar"/);
+ assert.match(row,/agenda-flex-row compact-flexible task-group-card/);assert.match(row,/agenda-flex-icon/);assert.match(row,/taskGroupForm\('p'\)/);assert.match(row,/累计投入/);assert.match(row,/0\/2/);assert.match(row,/role="progressbar"/);
+ assert.match(row,/class="pending-due-text"/);assert.doesNotMatch(row,/taskFocusEntry|agenda-check/);
  a.run("taskGroupForm('p')");const detail=a.run("el('modal').innerHTML");
- assert.match(detail,/class="task-group-detail"/);assert.match(detail,/repeat-date-control task-group-date-control/);assert.match(detail,/data-repeat-date-value aria-hidden="true">2026-12-22/);
- assert.match(detail,/name="deadline" aria-label="截止日期" value="2026-12-22" oninput="syncRepeatStartDate\(this\)"/);
- assert.match(detail,/task-group-check-mark/);assert.match(detail,/aria-label="完成子任务"/);assert.match(detail,/task-group-detail-actions/);assert.match(detail,/确认结项/);assert.match(detail,/删除父任务/);
+ assert.match(detail,/task-group-detail-sheet/);assert.match(detail,/task-group-title-icon/);assert.match(detail,/taskGroupEditForm\('p'\)/);assert.doesNotMatch(detail,/id="task-group-edit"/);
+ assert.match(detail,/agenda-flex-row compact-flexible task-group-child/);assert.match(detail,/agenda-check/);assert.match(detail,/agenda-focus-shortcut/);assert.match(detail,/taskFocusEntry\('c'\)/);assert.doesNotMatch(detail,/taskFocusEntry\('u'\)/);
+ assert.match(detail,/openTaskGroupChildScheduling\('p','c'\)/);assert.match(detail,/openTaskGroupChildScheduling\('p','u'\)/);assert.match(detail,/taskGroupForm\('p',true\)/);assert.doesNotMatch(detail,/aria-label="上移"/);assert.match(detail,/确认结项/);assert.match(detail,/删除父任务/);
+ a.run("taskGroupForm('p',true)");const sorting=a.run("el('modal').innerHTML");assert.match(sorting,/完成排序/);assert.match(sorting,/aria-label="上移"/);assert.doesNotMatch(sorting,/openTaskGroupChildScheduling/);
+ a.run("taskGroupEditForm('p')");const editor=a.run("el('modal').innerHTML");assert.match(editor,/repeat-date-control task-group-date-control/);assert.match(editor,/data-repeat-date-value aria-hidden="true">2026-12-22/);assert.match(editor,/name="cat"/);assert.match(editor,/name="rewardType"/);assert.doesNotMatch(editor,/name="minutes"|name="repeat"|name="coins"/);
  assert.deepEqual(a.json('[state.tasks,state.log,state.coins,state.xp]'),before);
- a.run("el('task-group-edit').onsubmit({preventDefault(){},target:{elements:{name:{value:'修改项目'},deadline:{value:'2026-12-23'}}}})");
- assert.deepEqual(a.json('[state.tasks[0].name,state.tasks[0].deadline,state.tasks[0].subtaskIds]'),['修改项目','2026-12-23',['c']]);
+ a.run("el('task-group-edit').onsubmit({preventDefault(){},target:{elements:{name:{value:'修改项目'},deadline:{value:'2026-12-23'},cat:{value:'3'},rewardType:{value:'sport'}}}})");
+ assert.deepEqual(a.json('[state.tasks[0].name,state.tasks[0].deadline,state.tasks[0].subtaskIds]'),['修改项目','2026-12-23',['c','u']]);
+ assert.deepEqual(a.json('state.tasks.map(t=>[t.cat,t.rewardType])'),[[3,'sport'],[3,'sport'],[3,'sport']]);
  assert.deepEqual(a.json('[state.log,state.coins,state.xp]'),before.slice(1));
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(css,/\.task-group-card\{position:relative;min-width:0;padding:7px 12px 9px/);
- assert.match(css,/\.task-group-heading\{[^}]*min-height:0/);
+ assert.match(css,/\.task-group-card\{position:relative;min-width:0;padding:2px 0;border-bottom:1px solid var\(--line\)/);
  assert.match(css,/\.task-group-card>\.task-group-heading::after\{[^}]*position:absolute;inset:0/);
- assert.match(css,/\.task-group-card \.task-group-track\{height:4px\}/);
- assert.match(css,/#task-group-edit \.field>input\[type=text\],#task-group-edit \.task-group-date-control\{[^}]*height:44px;min-height:44px;max-height:44px/);
- assert.match(css,/\.task-group-detail-actions\{display:grid;gap:7px\}/);
+ assert.match(css,/\.task-group-heading \.pending-due-text,[^{]*\{color:#9b4545\}/);
+ assert.match(css,/\.task-group-progress\{display:grid;grid-template-columns:max-content minmax\(12px,1fr\) max-content/);
  assert.match(css,/#task-group-edit\{display:grid;grid-template-columns:minmax\(0,1\.15fr\) minmax\(132px,1fr\)/);
  assert.match(css,/#task-group-edit \.field\{[^}]*grid-template-rows:auto 44px/);
- assert.match(css,/#task-group-edit \.task-group-save\{grid-column:1\/-1;justify-self:end/);
- assert.match(css,/@media\(max-width:350px\)\{#task-group-edit\{grid-template-columns:minmax\(0,1fr\) minmax\(124px,1fr\)/);
+ assert.match(css,/#task-group-edit \.task-group-save\{grid-column:1\/-1/);
 });
+test('parent classification propagates only inherited unfinished children and preserves history and independent selections',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),cat:0,rewardType:'work',done:'',repeat:'once',planInbox:true,subtaskIds:['same','ind','finished']},{id:'same',...quickTaskDraft('同类',15),cat:0,rewardType:'work',done:'',repeat:'once',planInbox:true},{id:'ind',...quickTaskDraft('独立',15),cat:4,rewardType:'study',done:'',repeat:'once',planInbox:true},{id:'finished',...quickTaskDraft('结束',15),cat:0,rewardType:'work',done:date(),repeat:'once',planInbox:false}]");
+ assert.equal(a.run("taskGroupAdd('p','新增')"),true);
+ assert.deepEqual(a.json("state.tasks.at(-1) && [state.tasks.at(-1).cat,state.tasks.at(-1).rewardType,state.tasks.at(-1).inheritParentCat,state.tasks.at(-1).inheritParentRewardType]"),[0,'work',true,true]);
+ const before=a.json('[state.log,state.coins,state.xp,state.completions]');
+ assert.equal(a.run("taskGroupUpdate('p',{name:'项目',deadline:'',cat:3,rewardType:'sport'})"),true);
+ assert.deepEqual(a.json('state.tasks.slice(0,4).map(t=>[t.cat,t.rewardType])'),[[3,'sport'],[3,'sport'],[4,'study'],[0,'work']]);
+ assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),before);
+ a.run("var child=state.tasks[1],custom={cat:3,rewardType:'sport'};taskGroupClassificationDraft(child,{elements:{cat:{selectedOptions:[{hasAttribute:()=>false}]},rewardType:{selectedOptions:[{hasAttribute:()=>true}]}}},custom);Object.assign(child,custom)");
+ assert.deepEqual(a.json('[state.tasks[1].inheritParentCat,state.tasks[1].inheritParentRewardType]'),[false,true]);
+ assert.equal(a.run("taskGroupUpdate('p',{name:'项目',deadline:'',cat:2,rewardType:'rest'})"),true);
+ assert.deepEqual(a.json('[state.tasks[1].cat,state.tasks[1].rewardType]'),[3,'rest']);
+ a.run("var restoredDraft={cat:2,rewardType:'rest'};taskGroupClassificationDraft(state.tasks[1],{elements:{cat:{selectedOptions:[{hasAttribute:()=>true}]},rewardType:{selectedOptions:[{hasAttribute:()=>true}]}}},restoredDraft);Object.assign(state.tasks[1],restoredDraft)");
+ assert.equal(a.run("taskGroupUpdate('p',{name:'项目',deadline:'',cat:1,rewardType:''})"),true);
+ assert.deepEqual(a.json('[state.tasks[1].cat,state.tasks[1].rewardType,state.tasks[1].inheritParentCat]'),[1,'',true]);
+ const restored=app(a.json('state'));assert.equal(restored.run('valid(state)'),true);assert.equal(restored.run("taskGroupInherits(state.tasks[1],state.tasks[0],'cat')"),true);
+ const html=restored.run("taskGroupElementOptions(state.tasks[1])");assert.match(html,/data-group-inherit value="1" selected/);assert.match(restored.run("rewardTypeField(state.tasks[1])"),/data-group-inherit value="" selected/);
+ assert.deepEqual(restored.json('[state.log,state.coins,state.xp,state.completions]'),before);
+});
+test('child quick scheduling supports today and future timeline with no duplicate task or settlement',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('子项',15),done:'',repeat:'once',planInbox:true,planDay:'',planTime:''}];var future=addPlanDays(date(),2),past=addPlanDays(date(),-1)");
+ const before=a.json('[state.log,state.coins,state.xp,state.completions]');
+ assert.equal(a.run("openTaskGroupChildScheduling('p','c')"),true);let html=a.run("el('modal').innerHTML");
+ assert.match(html,/name="day" aria-label="计划日期"/);assert.match(html,/name="start" type="time"/);assert.match(html,/name="minutes"/);
+ assert.equal(a.run("saveTaskGroupChildSchedule('p','c',past,'09:00',20)"),false);
+ assert.equal(a.run("saveTaskGroupChildSchedule('p','c',future,'09:00',20)"),true);
+ assert.deepEqual(a.json("[state.tasks.length,state.tasks[1].planDay,state.tasks[1].planTime,state.tasks[1].minutes,state.tasks[1].planInbox,state.tasks[0].subtaskIds,previewDay()]"),a.json("[2,future,'09:00',20,false,['c'],future]"));
+ assert.equal(a.run("plannedForDay(state.tasks[1],future)"),true);
+ assert.equal(a.run("saveTaskGroupChildSchedule('p','c',date(),'',null)"),true);
+ assert.equal(a.run("eligibleFocusTask(state.tasks[1])"),true);
+ assert.match(a.run("agendaTaskContent(state.tasks[1],{flex:true,groupParent:state.tasks[0]})"),/taskFocusEntry\('c'\)/);
+ assert.equal(a.run("state.tasks[0].planInbox"),true);assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),before);
+ assert.equal(a.run("saveTaskGroupChildSchedule('c','p',date(),'10:00',30)"),false);
+ a.run("state.tasks[1].done=date()");assert.equal(a.run("saveTaskGroupChildSchedule('p','c',date(),'10:00',30)"),false);
+});
+
