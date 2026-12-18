@@ -6004,3 +6004,24 @@ test('fresh install starts without personal tasks, journeys, name suggestions or
  const old=app().json('state');old.tasks[0].name='我的私有任务';old.journeys[0].name='我的私有旅程';old.matchRules[0].keywords='我的自定义规则';
  const restored=app(old).json('state');assert.deepEqual(restored.tasks,old.tasks);assert.deepEqual(restored.journeys,old.journeys);assert.deepEqual(restored.matchRules,old.matchRules);
 });
+
+test('parent task list and detail retain progress, editability and compact controls',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('测试项目',null),done:'',repeat:'once',planInbox:true,deadline:'2026-12-22',subtaskIds:['c']},{id:'c',...quickTaskDraft('准备资料',15),done:'',repeat:'once',planInbox:true}]");
+ const row=a.run("taskGroupRow(state.tasks[0])"),before=a.json('[state.tasks,state.log,state.coins,state.xp]');
+ assert.match(row,/task-group-card/);assert.match(row,/taskGroupForm\('p'\)/);assert.match(row,/累计投入/);assert.match(row,/0\/1/);assert.match(row,/role="progressbar"/);
+ a.run("taskGroupForm('p')");const detail=a.run("el('modal').innerHTML");
+ assert.match(detail,/class="task-group-detail"/);assert.match(detail,/repeat-date-control task-group-date-control/);assert.match(detail,/data-repeat-date-value aria-hidden="true">2026-12-22/);
+ assert.match(detail,/name="deadline" aria-label="截止日期" value="2026-12-22" oninput="syncRepeatStartDate\(this\)"/);
+ assert.match(detail,/task-group-check-mark/);assert.match(detail,/aria-label="完成子任务"/);assert.match(detail,/task-group-detail-actions/);assert.match(detail,/确认结项/);assert.match(detail,/删除父任务/);
+ assert.deepEqual(a.json('[state.tasks,state.log,state.coins,state.xp]'),before);
+ a.run("el('task-group-edit').onsubmit({preventDefault(){},target:{elements:{name:{value:'修改项目'},deadline:{value:'2026-12-23'}}}})");
+ assert.deepEqual(a.json('[state.tasks[0].name,state.tasks[0].deadline,state.tasks[0].subtaskIds]'),['修改项目','2026-12-23',['c']]);
+ assert.deepEqual(a.json('[state.log,state.coins,state.xp]'),before.slice(1));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.task-group-card\{position:relative;min-width:0;padding:7px 12px 9px/);
+ assert.match(css,/\.task-group-heading\{[^}]*min-height:0/);
+ assert.match(css,/\.task-group-card>\.task-group-heading::after\{[^}]*position:absolute;inset:0/);
+ assert.match(css,/\.task-group-card \.task-group-track\{height:4px\}/);
+ assert.match(css,/#task-group-edit \.field>input\[type=text\],#task-group-edit \.task-group-date-control\{[^}]*height:44px;min-height:44px;max-height:44px/);
+ assert.match(css,/\.task-group-detail-actions\{display:grid;gap:7px\}/);
+});
