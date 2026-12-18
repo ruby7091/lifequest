@@ -2886,7 +2886,7 @@ function focusUpdateCorrection(form,choice,counted){
  if(field)field.hidden=!active;if(f?.actualMinutes){f.actualMinutes.disabled=!active;f.actualMinutes.required=active}
 }
 function focusEndRewardPreview(m,distracted=false){
- return (m===undefined?'<p class="muted">请输入有效整分钟数，或选择无法确认。</p>':'<div class="flex between"><span>有效专注</span><strong>'+(m??0)+' min</strong></div><div class="flex between"><span>普通番茄</span><strong>'+tomatoIcon()+' +'+tomatoUnits(m??0)/2+'</strong></div>')+(distracted?'<div class="flex between"><span>'+poisonIcon()+' 毒番茄</span><strong class="poison-count">+1</strong></div><p class="muted">'+(m===null?'仅记录分心，不计入专注投入。':'仅按确认的有效时长结算，不额外扣除奖励。')+'</p>':m===0?'<p class="muted">不产生专注记录或奖励。</p>':'');
+ return (m===undefined?'<p class="muted">请输入有效整分钟数，或选择无法确认。</p>':'<div class="flex between"><span>有效专注</span><strong>'+(m??0)+' min</strong></div><div class="flex between"><span>普通番茄</span><strong>'+tomatoIcon()+' +'+tomatoUnits(m??0)/2+'</strong></div>')+(distracted?'<div class="flex between"><span>毒番茄</span><strong>'+poisonIcon()+' +1</strong></div><p class="muted">'+(m===null?'仅记录分心，不计入专注投入。':'仅按确认的有效时长结算，不额外扣除奖励。')+'</p>':m===0?'<p class="muted">不产生专注记录或奖励。</p>':'');
 }
 function focusEndPreview(reason,m,form){
  focusUpdateCorrection(form,reason,m);focusEndTaskReason(form,reason);focusEndMoodSync(form,reason);
