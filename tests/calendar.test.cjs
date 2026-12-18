@@ -6097,7 +6097,7 @@ test('failed last-child save never prompts closure and ordinary completion never
 });
 
 test('project wording is consistent across creation, board, editor, inheritance, and closing without data migration',()=>{
- const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('寒假讲义',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c'],cat:0,rewardType:'work'},{id:'c',...quickTaskDraft('准备资料',15),done:'',repeat:'once',planInbox:false,cat:0,rewardType:'work'}];save();todayPending()");
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('寒假讲义',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c'],cat:0,rewardType:'work',tags:['备课']},{id:'c',...quickTaskDraft('准备资料',15),done:'',repeat:'once',planInbox:false,cat:0,rewardType:'work',tags:[]}];save();todayPending()");
  const before=a.json('state'),board=a.run('todayPendingSummary()');assert.match(board,/项目 1/);assert.match(board,/进行中的项目/);
  a.run("quickTaskForm()");let html=a.run("el('modal').innerHTML");assert.match(html,/设为项目/);assert.match(html,/添加任务/);assert.doesNotMatch(html,/父任务|子任务/);
  a.run("taskGroupForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/<strong>任务<\/strong>/);assert.match(html,/添加任务/);assert.match(html,/确认结项/);assert.match(html,/删除项目/);assert.match(html,/aria-label="编辑项目"/);assert.doesNotMatch(html,/父任务|子任务/);
