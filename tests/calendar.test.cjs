@@ -5234,7 +5234,7 @@ test('task groups transfer original plan to first child, preserve reminders and 
  assert.equal(a.run("valid(state)"),true);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log]'),before);
  assert.equal(a.run("taskGroupClose('parent')"),false);assert.equal(a.run("taskGroupAdd(taskGroupChildren(state.tasks[0])[0].id,'nested')"),false);
  assert.equal(a.run("taskGroupMove('parent',state.tasks[2].id,-1)"),true);assert.equal(a.run("taskGroupChildren(state.tasks[0])[0].name"),'课程讲义');
- assert.match(a.run("todayPendingSummary()"),/进行中 1/);
+ assert.match(a.run("todayPendingSummary()"),/项目 1/);
  const restored=app(a.json('state'));assert.equal(restored.run("taskGroupChildren(state.tasks[0]).length"),2);assert.equal(restored.run("valid(state)"),true);
 });
 test('parent totals reuse activity deduplication and closing does not write ledger or rewards',()=>{
@@ -6013,7 +6013,7 @@ test('parent task row and detail reuse ordinary task controls, separate editor a
  a.run("taskGroupForm('p')");const detail=a.run("el('modal').innerHTML");
  assert.match(detail,/task-group-detail-sheet/);assert.match(detail,/task-group-title-icon/);assert.match(detail,/taskGroupEditForm\('p'\)/);assert.doesNotMatch(detail,/id="task-group-edit"/);
  assert.match(detail,/agenda-flex-row compact-flexible task-group-child/);assert.match(detail,/agenda-check/);assert.match(detail,/agenda-focus-shortcut/);assert.match(detail,/taskFocusEntry\('c'\)/);assert.doesNotMatch(detail,/taskFocusEntry\('u'\)/);
- assert.match(detail,/openTaskGroupChildScheduling\('p','c'\)/);assert.match(detail,/openTaskGroupChildScheduling\('p','u'\)/);assert.match(detail,/taskGroupForm\('p',true\)/);assert.doesNotMatch(detail,/aria-label="上移"/);assert.match(detail,/确认结项/);assert.match(detail,/删除父任务/);
+ assert.match(detail,/openTaskGroupChildScheduling\('p','c'\)/);assert.match(detail,/openTaskGroupChildScheduling\('p','u'\)/);assert.match(detail,/taskGroupForm\('p',true\)/);assert.doesNotMatch(detail,/aria-label="上移"/);assert.match(detail,/确认结项/);assert.match(detail,/删除项目/);
  a.run("taskGroupForm('p',true)");const sorting=a.run("el('modal').innerHTML");assert.match(sorting,/完成排序/);assert.match(sorting,/aria-label="上移"/);assert.doesNotMatch(sorting,/openTaskGroupChildScheduling/);
  a.run("taskGroupEditForm('p')");const editor=a.run("el('modal').innerHTML");assert.match(editor,/repeat-date-control task-group-date-control/);assert.match(editor,/data-repeat-date-value aria-hidden="true">2026-12-22/);assert.match(editor,/name="cat"/);assert.match(editor,/name="rewardType"/);assert.doesNotMatch(editor,/name="minutes"|name="repeat"|name="coins"/);
  assert.deepEqual(a.json('[state.tasks,state.log,state.coins,state.xp]'),before);
@@ -6069,7 +6069,7 @@ test('child quick scheduling supports today and future timeline with no duplicat
 
 test('child tasks are excluded from flexible lists, not from exact timeline or parent',()=>{
  const a=app();a.run("var future=addPlanDays(date(),2);state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c','u','f','t']},{id:'c',...quickTaskDraft('今日子项',15),done:'',planInbox:false,planDay:date(),planTime:''},{id:'u',...quickTaskDraft('待安排子项',null),done:'',planInbox:true},{id:'f',...quickTaskDraft('未来子项',30),done:'',planInbox:false,planDay:future,planTime:''},{id:'t',...quickTaskDraft('定时子项',20),done:'',planInbox:false,planDay:date(),planTime:'09:00'},{id:'n',...quickTaskDraft('普通事项',15),done:'',planInbox:false,planDay:date(),planTime:''},{id:'nf',...quickTaskDraft('未来普通事项',15),done:'',planInbox:false,planDay:future,planTime:''}];todayPending()");
- let html=a.run('todayPendingSummary()');assert.match(html,/灵活 1/);assert.match(html,/进行中 1/);assert.match(html,/普通事项/);assert.doesNotMatch(html,/今日子项|待安排子项|定时子项/);
+ let html=a.run('todayPendingSummary()');assert.match(html,/灵活 1/);assert.match(html,/项目 1/);assert.match(html,/普通事项/);assert.doesNotMatch(html,/今日子项|待安排子项|定时子项/);
  html=a.run('futureTimeline(future)');assert.match(html,/未来普通事项/);assert.doesNotMatch(html,/未来子项/);assert.match(a.run('timelineHome()'),/定时子项/);
  a.run("taskGroupForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/今日子项/);assert.match(html,/待安排子项/);assert.match(html,/未来子项/);assert.match(html,/定时子项/);assert.match(html,/openTaskGroupChildScheduling\('p','c'\)/);assert.match(html,/taskFocusEntry\('c'\)/);
  assert.equal(a.run("saveTaskGroupChildSchedule('p','c',future,'',15)"),true);assert.match(a.run("el('modal').innerHTML"),/今日子项/);assert.doesNotMatch(a.run('futureTimeline(future)'),/今日子项/);
@@ -6079,19 +6079,31 @@ test('child tasks are excluded from flexible lists, not from exact timeline or p
 });
 test('last successfully completed child offers explicit parent closure without extra reward or record',()=>{
  const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['a','b']},{id:'a',...quickTaskDraft('第一项',15),done:'',planInbox:false},{id:'b',...quickTaskDraft('第二项',20),done:'',planInbox:false}];state.log=[];save()");
- assert.equal(a.run("complete('a',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);
+ assert.equal(a.run("complete('a',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/项目任务已全部完成/);
  assert.equal(a.run("complete('b',{minutes:20,energy:0})"),true);
- let html=a.run("el('modal').innerHTML");assert.match(html,/所有子任务已完成/);assert.match(html,/子任务 2\/2/);assert.match(html,/确认结项/);assert.match(html,/暂不结项/);assert.equal(a.run("done(state.tasks[0])"),false);
+ let html=a.run("el('modal').innerHTML");assert.match(html,/项目任务已全部完成/);assert.match(html,/任务 2\/2/);assert.match(html,/确认结项/);assert.match(html,/暂不结项/);assert.equal(a.run("done(state.tasks[0])"),false);
  const before=a.json('[state.log,state.coins,state.xp,state.completions]');a.run("closeModal()");assert.equal(a.run("done(state.tasks[0])"),false);assert.equal(a.run("taskGroupAdd('p','追加')"),true);
  const id=a.run("state.tasks.at(-1).id");assert.equal(a.run("complete("+JSON.stringify(id)+",{minutes:10,energy:0})"),true);
- html=a.run("el('modal').innerHTML");assert.match(html,/子任务 3\/3/);const settled=a.json('[state.log,state.coins,state.xp,state.completions]');
+ html=a.run("el('modal').innerHTML");assert.match(html,/任务 3\/3/);const settled=a.json('[state.log,state.coins,state.xp,state.completions]');
  a.context.confirm=()=>{throw Error('no duplicate confirmation')};
  assert.equal(a.run("el('task-group-confirm-close').onclick()"),true);assert.equal(a.run("done(state.tasks[0])"),true);assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),settled);
  assert.equal(a.run("taskGroupClose('p',true)"),false);assert.equal(a.run('state.log.length'),before[0].length+1);assert.equal(app(a.json('state')).run('done(state.tasks[0])'),true);
 });
 test('failed last-child save never prompts closure and ordinary completion never prompts',()=>{
  const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('子项',15),done:'',planInbox:false},{id:'n',...quickTaskDraft('普通',15),done:'',planInbox:false}];save()");
- assert.equal(a.run("complete('n',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);
+ assert.equal(a.run("complete('n',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/项目任务已全部完成/);
  a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
- assert.equal(a.run("complete('c',{minutes:15,energy:0})"),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);assert.equal(a.run("done(state.tasks[0])"),false);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+ assert.equal(a.run("complete('c',{minutes:15,energy:0})"),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/项目任务已全部完成/);assert.equal(a.run("done(state.tasks[0])"),false);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+});
+
+test('project wording is consistent across creation, board, editor, inheritance, and closing without data migration',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('寒假讲义',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c'],cat:0,rewardType:'work'},{id:'c',...quickTaskDraft('准备资料',15),done:'',repeat:'once',planInbox:false,cat:0,rewardType:'work'}];save();todayPending()");
+ const before=a.json('state'),board=a.run('todayPendingSummary()');assert.match(board,/项目 1/);assert.match(board,/进行中的项目/);
+ a.run("quickTaskForm()");let html=a.run("el('modal').innerHTML");assert.match(html,/设为项目/);assert.match(html,/添加任务/);assert.doesNotMatch(html,/父任务|子任务/);
+ a.run("taskGroupForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/<strong>任务<\/strong>/);assert.match(html,/添加任务/);assert.match(html,/确认结项/);assert.match(html,/删除项目/);assert.match(html,/aria-label="编辑项目"/);assert.doesNotMatch(html,/父任务|子任务/);
+ a.run("taskGroupEditForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/编辑项目/);assert.match(html,/项目名称/);
+ a.run("taskGroupAddForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/添加任务/);assert.match(html,/任务名称/);
+ assert.match(a.run("taskGroupElementOptions(state.tasks[1])"),/继承项目/);assert.match(a.run("rewardTypeField(state.tasks[1])"),/继承项目/);
+ a.run("openTaskGroupChildScheduling('p','c')");assert.match(a.run("el('modal').innerHTML"),/仅保留在项目详情中/);
+ assert.deepEqual(a.json('state'),before);assert.deepEqual(app(before).json('state').tasks,before.tasks);
 });
