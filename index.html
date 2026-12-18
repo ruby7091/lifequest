@@ -2468,31 +2468,33 @@ small,.muted{font-size:var(--type-meta)}
 .toast .task-delete-undo{display:inline-block;margin-left:12px;padding:0 2px;min-height:24px;background:transparent;border:0;color:inherit;font-size:inherit;font-weight:700;text-decoration:underline;box-shadow:none}
 
 /* Compact behavior recording and grouped history. */
-.behavior-entry-sheet{background:var(--paper);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.behavior-entry-sheet{background:var(--paper);padding:10px 16px calc(8px + env(safe-area-inset-bottom))}
 .behavior-entry-sheet>.flex:first-child{margin-bottom:4px}
-.behavior-entry-sheet>.flex:first-child h2{font-size:18px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
-#behaviorentry{display:grid;gap:4px;min-width:0;margin:0}
+.behavior-entry-sheet>.flex:first-child h2{font-size:16px;line-height:1.4;overflow-wrap:anywhere;min-width:0}
+#behaviorentry{display:grid;gap:2px;min-width:0;margin:0}
 .behavior-entry-date{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;min-width:0;color:var(--muted)}
 .behavior-entry-date>span{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #behaviorentry input:not([type=checkbox]),#behaviorentry select,#behaviorentry textarea{font-size:16px;box-sizing:border-box;min-width:0;max-width:100%}
-#behaviorentry .behavior-entry-date input{width:145px;max-width:56%;height:44px;margin:0;padding:4px 6px;background:var(--field);border:1px solid var(--line);border-radius:8px;color:var(--ink);text-align:center;flex:none}
+#behaviorentry .behavior-entry-date input{width:136px;max-width:56%;height:34px;margin:0;padding:2px 4px;background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-align:center;flex:none}
 #behaviorentry [data-entry-date-hint]:empty{display:none}
 #behaviorentry [data-entry-date-hint]{color:#a24b41}
-.behavior-entry-main{padding:3px 0;border-bottom:1px solid var(--line)}
+.behavior-entry-main{padding:0;border-bottom:1px solid var(--line)}
 .behavior-entry-metric{display:grid;gap:5px;min-width:0}
 .behavior-entry-metric>label{font-size:13px;color:var(--muted);font-weight:500}
 .behavior-entry-number{display:flex;align-items:center;justify-content:flex-end;gap:5px;min-width:0}
 #behaviorentry .behavior-entry-number input{font-variant-numeric:tabular-nums;text-align:center;width:100%;min-width:0;flex:1;height:44px;margin:0;padding:4px 2px;background:var(--field);border:1px solid var(--line);border-radius:8px;color:var(--ink);appearance:textfield}
 #behaviorentry .behavior-entry-number input::-webkit-inner-spin-button,#behaviorentry .behavior-entry-number input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.behavior-entry-main .behavior-entry-metric{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px}
+.behavior-entry-main .behavior-entry-metric{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
 .behavior-entry-main .behavior-entry-metric>label{font-size:14px;color:var(--ink);min-width:0}
-.behavior-entry-main .behavior-entry-number{width:190px;max-width:70%}
-#behaviorentry .behavior-entry-main .behavior-entry-number input{font-size:18px;font-weight:600;max-width:82px;background:transparent;border:0}
+.behavior-entry-main .behavior-entry-number{width:136px;max-width:70%;gap:0}
+.behavior-entry-main .behavior-entry-number:has([name=count]){width:168px}
+#behaviorentry .behavior-entry-main .behavior-entry-number input{font-size:16px;font-weight:600;max-width:72px;background:transparent;border:0}
 .behavior-entry-unit{font-size:13px;font-weight:400;color:var(--muted);flex:none;max-width:25%;overflow-wrap:anywhere}
-.behavior-entry-number button{width:44px;min-height:44px;flex:none;padding:0;font-size:20px;line-height:1;background:var(--light);color:var(--green);border-radius:9px}
+.behavior-entry-number button{position:relative;isolation:isolate;width:44px;min-height:44px;flex:none;padding:0;font-size:16px;line-height:1;background:transparent;color:var(--green);border-radius:8px}
+.behavior-entry-number button::before{content:"";position:absolute;inset:8px;z-index:-1;background:var(--light);border-radius:7px}
 .behavior-entry-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:6px}
 .behavior-entry-extra .behavior-entry-number{gap:3px}
-.behavior-entry-extra .behavior-entry-number button{width:44px;min-height:44px;font-size:18px}
+.behavior-entry-extra .behavior-entry-number button{width:44px;min-height:44px;font-size:16px}
 .behavior-entry-extra .behavior-entry-metric:has([name=count]){grid-column:1/-1}
 .behavior-entry-fold{padding:0 1px;min-width:0}
 .behavior-entry-fold summary>span{font-size:13px;color:var(--ink)}
@@ -2503,9 +2505,11 @@ small,.muted{font-size:var(--type-meta)}
 #behaviorentry .behavior-entry-option .field{display:block;font-size:12px;color:var(--muted);margin:0}
 #behaviorentry .behavior-entry-option .field input,#behaviorentry .behavior-entry-option select{width:100%;min-height:44px;margin-top:3px}
 #behaviorentry .behavior-entry-option[hidden],#behaviorentry .behavior-entry-option [hidden]{display:none!important}
-.behavior-entry-actions{display:flex;gap:8px;margin-top:2px}
-#behaviorentry [data-entry-save]{min-height:44px;flex:1}
-#behaviorentry .behavior-entry-delete{min-height:44px;flex:none;width:84px;background:transparent;color:#a24b41;border:1px solid color-mix(in srgb,#a24b41 30%,var(--line));border-radius:10px}
+.behavior-entry-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:0}
+.behavior-entry-actions.editing{justify-content:space-between}
+#behaviorentry [data-entry-save]{position:relative;isolation:isolate;min-height:44px;width:auto;min-width:88px;flex:none;padding:0 12px;background:transparent;color:white;font-size:13px;line-height:1;border:0;border-radius:8px}
+#behaviorentry [data-entry-save]::before{content:"";position:absolute;inset:6px 0;z-index:-1;background:var(--green);border-radius:7px}
+#behaviorentry .behavior-entry-delete{min-height:44px;min-width:44px;flex:none;width:auto;padding:0 6px;background:transparent;color:#a24b41;border:0;font-size:13px;font-weight:500}
 .behavior-history-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 6px}
 .behavior-history-header button{min-height:44px;font-size:13px}
 .behavior-history-list{display:grid;gap:10px;min-width:0}
@@ -2523,7 +2527,7 @@ small,.muted{font-size:var(--type-meta)}
 .behavior-history-actions{display:flex;align-items:center;justify-content:flex-end;gap:2px;flex:none}
 .behavior-history-actions button{font-size:13px;padding:3px 7px;min-height:44px;min-width:44px;line-height:1}
 .behavior-history-actions .behavior-history-delete{color:#a24b41}
-@media(max-width:350px){.behavior-entry-extra{grid-template-columns:1fr}.behavior-entry-main .behavior-entry-number{gap:3px;width:177px}.behavior-entry-number button{width:40px}}
+@media(max-width:350px){.behavior-entry-extra{grid-template-columns:1fr}.behavior-entry-main .behavior-entry-number:has([name=count]){width:156px}}
 </style></head><body><div id="storage-warning" class="storage-warning" role="alert" hidden></div><main id="main"></main><div class="task-dock" id="taskDock" hidden><button class="task-fab primary" aria-label="添加记录" title="添加记录" onclick="quickAddMenu()"><span aria-hidden="true">＋</span></button></div><nav class="nav"><button type="button" id="global-focus" hidden onclick="switchPage('focus')" aria-label="返回专注工坊"><span class="global-focus-element" id="global-focus-element" aria-hidden="true"></span><span class="global-focus-copy"><span class="global-focus-status" id="global-focus-status"></span><strong class="global-focus-name" id="global-focus-name"></strong></span><span class="global-focus-pause" id="global-focus-pause" hidden aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></span><strong class="global-focus-clock" id="global-focus-clock"></strong><span aria-hidden="true">›</span></button><div class="navinner" id="nav"></div></nav><div id="modal"></div><div id="toast" role="status" aria-live="polite"></div><script src="calendar-core.js?v=0.36.2"></script><script src="calendar.js?v=0.36.2"></script><script src="journey.js?v=0.36.2"></script><script src="daily-smart.js?v=0.36.2"></script><script src="rewards.js?v=0.36.2"></script><script src="completion.js?v=0.36.2"></script><script src="schedule.js?v=0.36.2"></script><script src="smart-rules.js?v=0.36.2"></script><script src="random-rewards.js?v=0.36.2"></script><script src="season-theme.js?v=0.36.2"></script><script src="tag-library.js?v=0.36.2"></script><script src="journal-layout.js?v=0.36.2"></script><script src="journey-garden.js?v=0.36.2"></script><script src="manual-focus.js?v=0.36.2"></script><script src="behavior.js?v=0.36.2"></script><script src="behavior-links.js?v=0.36.2"></script><script src="patterns.js?v=0.36.2"></script><script src="reflection.js?v=0.36.2"></script><script src="reminders.js?v=0.36.2"></script><script src="reminder-rules.js?v=0.36.2"></script><script src="drive-sync.js?v=0.36.2"></script><script src="drive-auto.js?v=0.36.2"></script><script>
 'use strict';const KEY='lifequest-v1';const APP_VERSION='0.36.2';const el=id=>document.getElementById(id);const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);const date=(at)=>{let d=at===undefined?new Date():new Date(at);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));const seed=()=>({version:1,coins:0,xp:0,cats:['金 · 工作','木 · 创造','水 · 身心','火 · 活力','土 · 积淀','暗 · 独处','混沌 · 探索'],attr:[0,0,0,0,0,0,0],tasks:[],shop:[['☕','咖啡时光',45,'享受一杯喜欢的饮品'],['🎮','游戏时间 30 分钟',60,'安心玩一会儿'],['📚','购书基金券',150,'按现实预算选一本想读的书'],['🎬','电影之夜',100,'看一部一直想看的电影'],['🌿','独处小约会',80,'散步、阅读或逛书店'],['🖋️','文具心愿券',180,'按现实预算挑一件喜欢的文具']].map(a=>({id:uid(),icon:a[0],name:a[1],price:a[2],desc:a[3]})),inventory:[],log:[],timer:{duration:25,remaining:1500,end:null,task:'',cat:4},focusMinutes:0,completions:0});let state,persistedRaw=null,storageIssue='',storageRecoveryKey=KEY+'-unsaved-'+uid(),storageConflict=false;try{persistedRaw=localStorage.getItem(KEY);state=JSON.parse(persistedRaw)||seed()}catch{state=seed();storageIssue='无法读取原存档，请先导出备份。';storageConflict=true}function migrate(s){pruneDeletedTasks(s);if(!s.rhythm||typeof s.rhythm!=='object')s.rhythm={};let r=s.rhythm;if(!r.days||typeof r.days!=='object'||Array.isArray(r.days))r.days={};if(!r.cycle||typeof r.cycle!=='object')r.cycle={enabled:false,start:'',length:28,bleed:5};r.starts=Array.isArray(r.starts)?r.starts.filter(x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)):[];if(![true,false].includes(r.cycle.enabled))r.cycle.enabled=false;rhythmMigratePeriods(r);r.seasonOverrides=Object.fromEntries(Object.entries(r.seasonOverrides&&typeof r.seasonOverrides==='object'&&!Array.isArray(r.seasonOverrides)?r.seasonOverrides:{}).filter(([d,v])=>validPlanDay(d)&&['0','1','2','3','unknown','excluded'].includes(v)));if(s.epModel!==3){const cv=n=>Math.round((Number(n)||0)*4)/10;for(const t of s.tasks){t.legacyEnergy=t.energy;t.energy=cv(t.energy);t.energyMode='manual';t.minutes=null;t.energyLevel=-1}for(const l of s.log){if(Number.isFinite(l.energy)){l.legacyEnergy=l.energy;l.energy=cv(l.energy)}}for(const d of Object.values(r.days)){d.legacyEP={initial:d.initial,adjust:d.adjust};d.initial=Math.max(0,Math.min(40,cv(d.initial)));d.adjust=cv(d.adjust);d.cap=40}s.epModel=3}r.energySettings=r.energySettings||{};let es=r.energySettings;if(es.recoveryCapModel!==1){if(!Number.isFinite(Number(es.cap))||Number(es.cap)===40||!Number(es.cap))es.cap=50;es.recoveryCapModel=1}es.cap=Math.max(1,Math.min(200,Number(es.cap)||50));es.presets=Array.isArray(es.presets)&&es.presets.length===4?es.presets.map((n,i)=>Math.max(0,Math.min(200,Number.isFinite(n)?n:[45,40,30,20][i]))):[45,40,30,20];return gardenMigrate(reminderMigrate(behaviorMigrate(tagMigrate(lifeMigrate(themeMigrate(randomMigrate(matchMigrate(scheduleMigrate(rewardMigrate(journeyMigrate(LifeCalendar.migrate(s))))))))))))}if(state.epModel!==3){try{let previous=localStorage.getItem(KEY);if(previous&&!localStorage.getItem(KEY+'-pre-v03'))localStorage.setItem(KEY+'-pre-v03',previous)}catch{}}if(state.journeyModel!==1){try{let previous=localStorage.getItem(KEY);if(previous&&!localStorage.getItem(KEY+'-pre-v05'))localStorage.setItem(KEY+'-pre-v05',previous)}catch{}}if(state.smartModel!==1){try{let previous=localStorage.getItem(KEY);if(previous&&!localStorage.getItem(KEY+'-pre-v06'))localStorage.setItem(KEY+'-pre-v06',previous)}catch{}}if(!state.rewardSettings){try{let previous=localStorage.getItem(KEY);if(previous&&!localStorage.getItem(KEY+'-pre-v07'))localStorage.setItem(KEY+'-pre-v07',previous)}catch{}}state=migrate(state);state.smartModel=1;
 const seasonInfo=[["❄️","内在冬季","月经期","#849cae","适当减少非必要事务，优先完成重要任务。根据身体感受选择轻柔运动、安静阅读或充分休息。","休养与沉淀"],["🌱","内在春季","卵泡期（经后）","#7e9d73","如果精力逐渐恢复，可以尝试新的学习计划、培养习惯，适度增加运动和探索活动。","探索与萌芽"],["🦋","内在夏季","排卵期附近","#a987bf","如果精力充足，可以推进重要项目，尝试具有挑战性的任务，享受表达、创造与人际交流。","行动与绽放"],["🍂","内在秋季","黄体期","#b78060","适合回顾进展、整理思绪、完成已有事项。若感到疲惫或敏感，可以主动减少外界刺激，放缓生活节奏。","收束与整理"]];
