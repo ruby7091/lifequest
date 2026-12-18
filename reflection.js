@@ -64,9 +64,9 @@ function recordTraceView(ref){
  if(ref.type==='energy_event')return energyEventForm(ref.id);
  if(ref.type==='journey')return journeyEditRecord(ref.parent,ref.id);
  const b=behaviorById(ref.parent),e=b.entries.find(x=>x.id===ref.id),locked=behaviorReview(b,bweek(e.day));
- modal('行为原记录','<div class="journal-card"><h3>'+esc(b.name)+'</h3><small>'+esc(e.day)+'</small><p>'+e.count+' 次 · '+e.minutes+' 分钟 · '+e.quantity+' '+esc(b.unit)+'</p>'+(Number.isFinite(e.energy)?'<p>'+reviewEnergyText(e.energy)+'</p>':'')+(e.note?'<p>'+esc(e.note)+'</p>':'')+behaviorJourneyCaption(e)+'</div>'+(locked?'<p class="muted">该周已结算，原记录保持锁定。</p>':'<button class="ghost full" type="button" onclick="behaviorRecordForm(\''+b.id+'\',\''+e.id+'\')">编辑行为记录</button><button class="danger full" type="button" onclick="recordTraceRemoveBehavior(\''+b.id+'\',\''+e.id+'\')">撤销该记录</button>'),'journal-sheet');
+ modal('行为原记录','<div class="journal-card"><h3>'+esc(b.name)+'</h3><small>'+esc(e.day)+'</small><p>'+e.count+' 次 · '+e.minutes+' 分钟 · '+e.quantity+' '+esc(b.unit)+'</p>'+(Number.isFinite(e.energy)?'<p>'+reviewEnergyText(e.energy)+'</p>':'')+(e.note?'<p>'+esc(e.note)+'</p>':'')+behaviorJourneyCaption(e)+'</div>'+(locked?'<p class="muted">该周已结算，原记录保持锁定。</p>':'<button class="ghost full" type="button" onclick="behaviorRecordForm(\''+b.id+'\',\''+e.id+'\')">编辑行为记录</button><button class="danger full" type="button" onclick="recordTraceRemoveBehavior(\''+b.id+'\',\''+e.id+'\')">删除此记录</button>'),'journal-sheet');
 }
-function recordTraceRemoveBehavior(id,eid){if(confirm('撤销该次行为记录？')&&behaviorRemove(id,eid)){closeModal();render();toast('已撤销行为记录。')}}
+function recordTraceRemoveBehavior(id,eid){return behaviorConfirmDelete(id,eid,()=>{closeModal();render()})}
 function recordTraceRowsMarkup(rows,back){
  const sorted=rows.slice().sort((a,b)=>b.day.localeCompare(a.day));
  return sorted.length?'<div class="journal-list">'+sorted.map(r=>'<div class="journal-card trace-row"><div class="flex between"><strong>'+esc(r.name||'未命名记录')+'</strong><strong>'+esc(r.value)+'</strong></div><small>'+esc(r.day)+' · '+esc(r.label)+'</small>'+(r.source==='overlap'?'<small>归属待确认 · 非新增记录</small>':recordTraceOriginal(r.ref,back))+'</div>').join('')+'</div>':'<p class="muted">当前条件下暂无记录。</p>';
