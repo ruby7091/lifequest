@@ -6205,3 +6205,16 @@ test('journey manual record add edit and delete roll back failed save with origi
  a.run("journeyEditRecord('read',rid)");const edited=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.deepEqual(a.json('state'),edited);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("journeyDeleteRecord('read',rid)"),true);assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.equal(a.run("jproject('read').records.length"),0);assert.equal(a.run("journeyPeriodStats(jproject('read')).current.minutes"),0);assert.equal(a.run("state.log.length"),0);assert.equal(app(a.json('state')).run("state.journeys[0].records.length"),0);
 });
+
+test('home task board promotes unfinished daily repeats after deadlines without changing tasks or showing scheduled or child tasks',()=>{
+ const a=app();a.run("var d=date(),prior=addPlanDays(d,-1);state.log=[];state.tasks=[{id:'normalfirst',...quickTaskDraft('普通甲',20),done:'',planDay:d},{id:'dailycompleted',...quickTaskDraft('已完成日常',10,'daily'),done:d},{id:'dailyfirst',...quickTaskDraft('每日甲',15,'daily'),done:prior},{id:'normalnext',...quickTaskDraft('普通乙',30),done:'',planDay:d},{id:'weekly',...quickTaskDraft('每周活动',10,'weekly'),weekdays:[localWeekday(d)],done:''},{id:'dailysecond',...quickTaskDraft('每日乙',5,'daily'),done:''},{id:'duelater',...quickTaskDraft('稍后截止事项',30),done:'',planInbox:true,deadline:addPlanDays(d,3)},{id:'duefirst',...quickTaskDraft('今日截止事项',30),done:'',planInbox:true,deadline:d},{id:'scheduleddaily',...quickTaskDraft('已定时日常',15,'daily'),done:'',occurrenceTimes:{[d]:'09:00'}},{id:'project',...quickTaskDraft('进行中项目',null),done:'',planInbox:true,subtaskIds:['child']},{id:'child',...quickTaskDraft('项目子项',15),done:'',planDay:d}];todayPendingDay=d;save()");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1');
+ const order=h=>Array.from(h.matchAll(/<strong>([^<]+)<\/strong>/g),m=>m[1]).filter(n=>n!=='进行中的项目'&&!/^\d+\/\d+$/.test(n));
+ let h=a.run('todayPendingSummary()');
+ assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日甲','每日乙','普通甲','已完成日常','普通乙','每周活动']);
+ assert.doesNotMatch(h,/已定时日常|项目子项/);assert.match(h,/截止 2/);assert.match(h,/灵活 6/);assert.match(h,/项目 1/);
+ assert.match(h,/openTaskScheduling\('dailyfirst'\)/);assert.match(h,/taskCompletionForm\('dailyfirst'\)/);
+ assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.run("state.tasks.find(t=>t.id==='dailyfirst').done=d");h=a.run('todayPendingSummary()');
+ assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日乙','普通甲','已完成日常','每日甲','普通乙','每周活动']);
+});
