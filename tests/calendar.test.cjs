@@ -6066,3 +6066,32 @@ test('child quick scheduling supports today and future timeline with no duplicat
  a.run("state.tasks[1].done=date()");assert.equal(a.run("saveTaskGroupChildSchedule('p','c',date(),'10:00',30)"),false);
 });
 
+
+test('child tasks are excluded from flexible lists, not from exact timeline or parent',()=>{
+ const a=app();a.run("var future=addPlanDays(date(),2);state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c','u','f','t']},{id:'c',...quickTaskDraft('今日子项',15),done:'',planInbox:false,planDay:date(),planTime:''},{id:'u',...quickTaskDraft('待安排子项',null),done:'',planInbox:true},{id:'f',...quickTaskDraft('未来子项',30),done:'',planInbox:false,planDay:future,planTime:''},{id:'t',...quickTaskDraft('定时子项',20),done:'',planInbox:false,planDay:date(),planTime:'09:00'},{id:'n',...quickTaskDraft('普通事项',15),done:'',planInbox:false,planDay:date(),planTime:''},{id:'nf',...quickTaskDraft('未来普通事项',15),done:'',planInbox:false,planDay:future,planTime:''}];todayPending()");
+ let html=a.run('todayPendingSummary()');assert.match(html,/灵活 1/);assert.match(html,/进行中 1/);assert.match(html,/普通事项/);assert.doesNotMatch(html,/今日子项|待安排子项|定时子项/);
+ html=a.run('futureTimeline(future)');assert.match(html,/未来普通事项/);assert.doesNotMatch(html,/未来子项/);assert.match(a.run('timelineHome()'),/定时子项/);
+ a.run("taskGroupForm('p')");html=a.run("el('modal').innerHTML");assert.match(html,/今日子项/);assert.match(html,/待安排子项/);assert.match(html,/未来子项/);assert.match(html,/定时子项/);assert.match(html,/openTaskGroupChildScheduling\('p','c'\)/);assert.match(html,/taskFocusEntry\('c'\)/);
+ assert.equal(a.run("saveTaskGroupChildSchedule('p','c',future,'',15)"),true);assert.match(a.run("el('modal').innerHTML"),/今日子项/);assert.doesNotMatch(a.run('futureTimeline(future)'),/今日子项/);
+ assert.equal(a.run("saveTaskGroupChildSchedule('p','c',future,'10:00',15)"),true);assert.match(a.run('futureTimeline(future)'),/今日子项/);
+ a.run("state.tasks.find(t=>t.id==='f').deadline=date();todayPending()");assert.match(a.run('todayPendingSummary()'),/截止 1/);assert.match(a.run('todayPendingSummary()'),/灵活 1/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-flex-row\.compact-flexible\.task-group-card>\.task-group-heading\{min-height:51px;gap:7px\}/);
+});
+test('last successfully completed child offers explicit parent closure without extra reward or record',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['a','b']},{id:'a',...quickTaskDraft('第一项',15),done:'',planInbox:false},{id:'b',...quickTaskDraft('第二项',20),done:'',planInbox:false}];state.log=[];save()");
+ assert.equal(a.run("complete('a',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);
+ assert.equal(a.run("complete('b',{minutes:20,energy:0})"),true);
+ let html=a.run("el('modal').innerHTML");assert.match(html,/所有子任务已完成/);assert.match(html,/子任务 2\/2/);assert.match(html,/确认结项/);assert.match(html,/暂不结项/);assert.equal(a.run("done(state.tasks[0])"),false);
+ const before=a.json('[state.log,state.coins,state.xp,state.completions]');a.run("closeModal()");assert.equal(a.run("done(state.tasks[0])"),false);assert.equal(a.run("taskGroupAdd('p','追加')"),true);
+ const id=a.run("state.tasks.at(-1).id");assert.equal(a.run("complete("+JSON.stringify(id)+",{minutes:10,energy:0})"),true);
+ html=a.run("el('modal').innerHTML");assert.match(html,/子任务 3\/3/);const settled=a.json('[state.log,state.coins,state.xp,state.completions]');
+ a.context.confirm=()=>{throw Error('no duplicate confirmation')};
+ assert.equal(a.run("el('task-group-confirm-close').onclick()"),true);assert.equal(a.run("done(state.tasks[0])"),true);assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),settled);
+ assert.equal(a.run("taskGroupClose('p',true)"),false);assert.equal(a.run('state.log.length'),before[0].length+1);assert.equal(app(a.json('state')).run('done(state.tasks[0])'),true);
+});
+test('failed last-child save never prompts closure and ordinary completion never prompts',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('子项',15),done:'',planInbox:false},{id:'n',...quickTaskDraft('普通',15),done:'',planInbox:false}];save()");
+ assert.equal(a.run("complete('n',{minutes:15,energy:0})"),true);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("complete('c',{minutes:15,energy:0})"),false);assert.doesNotMatch(a.run("el('modal').innerHTML"),/所有子任务已完成/);assert.equal(a.run("done(state.tasks[0])"),false);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+});
