@@ -125,7 +125,7 @@ function behaviorCard(b,embedded=false){
 }
 function behaviorArchive(){
  const archived=state.behaviors.filter(b=>b.archived);
- const rows=archived.map(b=>'<div class="behavior-archive-row"><span class="behavior-compact-icon">'+esc(b.icon)+'</span><strong>'+esc(b.name)+'</strong><button type="button" class="ghost" onclick="behaviorHistory(\''+esc(b.id)+'\')">记录</button><button type="button" class="ghost" onclick="behaviorToggleArchive(\''+esc(b.id)+'\')">恢复</button></div>').join('');
+ const rows=archived.map(b=>'<div class="behavior-archive-row"><span class="behavior-compact-icon">'+esc(b.icon)+'</span><strong>'+esc(b.name)+'</strong><button type="button" class="ghost" onclick="behaviorHistory(\''+esc(b.id)+'\')">记录</button><button type="button" class="ghost" onclick="behaviorToggleArchive(\''+esc(b.id)+'\')">恢复</button><button type="button" class="ghost behavior-archive-delete" aria-label="删除 '+esc(b.name)+'" onclick="behaviorDelete(\''+esc(b.id)+'\',true)">'+behaviorActionIcon('delete')+'</button></div>').join('');
  modal('已归档行为','<div class="behavior-archive-list">'+(rows||'<p class="muted">暂无归档行为。</p>')+'</div><button type="button" class="ghost full" onclick="closeModal()">关闭</button>','journal-sheet');
 }
 function behaviorCompactList(embedded=false,standalone=false){
@@ -155,10 +155,49 @@ function behaviorFormRefresh(form){
 function behaviorForm(id){
  let b=id?behaviorById(id):bdefault();if(!b)return;let r=b.rules[b.rules.length-1],quantity=r.metric==='quantity',observe=r.direction==='observe';
  const numeric=(label,name,value,step='1',disabled=false)=>'<label class="field">'+label+'<input type="number" name="'+name+'" min="0" max="100000" step="'+step+'" value="'+(value??'')+'" '+(name==='target'?'':'required ')+(disabled?'disabled':'')+'></label>';
- modal(id?'行为设置':'新建观察行为','<form id="behaviorform"><section class="behavior-setting-section"><strong class="behavior-setting-heading">基础信息</strong><div class="behavior-setting-name">'+field('图标','icon',b.icon,'text','maxlength="12"')+field('行为名称','name',b.name,'text','maxlength="100"')+'</div><label class="behavior-setting-inline"><span>归属元素</span><select name="cat">'+opts(b.cat)+'</select></label></section><section class="behavior-setting-section"><strong class="behavior-setting-heading">观察目标</strong><div class="behavior-setting-label">调节方向</div>'+behaviorSettingChoices('direction',behaviorDirs,r.direction)+'<div class="behavior-setting-label">比较指标</div>'+behaviorSettingChoices('metric',behaviorMetrics,r.metric)+'<label class="behavior-setting-inline" data-behavior-daily '+(r.metric==='count'?'':'hidden')+'><span>每日参考次数（选填）</span><input name="dailyReference" type="number" inputmode="numeric" min="1" max="10000" step="1" placeholder="不设置" value="'+esc(b.dailyReference??'')+'" '+(r.metric==='count'?'':'disabled')+' aria-label="每日参考次数，仅显示进度，不参与奖惩"></label><label class="behavior-setting-inline" data-behavior-unit '+(quantity?'':'hidden')+'><span>数量单位</span><input name="unit" type="text" maxlength="20" value="'+esc(b.unit)+'" '+(quantity?'required':'disabled')+' oninput="behaviorFormRefresh(this.form)"></label><div class="behavior-setting-inline behavior-setting-target" data-behavior-goal '+(observe?'hidden':'')+'>'+numeric('理想周目标（选填）','target',r.target,'0.01',observe)+'<small data-behavior-target-unit>'+esc(behaviorUnit(b,r.metric))+'/周</small></div></section><section class="behavior-setting-section" data-behavior-rewards '+(observe?'hidden':'')+'><strong class="behavior-setting-heading">奖惩规则</strong><div class="behavior-setting-reward-card"><div class="behavior-setting-reward-grid">'+numeric('改善奖励 · 金币','reward',r.reward,'1',observe)+numeric('改善奖励 · XP','xp',r.xp,'1',observe)+'</div><div class="behavior-setting-penalty">'+numeric('反向变化扣金币','penalty',r.penalty,'1',observe)+'</div><label class="behavior-setting-maintain"><input name="maintain" type="checkbox" '+(r.maintain?'checked ':'')+(observe?'disabled':'')+'> 达标维持也发放奖励</label></div></section><details class="bl-help"><summary>行为规则说明</summary><p>仅观察不奖惩。首次完整周建立基准；达标后不因轻微反向变化扣金币。XP 不扣减，EP 不参与奖惩。修改规则从下一完整周生效。</p></details><button class="primary full">保存</button>'+(id?'<button class="ghost full behavior-setting-archive" type="button" onclick="behaviorToggleArchive(\''+id+'\')">归档行为</button>':'')+'</form>');
+ modal(id?'行为设置':'新建观察行为','<form id="behaviorform"><section class="behavior-setting-section"><strong class="behavior-setting-heading">基础信息</strong><div class="behavior-setting-name">'+field('图标','icon',b.icon,'text','maxlength="12"')+field('行为名称','name',b.name,'text','maxlength="100"')+'</div><label class="behavior-setting-inline"><span>归属元素</span><select name="cat">'+opts(b.cat)+'</select></label></section><section class="behavior-setting-section"><strong class="behavior-setting-heading">观察目标</strong><div class="behavior-setting-label">调节方向</div>'+behaviorSettingChoices('direction',behaviorDirs,r.direction)+'<div class="behavior-setting-label">比较指标</div>'+behaviorSettingChoices('metric',behaviorMetrics,r.metric)+'<label class="behavior-setting-inline" data-behavior-daily '+(r.metric==='count'?'':'hidden')+'><span>每日参考次数（选填）</span><input name="dailyReference" type="number" inputmode="numeric" min="1" max="10000" step="1" placeholder="不设置" value="'+esc(b.dailyReference??'')+'" '+(r.metric==='count'?'':'disabled')+' aria-label="每日参考次数，仅显示进度，不参与奖惩"></label><label class="behavior-setting-inline" data-behavior-unit '+(quantity?'':'hidden')+'><span>数量单位</span><input name="unit" type="text" maxlength="20" value="'+esc(b.unit)+'" '+(quantity?'required':'disabled')+' oninput="behaviorFormRefresh(this.form)"></label><div class="behavior-setting-inline behavior-setting-target" data-behavior-goal '+(observe?'hidden':'')+'>'+numeric('理想周目标（选填）','target',r.target,'0.01',observe)+'<small data-behavior-target-unit>'+esc(behaviorUnit(b,r.metric))+'/周</small></div></section><section class="behavior-setting-section" data-behavior-rewards '+(observe?'hidden':'')+'><strong class="behavior-setting-heading">奖惩规则</strong><div class="behavior-setting-reward-card"><div class="behavior-setting-reward-grid">'+numeric('改善奖励 · 金币','reward',r.reward,'1',observe)+numeric('改善奖励 · XP','xp',r.xp,'1',observe)+'</div><div class="behavior-setting-penalty">'+numeric('反向变化扣金币','penalty',r.penalty,'1',observe)+'</div><label class="behavior-setting-maintain"><input name="maintain" type="checkbox" '+(r.maintain?'checked ':'')+(observe?'disabled':'')+'> 达标维持也发放奖励</label></div></section><details class="bl-help"><summary>行为规则说明</summary><p>仅观察不奖惩。首次完整周建立基准；达标后不因轻微反向变化扣金币。XP 不扣减，EP 不参与奖惩。修改规则从下一完整周生效。</p></details><button class="primary full">保存</button>'+(id?'<div class="behavior-setting-lifecycle"><button class="ghost behavior-setting-archive" type="button" onclick="behaviorToggleArchive(\''+esc(id)+'\')"><span>'+(b.archived?'恢复行为':'归档行为')+'</span><small>'+(b.archived?'恢复观察':'保留历史记录')+'</small><span aria-hidden="true">›</span></button><button class="ghost behavior-setting-delete" type="button" onclick="behaviorDelete(\''+esc(id)+'\')"><span>删除行为</span><small>永久删除观察记录</small><span aria-hidden="true">›</span></button></div>':'')+'</form>');
  el('behaviorform').onsubmit=e=>{e.preventDefault();if(id){b=behaviorById(id);if(!b)return}let f=e.target.elements,n=f.name.value.trim(),unit=f.metric.value==='quantity'?f.unit.value.trim():b.unit;if(!n||!unit)return;const rawDaily=f.metric.value==='count'?(f.dailyReference?.value||''):'',daily=rawDaily===''?null:Number(rawDaily);if(daily!==null&&!behaviorDailyReferenceValid(daily)){toast('请输入有效的每日参考次数。');return}if(id&&b.entries.length&&unit!==b.unit){toast('已有数量记录时请保留原单位。');return}let observe=f.direction.value==='observe',next=brule({from:id?bnext(date()):bfirst(date()),direction:f.direction.value,metric:f.metric.value,target:observe?r.target:f.target.value,reward:observe?r.reward:f.reward.value,xp:observe?r.xp:f.xp.value,penalty:observe?r.penalty:f.penalty.value,maintain:observe?r.maintain:f.maintain.checked});let old=b.rules[b.rules.length-1],changed=['direction','metric','target','reward','xp','penalty','maintain'].some(k=>next[k]!==old[k]);const before=JSON.stringify(state);Object.assign(b,{name:n.slice(0,100),icon:f.icon.value.slice(0,12)||'◉',cat:bnum(f.cat.value,0,6,true),unit});if(daily===null)delete b.dailyReference;else b.dailyReference=daily;if(!id){b.rules=[next];state.behaviors.push(b)}else if(changed){b.rules=b.rules.filter(r=>r.from<next.from);b.rules.push(next)}if(!saveStateOrRollback(before))return;closeModal();render();toast('行为设置已保存。')};
 }
-function behaviorToggleArchive(id){let b=behaviorById(id);if(!b)return;if(!confirm(b.archived?'恢复该行为？':'归档后停止新的记录与结算，历史保留。'))return;b.archived=!b.archived;blArchive(b);if(!b.archived){b.resumeFrom=bfirst(date());let r=b.rules[b.rules.length-1];b.rules=b.rules.filter(x=>x.from<bfirst(date()));b.rules.push({...r,from:bfirst(date())});}save();closeModal();render()}
+function behaviorToggleArchive(id){
+ let b=behaviorById(id);if(!b)return false;if(!confirm(b.archived?'恢复该行为？':'归档后停止新的记录与结算，历史保留。'))return false;
+ const before=JSON.stringify(state);b.archived=!b.archived;blArchive(b);
+ if(!b.archived){b.resumeFrom=bfirst(date());let r=b.rules[b.rules.length-1];b.rules=b.rules.filter(x=>x.from<bfirst(date()));b.rules.push({...r,from:bfirst(date())})}
+ if(!saveStateOrRollback(before))return false;
+ closeModal();render();return true;
+}
+// Behavior-only ownership is removed, not independently recorded activities or reward ledger amounts.
+function behaviorUnlinkDeleted(owner,id){
+ if(!owner)return;
+ if(Array.isArray(owner.behaviorIds)&&owner.behaviorIds.includes(id))owner.behaviorIds=owner.behaviorIds.filter(x=>x!==id);
+}
+function behaviorDeleteApply(id){
+ const b=behaviorById(id);if(!b)return false;
+ const before=JSON.stringify(state);
+ for(const t of state.tasks){behaviorUnlinkDeleted(t,id);behaviorUnlinkDeleted(t.completionDraft,id)}
+ for(const item of state.deletedTasks||[]){behaviorUnlinkDeleted(item.task,id);behaviorUnlinkDeleted(item.task?.completionDraft,id)}
+ const entryLogIds=new Set(b.entries.map(e=>e.logId).filter(Boolean));
+ state.log=state.log.filter(l=>!(
+  ['behavior_activity','behavior'].includes(l.type)&&(l.behaviorId===id||!l.behaviorId&&entryLogIds.has(l.id))
+ ));
+ for(const l of state.log){
+  behaviorUnlinkDeleted(l,id);
+  if(l.behaviorId!==id)continue;
+  // A completed weekly settlement may already have been spent. Keep its ledger entry intact.
+  if(l.type==='behavior_week'){l.text='行为周度结算 · 已删除行为';delete l.behaviorWeek}
+  delete l.behaviorId;
+ }
+ state.behaviors=state.behaviors.filter(x=>x.id!==id);
+ return saveStateOrRollback(before);
+}
+function behaviorDelete(id,fromArchive=false){
+ const b=behaviorById(id);if(!b)return false;
+ if(!confirm('永久删除「'+b.name+'」及其全部行为观察记录？该操作不可撤销。关联任务、专注、独立能量事件及已结算金币、经验会保留；该行为的手动投入与相关统计将移除。'))return false;
+ if(!behaviorDeleteApply(id)){toast('尚未保存，行为与记录均保留，请重试。');return false}
+ if(behaviorExpandedId===id)behaviorExpandedId='';
+ if(!fromArchive)closeModal();
+ render();if(fromArchive)behaviorArchive();
+ toast('行为已删除');return true;
+}
 function behaviorJourneyCaption(entry){
  const p=jproject(entry.linkedJourneyId);
  return p?'<div class="journal-meta">关联旅程 · '+esc(p.name)+'</div>':'';
