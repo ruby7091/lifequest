@@ -9,9 +9,9 @@ const jord=d=>{if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d))return NaN
 const jfrom=n=>new Date(n*JDAY).toISOString().slice(0,10);
 const jid=x=>typeof x==='string'&&/^[a-z0-9]{1,80}$/.test(x);
 const jtxt=(x,n=1000)=>String(x??'').slice(0,n);
-function journeyDefault(name='Speakout 3rd Edition'){return {id:uid(),name,cat:4,unit:'小节',total:0,baseline:0,start:date(),target:'',unitMinutes:45,sessionMinutes:45,frequency:3,weekdays:[],cap:2,level:null,records:[],plant:'sunflower',gardenSince:date(),paused:false}}
+function journeyDefault(name=''){return {id:uid(),name,cat:4,unit:'小节',total:0,baseline:0,start:date(),target:'',unitMinutes:45,sessionMinutes:45,frequency:3,weekdays:[],cap:2,level:null,records:[],plant:'sunflower',gardenSince:date(),paused:false}}
 function journeyMigrate(s){
- if(!Array.isArray(s.journeys))s.journeys=[journeyDefault()];
+ if(!Array.isArray(s.journeys))s.journeys=[];
  const seen=new Set();
  s.journeys=s.journeys.filter(p=>p&&typeof p==='object').slice(0,200).map(p=>{
   let id=jid(p.id)&&!seen.has(p.id)?p.id:uid();seen.add(id);

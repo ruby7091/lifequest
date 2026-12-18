@@ -4,7 +4,7 @@
   const levelValues = [2, 1, 0, -1, -2, -3];
   const defaults = () => [
     { keywords: '备课,工作,会议,meeting', cat: 0, level: -2 },
-    { keywords: '学习,阅读,speakout,study', cat: 4, level: -1 },
+    { keywords: '学习,阅读,study,learning', cat: 4, level: -1 },
     { keywords: '休息,冥想,散步,rest', cat: 2, level: 1 }
   ];
   const validRule = r => r && typeof r.keywords === 'string' && r.keywords.length <= 300 &&
