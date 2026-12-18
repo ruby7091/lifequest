@@ -6363,3 +6363,36 @@ test('behavior deletion through history and edit is transactional, updates daily
  a.context.localStorage.setItem=()=>{throw Error('quota')};assert.equal(a.run("behaviorDeleteFromForm('water',other)"),false);assert.equal(a.run("el('modal').innerHTML"),edit);
  a.context.localStorage.setItem=save;assert.equal(a.run("behaviorDeleteFromForm('water',other)"),true);assert.equal(a.run("behaviorById('water').entries.length"),0);assert.equal(a.run("behaviorDailyProgress(behaviorById('water'))"),'今日 0/7 次');
 });
+
+test('permanent behavior deletion removes only owned observations and links while preserving independent activity and settled rewards',()=>{
+ const a=app();
+ a.run("var day=date(),old=addPlanDays(day,-14),b={...bdefault(),id:'water',name:'喝水',created:old,dailyReference:7},other={...bdefault(),id:'read',name:'阅读'},p={...journeyDefault('test'),id:'goal',goalType:'ongoing',goalMinutes:60};state.behaviors=[b,other];state.journeys=[p];state.log=[];state.tasks=[{...quickTaskDraft('task',15),id:'task',done:'',behaviorIds:['water','read'],completionDraft:{behaviorIds:['water','read'],minutes:15}},{...quickTaskDraft('unlinked',15),id:'unlinked',done:''}];state.deletedTasks=[{task:{...quickTaskDraft('deleted',10),id:'trash',done:'',behaviorIds:['water'],completionDraft:{behaviorIds:['water'],minutes:10}},deletedAt:Date.now(),index:0}];behaviorAdd('water',{minutes:20,energy:2,note:'water note',linkedJourneyId:'goal'});behaviorAdd('read',{minutes:5,energy:-1});var owned=b.entries[0].logId,kept=other.entries[0].logId;state.log.push({id:'tasklog',type:'task',taskId:'task',text:'task completion',date:day,cat:4,minutes:15,energy:-1,coins:10,xp:5,behaviorIds:['water','read']},{id:'focuslog',type:'focus',text:'focus',date:day,cat:4,minutes:10,coins:0,xp:4,behaviorIds:['water']},{id:'energylog',type:'energy_event',text:'independent energy',date:day,cat:4,minutes:0,energy:1,coins:0,xp:0,behaviorIds:['water','read']},{id:'emptyenergy',type:'energy_event',text:'standalone',date:day,cat:4,energy:0,coins:0,xp:0,behaviorIds:['water']},{id:'settled',type:'behavior_week',text:'行为周度结算 · 喝水',date:day,cat:3,coins:10,xp:5,behaviorId:'water',behaviorWeek:bweek(old)});b.reviews=[{week:bweek(old),status:'maintained',value:4,previous:3,metric:'count',coins:10,xp:5,logId:'settled',linked:[]}];state.coins=0;state.xp=20;save()");
+ assert.equal(a.run("journeyDailyMinutes(p)"),20);
+ const before=a.json('[state.coins,state.xp,state.attr,state.completions,state.focusMinutes]'),independent=a.json("state.log.filter(l=>['tasklog','focuslog','energylog','emptyenergy',kept].includes(l.id))"),originalTask=a.json("state.tasks[0]");
+ assert.equal(a.run("behaviorDeleteApply('water')"),true);
+ assert.deepEqual(a.json("state.behaviors.map(b=>b.id)"),['read']);assert.equal(a.run("state.log.some(l=>l.id===owned)"),false);
+ const after=a.json("state.log.filter(l=>['tasklog','focuslog','energylog','emptyenergy',kept].includes(l.id))");
+ assert.deepEqual(after,independent.map(l=>Array.isArray(l.behaviorIds)?{...l,behaviorIds:l.behaviorIds.filter(v=>v!=='water')}:l));
+ assert.deepEqual(a.json("state.tasks[0]"),{...originalTask,behaviorIds:['read'],completionDraft:{...originalTask.completionDraft,behaviorIds:['read']}});
+ assert.deepEqual(a.json("state.deletedTasks[0].task.behaviorIds"),[]);assert.deepEqual(a.json("state.deletedTasks[0].task.completionDraft.behaviorIds"),[]);
+ assert.equal(a.run("Object.hasOwn(state.tasks[1],'behaviorIds')"),false);
+ assert.deepEqual(a.json('[state.coins,state.xp,state.attr,state.completions,state.focusMinutes]'),before);
+ assert.deepEqual(a.json("state.log.find(l=>l.id==='settled')"),{id:'settled',type:'behavior_week',text:'行为周度结算 · 已删除行为',date:a.run('day'),cat:3,coins:10,xp:5});
+ assert.equal(a.run("journeyDailyMinutes(p)"),0);assert.equal(a.run("valid(state)"),true);
+ assert.equal(a.run("behaviorDeleteApply('water')"),false);
+ const restored=app(JSON.parse(a.storage.get('lifequest-v1')));assert.equal(restored.run("behaviorById('water')"),undefined);assert.equal(restored.run("state.log.find(l=>l.id==='settled').xp"),5);assert.equal(restored.run('valid(state)'),true);
+});
+test('permanent behavior deletion requires confirmation, retains modal and data on save failure, and works from archived list',()=>{
+ const a=app();
+ a.run("var b={...bdefault(),id:'water',name:'喝水',dailyReference:7};state.behaviors=[b];behaviorAdd(b.id,{count:4,energy:1});behaviorForm(b.id)");
+ const modal=a.run("el('modal').innerHTML"),prior=a.json('state'),raw=a.storage.get('lifequest-v1'),setter=a.context.localStorage.setItem;
+ assert.match(modal,/归档行为/);assert.match(modal,/删除行为/);assert.match(modal,/behaviorDelete\('water'\)/);assert.match(modal,/永久删除观察记录/);
+ a.context.confirm=()=>false;assert.equal(a.run("behaviorDelete('water')"),false);assert.deepEqual(a.json('state'),prior);assert.equal(a.run("el('modal').innerHTML"),modal);
+ let message='';a.context.confirm=m=>(message=m,true);
+ a.context.localStorage.setItem=()=>{throw Error('quota')};assert.equal(a.run("behaviorDelete('water')"),false);assert.match(message,/永久删除「喝水」/);assert.match(message,/不可撤销/);
+ assert.deepEqual(a.json('state'),prior);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);
+ assert.equal(a.run("behaviorToggleArchive('water')"),false);assert.deepEqual(a.json('state'),prior);
+ a.context.localStorage.setItem=setter;assert.equal(a.run("behaviorToggleArchive('water')"),true);
+ a.run("behaviorArchive()");assert.match(a.run("el('modal').innerHTML"),/behaviorDelete\('water',true\)/);
+ assert.equal(a.run("behaviorDelete('water',true)"),true);assert.equal(a.run("state.behaviors.length"),0);assert.match(a.run("el('modal').innerHTML"),/暂无归档行为/);
+});
