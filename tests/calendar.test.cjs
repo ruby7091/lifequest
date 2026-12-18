@@ -6458,3 +6458,21 @@ test('single focus settlement saves mood note and optional journey quantity atom
  assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].focusMood'),'专注');assert.equal(a.run('state.log[0].note'),'改写的随记');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.journeys[0].records.at(-1).quantity'),2);assert.equal(a.run("el('modal').innerHTML"),'');
  a.run('focusNoteForm(state.log[0].id)');assert.match(a.run("el('modal').innerHTML"),/改写的随记/);assert.match(a.run("el('modal').innerHTML"),/name="mood" value="专注"/);
 });
+
+test('scheduled task timeline keeps only saved focus time; task details retain actual and planned minutes',()=>{
+ const a=app();a.run("var day=date(),old=addPlanDays(day,-1);state.tasks=[{id:'writing',...quickTaskDraft('感谢致辞',30),planDay:day,planTime:'17:02',done:''},{id:'words',...quickTaskDraft('百词斩',15),planDay:day,planTime:'22:01',done:day},{id:'other',...quickTaskDraft('整理',10),planDay:day,planTime:'10:00',done:day},{id:'pending',...quickTaskDraft('阅读',35),planDay:day,planTime:'11:00',done:''}];state.log=[{type:'focus',taskId:'writing',date:day,minutes:69},{type:'focus',taskId:'words',date:day,minutes:20},{id:'wordlog',type:'task',taskId:'words',date:day,minutes:24,text:'百词斩',cat:1,energy:-0.9},{id:'otherlog',type:'task',taskId:'other',date:day,minutes:12,text:'整理',cat:1,energy:0},{type:'focus',taskId:'words',date:old,minutes:7},{id:'oldwords',type:'task',taskId:'words',date:old,minutes:15,text:'百词斩',cat:1}]");
+ const before=a.json('state'),row=i=>a.run('agendaTaskContent(state.tasks['+i+'],{rail:true})');
+ for(const [i,m] of [[0,69],[1,20]]){const h=row(i);assert.ok(h.includes('专注 '+m+' 分钟'));assert.doesNotMatch(h,/agenda-duration|未记录/);}
+ assert.match(row(1),/agenda-done/);assert.match(row(1),/-0\.9 EP/);
+ assert.match(row(2),/class="agenda-duration">12 分钟/);assert.match(row(3),/class="agenda-duration">35 分钟/);
+ const history=a.run("historyTaskContent(state.log.find(l=>l.id==='oldwords'),true)");assert.match(history,/专注 7 分钟/);assert.doesNotMatch(history,/agenda-duration|未记录/);
+ assert.equal(a.run("agendaCompactDuration(20,20,true)"),'');assert.equal(a.run("agendaCompactDuration(null,20,true)"),'');
+ assert.equal(a.run("plannedMinutes(state.tasks[1],day)"),15);assert.equal(a.run("state.log.find(l=>l.id==='wordlog').minutes"),24);assert.deepEqual(a.json('state'),before);
+});
+test('focus end preview aligns both tomato icons with their reward numbers without wallet sizing',()=>{
+ const a=app(),h=a.run('focusEndRewardPreview(20,true)');
+ assert.ok(h.includes('<span>普通番茄</span><strong>'+a.run('tomatoIcon()')+' +'));
+ assert.ok(h.includes('<span>毒番茄</span><strong>'+a.run('poisonIcon()')+' +1</strong>'));
+ assert.doesNotMatch(h,/class="poison-count"/);
+ assert.match(a.run('focusTomatoBalances()'),/class="poison-count"/);
+});
