@@ -6107,3 +6107,32 @@ test('project wording is consistent across creation, board, editor, inheritance,
  a.run("openTaskGroupChildScheduling('p','c')");assert.match(a.run("el('modal').innerHTML"),/仅保留在项目详情中/);
  assert.deepEqual(a.json('state'),before);assert.deepEqual(app(before).json('state').tasks,before.tasks);
 });
+
+test('failed completion edit rolls back all statistics, retains modal and retries original form inputs',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('备课',30),done:'',planInbox:false}];state.log=[];complete('c',{minutes:30,energy:-2,note:'原想法'});taskGroupClose('p',true);var id=state.log[0].id;editCompletionForm(id)");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML"),total=a.run('taskGroupProgress(state.tasks[0]).minutes');
+ a.run("var form={id:'correctionform',dataset:{recordId:id},elements:{timeMode:{value:'unknown'},minutes:{value:'45'},energyChoice:{value:'-1'},note:{value:'第一次修改'},learn:{checked:true}}}");
+ const submit="el('correctionform').onsubmit({preventDefault(){},target:form})";
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run(submit);
+ assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.run("form.elements.note.value"),'第一次修改');assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),total);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+ a.run("form.elements.energyChoice.value='keep';form.elements.note.value='重试修改'");a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);
+ assert.equal(a.run('correctionRecord(id).minutes'),45);assert.equal(a.run('correctionRecord(id).energy'),-2);assert.equal(a.run('correctionRecord(id).note'),'重试修改');assert.equal(a.run('state.completions'),before.completions);assert.equal(a.run('state.log.length'),before.log.length);assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),45);assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(JSON.parse(a.storage.get('lifequest-v1')).log,a.json('state.log'));
+});
+test('failed completion undo preserves original project closure, task record and confirmation before successful retry',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('备课',30),done:'',planInbox:false}];state.log=[];complete('c',{minutes:30,energy:-2,note:'保留'});taskGroupClose('p',true);var id=state.log[0].id;undoCompletionForm('c')");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML");
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("undoCompletion('c',id)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("undoCompletion('c',id)"),true);assert.equal(a.run("undoCompletion('c',id)"),false);
+ assert.equal(a.run("done(state.tasks[0])"),false);assert.equal(a.run("done(state.tasks[1])"),false);assert.equal(a.run("state.tasks[1].completionDraft.note"),'保留');assert.equal(a.run("state.log.length"),0);assert.equal(a.run("state.coins"),0);assert.equal(a.run("state.xp"),0);assert.equal(a.run("state.completions"),0);
+});
+test('restoring unfinished project task reopens project only after saving, completed task does not reopen',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['a','b']},{id:'a',...quickTaskDraft('完成项',15),done:'',planInbox:false},{id:'b',...quickTaskDraft('待完成项',20),done:'',planInbox:true}];state.log=[];complete('a',{minutes:15,energy:0});deleteTask('b');taskGroupClose('p',true);recentDeletedTasksView()");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML"),ledger=a.json('[state.log,state.coins,state.xp,state.completions]');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("restoreDeletedTask('b',true)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("restoreDeletedTask('b',true)"),true);assert.equal(a.run("done(state.tasks[0])"),false);assert.match(a.run("el('toast').innerHTML"),/项目已重新打开/);assert.equal(a.run("taskGroupChildCanSchedule(state.tasks[0],state.tasks.find(t=>t.id==='b'))"),true);assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions]'),ledger);
+ assert.equal(a.run("complete('b',{minutes:20,energy:0})"),true);assert.equal(a.run("taskGroupClose('p',true)"),true);assert.equal(a.run("deleteTask('b')"),true);assert.equal(a.run("restoreDeletedTask('b')"),true);assert.equal(a.run("done(state.tasks[0])"),true);
+ // Restoring a previously closed project also checks tasks that were reopened while independent.
+ assert.equal(a.run("deleteTask('p')"),true);assert.equal(a.run("undoCompletion('b',completionRecord(state.tasks.find(t=>t.id==='b')).id)"),true);assert.equal(a.run("restoreDeletedTask('p')"),true);assert.equal(a.run("done(state.tasks.find(t=>t.id==='p'))"),false);
+});
