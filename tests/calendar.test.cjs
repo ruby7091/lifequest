@@ -6206,17 +6206,17 @@ test('journey manual record add edit and delete roll back failed save with origi
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("journeyDeleteRecord('read',rid)"),true);assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.equal(a.run("jproject('read').records.length"),0);assert.equal(a.run("journeyPeriodStats(jproject('read')).current.minutes"),0);assert.equal(a.run("state.log.length"),0);assert.equal(app(a.json('state')).run("state.journeys[0].records.length"),0);
 });
 
-test('home task board promotes unfinished daily repeats after deadlines without changing tasks or showing scheduled or child tasks',()=>{
+test('home task board promotes all unfinished repeats due today after deadlines without changing tasks or showing scheduled or child tasks',()=>{
  const a=app();a.run("var d=date(),prior=addPlanDays(d,-1);state.log=[];state.tasks=[{id:'normalfirst',...quickTaskDraft('普通甲',20),done:'',planDay:d},{id:'dailycompleted',...quickTaskDraft('已完成日常',10,'daily'),done:d},{id:'dailyfirst',...quickTaskDraft('每日甲',15,'daily'),done:prior},{id:'normalnext',...quickTaskDraft('普通乙',30),done:'',planDay:d},{id:'weekly',...quickTaskDraft('每周活动',10,'weekly'),weekdays:[localWeekday(d)],done:''},{id:'dailysecond',...quickTaskDraft('每日乙',5,'daily'),done:''},{id:'duelater',...quickTaskDraft('稍后截止事项',30),done:'',planInbox:true,deadline:addPlanDays(d,3)},{id:'duefirst',...quickTaskDraft('今日截止事项',30),done:'',planInbox:true,deadline:d},{id:'scheduleddaily',...quickTaskDraft('已定时日常',15,'daily'),done:'',occurrenceTimes:{[d]:'09:00'}},{id:'project',...quickTaskDraft('进行中项目',null),done:'',planInbox:true,subtaskIds:['child']},{id:'child',...quickTaskDraft('项目子项',15),done:'',planDay:d}];todayPendingDay=d;save()");
  const before=a.json('state'),raw=a.storage.get('lifequest-v1');
  const order=h=>Array.from(h.matchAll(/<strong>([^<]+)<\/strong>/g),m=>m[1]).filter(n=>n!=='进行中的项目'&&!/^\d+\/\d+$/.test(n));
  let h=a.run('todayPendingSummary()');
- assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日甲','每日乙','普通甲','已完成日常','普通乙','每周活动']);
+ assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日甲','每周活动','每日乙','普通甲','已完成日常','普通乙']);
  assert.doesNotMatch(h,/已定时日常|项目子项/);assert.match(h,/截止 2/);assert.match(h,/灵活 6/);assert.match(h,/项目 1/);
  assert.match(h,/openTaskScheduling\('dailyfirst'\)/);assert.match(h,/taskCompletionForm\('dailyfirst'\)/);
  assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);
  a.run("state.tasks.find(t=>t.id==='dailyfirst').done=d");h=a.run('todayPendingSummary()');
- assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每日乙','普通甲','已完成日常','每日甲','普通乙','每周活动']);
+ assert.deepEqual(order(h),['进行中项目','今日截止事项','稍后截止事项','每周活动','每日乙','普通甲','已完成日常','每日甲','普通乙']);
 });
 
 test('ordinary daily task scheduling preserves original plan and open form on save failure, then retries',()=>{
@@ -6253,4 +6253,62 @@ test('home task board uses subtle compact section titles only for actual groups 
  a.run("state.tasks=state.tasks.filter(t=>t.id!=='due')");assert.deepEqual(heading(a.run('todayPendingSummary()')),['进行中的项目']);
  a.run("state.tasks=[{id:'f',...quickTaskDraft('灵活示例',20,'daily'),done:''}]");assert.deepEqual(heading(a.run('todayPendingSummary()')),[]);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.today-pending-list \.pending-section-title\{display:block;margin:0 0 2px;font-size:var\(--type-meta\);font-weight:500;line-height:1\.3;color:var\(--muted\)\}/);assert.match(css,/\.task-group-section\+\.pending-section-title\{margin-top:6px\}/);assert.match(css,/\.today-pending-list \.task-group-section \.task-group-card\{border-bottom:0\}/);assert.match(css,/\.today-pending-list \.agenda-flex-row\+\.agenda-flex-row\{border-top:1px solid var\(--line\)\}/);
+});
+
+test('weekly count repeat uses the existing repeat selector, 1–6 dropdown and only per-day placement',()=>{
+ const a=app();
+ for(const prefix of ['quick','edit']){
+  const h=a.run("repeatSelect({repeat:'weeklyCount'},'"+prefix+"')");assert.match(h,/每周 · 按星期/);assert.match(h,/value="weeklyCount" selected>每周 · 按次数/);
+  const extra=a.run("repeatExtraFields({repeat:'weeklyCount',weeklyTarget:3},'"+prefix+"')");assert.match(extra,/name="weeklyTarget"/);assert.match(extra,/value="3" selected>3 次/);assert.doesNotMatch(extra,/value="7" [^>]*>7 次/);
+  assert.match(a.run("planningFields({repeat:'weeklyCount',weeklyTarget:3,minutes:15},'"+prefix+"')"),/data-plan-time hidden/);
+ }
+ for(const n of [0,7,1.5,NaN])assert.equal(a.run("readRepeat({elements:{repeat:{value:'weeklyCount'},weeklyTarget:{value:"+n+"}}})"),null);
+ assert.deepEqual(a.json("readRepeat({elements:{repeat:{value:'weeklyCount'},weeklyTarget:{value:'2'}}})"),{repeat:'weeklyCount',weekdays:[],weeklyTarget:2});
+ assert.deepEqual(a.json("readPlanning({elements:{repeat:{value:'weeklyCount'},planTime:{value:'09:00'}}},'weeklyCount')"),{planDay:'',deadline:'',planTime:'',planInbox:false});
+ assert.equal(a.run("validRepeat({repeat:'weeklyCount',weeklyTarget:7})"),false);
+ assert.equal(a.run("validRepeat({repeat:'weeklyCount',weeklyTarget:1,calendarKey:'a'})"),false);
+ assert.equal(a.run("validPlanning({repeat:'weeklyCount',weeklyTarget:2,planTime:'09:00'})"),false);
+ a.run("var quota=applyRepeatSettings({repeat:'weekly',weekdays:[1,2],planTime:'08:00'},readRepeat({elements:{repeat:{value:'weeklyCount'},weeklyTarget:{value:'2'}}}));");
+ assert.deepEqual(a.json('quota'),{repeat:'weeklyCount',weeklyTarget:2});
+ a.run("applyRepeatSettings(quota,{repeat:'daily',weekdays:[]})");assert.deepEqual(a.json('quota'),{repeat:'daily'});
+});
+
+test('weekly quota counts saved unique days, allows arbitrary dates, preserves single-day plan and resets without debt on Monday',()=>{
+ const a=app();a.run("var RealDate=Date,fakeNow=RealDate.parse('2026-12-14T12:00:00');Date=class extends RealDate{constructor(...args){super(...(args.length?args:[fakeNow]))}static now(){return fakeNow}};var setDay=d=>{fakeNow=RealDate.parse(d+'T12:00:00')};state.log=[];state.tasks=[{id:'quota',...quickTaskDraft('打扫卫生',15,'weeklyCount'),weeklyTarget:2,done:''}];todayPendingDay=date();save()");
+ let initial=a.json('state');assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 0/2 次');assert.match(a.run('todayPendingSummary()'),/本周 0\/2 次/);
+ assert.equal(a.run("saveTaskSchedule('quota','09:30',15)"),true);assert.equal(a.run("state.tasks[0].occurrenceTimes[date()]"),'09:30');
+ assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),true);assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 1/2 次');
+ assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),undefined);assert.equal(a.run('state.completions'),initial.completions+1);assert.match(a.run('timelineHome()'),/打扫卫生/);
+ a.run("setDay('2026-12-16');todayPendingDay=date()");assert.match(a.run('todayPendingSummary()'),/本周 1\/2 次/);assert.equal(a.run("agendaGapTasks(date()).some(t=>t.id==='quota')"),true);
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.match(a.run('todayPendingSummary()'),/本周 1\/2 次/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),true);
+ assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 2/2 次');assert.doesNotMatch(a.run('todayPendingSummary()'),/打扫卫生/);
+ assert.equal(a.run("scheduledToday(state.tasks[0],'2026-12-17')"),false);const redeemed=a.json('state');assert.equal(a.run("undoCompletion('quota',completionRecord(state.tasks[0]).id)"),true);assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 1/2 次');assert.match(a.run('todayPendingSummary()'),/打扫卫生/);
+ assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),true);assert.equal(a.run('state.completions'),redeemed.completions);
+ const restored=app(JSON.parse(a.storage.get('lifequest-v1')));assert.equal(restored.run('valid(state)'),true);assert.equal(restored.run("weeklyTaskProgress(state.tasks[0],'2026-12-17')"),'本周 2/2 次');assert.equal(restored.run("state.tasks[0].occurrenceTimes['2026-12-14']"),'09:30');
+ a.run("setDay('2026-12-17');todayPendingDay=date()");assert.equal(a.run("taskToday(state.tasks[0])"),false);assert.equal(a.run("complete('quota',{minutes:15,energy:0})"),undefined);assert.equal(a.run("saveTaskSchedule('quota','09:00',15)"),false);assert.doesNotMatch(a.run('todayPendingSummary()'),/打扫卫生/);
+ a.run("setDay('2026-12-21');todayPendingDay=date()");assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 0/2 次');assert.match(a.run('todayPendingSummary()'),/打扫卫生/);
+ a.run("setDay('2026-12-28');todayPendingDay=date()");assert.equal(a.run("weeklyTaskProgress(state.tasks[0])"),'本周 0/2 次');assert.equal(a.run("weeklyTaskDays(state.tasks[0]).size"),0);assert.match(a.run('todayPendingSummary()'),/打扫卫生/);
+});
+
+test('weekly quota honors distinct completion days, not focus records, future records or duplicated logs',()=>{
+ const a=app();a.run("var t={repeat:'weeklyCount',weeklyTarget:2,id:'q',done:'2026-12-15'};state.log=[{type:'task',taskId:'q',date:'2026-12-14'},{type:'task',taskId:'q',date:'2026-12-14'},{type:'task',taskId:'q',date:'2026-12-15'},{type:'focus',taskId:'q',date:'2026-12-16'},{type:'task',taskId:'other',date:'2026-12-17'},{type:'task',taskId:'q',date:'2026-12-20'}]");
+ assert.equal(a.run("weeklyTaskProgress(t,'2026-12-14')"),'本周 1/2 次');assert.equal(a.run("weeklyTaskProgress(t,'2026-12-17')"),'本周 2/2 次');assert.equal(a.run("scheduledToday(t,'2026-12-17')"),false);assert.equal(a.run("scheduledToday(t,'2026-12-21')"),true);assert.equal(a.run("weeklyTaskProgress(t,'2026-12-21')"),'本周 0/2 次');
+});
+
+test('optional daily behavior reference uses actual counts only, preserves weekly rules and never changes rewards',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[{...bdefault(),id:'water',name:'喝水',cat:2,dailyReference:7,rules:[brule({direction:'observe',metric:'count',from:bweek()})]},{...bdefault(),id:'other',name:'另一行为',rules:[brule({direction:'observe',metric:'count',from:bweek()})]}];save()");
+ const before=a.json('[state.coins,state.xp,state.completions,state.log,state.behaviors[0].rules]');
+ assert.match(a.run("behaviorCard(behaviorById('water'))"),/今日 0\/7 次/);assert.doesNotMatch(a.run("behaviorCard(behaviorById('other'))"),/今日 .*\//);
+ assert.equal(a.run("behaviorAdd('water')"),true);assert.equal(a.run("behaviorAdd('water',{count:3})"),true);assert.match(a.run("behaviorCard(behaviorById('water'))"),/今日 4\/7 次/);
+ assert.equal(a.run("behaviorDailyProgress(behaviorById('water'),addPlanDays(date(),1))"),'今日 0/7 次');
+ assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log,state.behaviors[0].rules]'),before);
+ const b=app(JSON.parse(a.storage.get('lifequest-v1')));assert.equal(b.run("behaviorById('water').dailyReference"),7);assert.match(b.run("behaviorCard(behaviorById('water'))"),/今日 4\/7 次/);assert.equal(b.run("behaviorById('other').dailyReference"),undefined);
+ a.run("behaviorForm('water')");let html=a.run("el('modal').innerHTML");assert.match(html,/name="dailyReference"[^>]*value="7"/);assert.match(html,/data-behavior-rewards hidden/);
+ a.run("var form={elements:{name:{value:'喝水'},icon:{value:'💧'},cat:{value:'2'},metric:{value:'count'},direction:{value:'observe'},dailyReference:{value:'5'}}}");
+ const submit="el('behaviorform').onsubmit({preventDefault(){},target:form})",modal=a.run("el('modal').innerHTML"),prior=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ a.run(submit);assert.deepEqual(a.json('state'),prior);assert.equal(a.run("el('modal').innerHTML"),modal);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);assert.equal(a.run("behaviorById('water').dailyReference"),5);assert.match(a.run("behaviorCard(behaviorById('water'))"),/今日 4\/5 次/);
+ a.run("behaviorForm('water');form.elements.dailyReference.value=''");a.run(submit);assert.equal(a.run("behaviorById('water').dailyReference"),undefined);assert.doesNotMatch(a.run("behaviorCard(behaviorById('water'))"),/今日 [0-9]+\//);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,state.log,state.behaviors[0].rules]'),before);
 });
