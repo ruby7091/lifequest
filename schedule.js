@@ -97,12 +97,12 @@ function standaloneFlexibleTasks(tasks){return tasks.filter(t=>!taskParent(t))}
 function todayPendingSummary(flex=agendaDayData(date()).flex){
  flex=standaloneFlexibleTasks(flex);
  const groups=openTaskGroups(),due=deadlineTasks(),dueIds=new Set(due.map(t=>t.id)),other=flex.filter(t=>!dueIds.has(t.id)),open=todayPendingDay===date(),icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 0 1-4 0V5a2 2 0 0 0-4 0v3h4M4 3h14a2 2 0 0 1 2 2v12M10 8h6m-6 4h6"/></svg>';
- return '<div class="home-timeline-shortcuts"><button type="button" class="pending-shortcut" aria-expanded="'+open+'" aria-controls="today-pending-panel" onclick="todayPending()">'+icon+'<span class="pending-title">任务板</span><span class="pending-summary-counts">'+(due.length?'<span class="pending-deadline-count">截止 '+due.length+'</span><span class="pending-separator" aria-hidden="true">·</span>':'')+'<span>灵活 '+other.length+'</span>'+(groups.length?'<span class="pending-separator" aria-hidden="true">·</span><span>进行中 '+groups.length+'</span>':'')+'</span><svg class="pending-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="today-pending-panel" class="today-pending-panel" '+(open?'':'hidden')+'>'+(open?todayPendingContent(due,flex,other):'')+'</div></div>';
+ return '<div class="home-timeline-shortcuts"><button type="button" class="pending-shortcut" aria-expanded="'+open+'" aria-controls="today-pending-panel" onclick="todayPending()">'+icon+'<span class="pending-title">任务板</span><span class="pending-summary-counts">'+(due.length?'<span class="pending-deadline-count">截止 '+due.length+'</span><span class="pending-separator" aria-hidden="true">·</span>':'')+'<span>灵活 '+other.length+'</span>'+(groups.length?'<span class="pending-separator" aria-hidden="true">·</span><span>项目 '+groups.length+'</span>':'')+'</span><svg class="pending-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="today-pending-panel" class="today-pending-panel" '+(open?'':'hidden')+'>'+(open?todayPendingContent(due,flex,other):'')+'</div></div>';
 }
 function todayPendingContent(due,flex,other){
  const flexibleIds=new Set(flex.map(t=>t.id));
  const rows=[...due.map(t=>flexibleIds.has(t.id)?compactFlexibleRow(t,false,true):deadlineRow(t)),...other.map(t=>compactFlexibleRow(t))];
- const groups=openTaskGroups();return '<div class="today-pending-list">'+(groups.length?'<div class="task-group-section"><strong>进行中</strong>'+groups.map(taskGroupRow).join('')+'</div>':'')+(rows.length?'<div class="agenda-list">'+rows.join('')+'</div>':groups.length?'':'<p class="agenda-empty">今天暂无任务。</p>')+'</div>';
+ const groups=openTaskGroups();return '<div class="today-pending-list">'+(groups.length?'<div class="task-group-section"><strong>进行中的项目</strong>'+groups.map(taskGroupRow).join('')+'</div>':'')+(rows.length?'<div class="agenda-list">'+rows.join('')+'</div>':groups.length?'':'<p class="agenda-empty">今天暂无任务。</p>')+'</div>';
 }
 function todayPending(){
  todayPendingDay=todayPendingDay===date()?'':date();render();
@@ -932,7 +932,7 @@ function taskGroupInherits(t,p,field){
 function taskGroupElementOptions(t){
  const p=taskParent(t);if(!p)return opts(t.cat);
  const inherited=taskGroupInherits(t,p,'cat');
- return '<option data-group-inherit value="'+p.cat+'" '+(inherited?'selected':'')+'>继承父任务（'+esc(state.cats[p.cat])+')</option>'+opts(inherited?-1:t.cat);
+ return '<option data-group-inherit value="'+p.cat+'" '+(inherited?'selected':'')+'>继承项目（'+esc(state.cats[p.cat])+')</option>'+opts(inherited?-1:t.cat);
 }
 function taskGroupClassificationDraft(t,f,v){
  const p=taskParent(t);if(!p)return;
@@ -945,7 +945,7 @@ function taskGroupUpdate(id,{name,deadline,cat,rewardType:type}){
  const p=state.tasks.find(t=>t.id===id);
  if(!isTaskGroup(p)||typeof name!=='string'||!name.trim()||name.trim().length>100||typeof deadline!=='string'||deadline&&!validPlanDay(deadline)||!Number.isInteger(cat)||cat<0||cat>=7||typeof type!=='string'||type&&!activityTypes().some(x=>x[0]===type))return false;
  const changes=taskGroupChildren(p).filter(t=>!done(t)).map(t=>({t,inheritCat:taskGroupInherits(t,p,'cat'),inheritType:taskGroupInherits(t,p,'rewardType')}));
- if(changes.some(({t,inheritCat,inheritType})=>(inheritCat&&cat!==p.cat||inheritType&&type!==(p.rewardType||''))&&(focusLocked()&&state.timer.task===t.id||anyPendingActual(t)||t.completionDraft))){toast('请先结束子任务的关联专注或处理待确认记录，再修改归属。');return false}
+ if(changes.some(({t,inheritCat,inheritType})=>(inheritCat&&cat!==p.cat||inheritType&&type!==(p.rewardType||''))&&(focusLocked()&&state.timer.task===t.id||anyPendingActual(t)||t.completionDraft))){toast('请先结束项目内任务的关联专注或处理待确认记录，再修改归属。');return false}
  const prior=[p,...changes.map(x=>x.t)].map(t=>[t,{...t}]);
  const catChanged=cat!==p.cat,typeChanged=type!==(p.rewardType||'');
  Object.assign(p,{name:name.trim(),deadline,cat,rewardType:type,matchUpdatedAt:Date.now()});
@@ -979,7 +979,7 @@ function taskGroupProgress(t){
 }
 function taskGroupDraftEntry(t={},prefix='quick'){
  const count=String(t.subtaskDraft||'').split(/\r?\n/).filter(s=>s.trim()).length;
- return '<button type="button" class="task-subtask-trigger" id="'+prefix+'-subtask-trigger" aria-expanded="'+!!count+'" aria-controls="'+prefix+'-subtask-draft" '+(t.repeat&&t.repeat!=='once'?'hidden ':'')+' onclick="toggleSubtaskDraft(this.form,\''+prefix+'\')"><span data-subtask-trigger-icon>'+(count?'−':'+')+'</span> 子任务<span data-subtask-count>'+(count?' · '+count:'')+'</span></button>';
+ return '<button type="button" class="task-subtask-trigger" id="'+prefix+'-subtask-trigger" aria-expanded="'+!!count+'" aria-controls="'+prefix+'-subtask-draft" '+(t.repeat&&t.repeat!=='once'?'hidden ':'')+' onclick="toggleSubtaskDraft(this.form,\''+prefix+'\')"><span data-subtask-trigger-icon>'+(count?'−':'+')+'</span> 设为项目<span data-subtask-count>'+(count?' · '+count:'')+'</span></button>';
 }
 function taskEditorName(t,id){
  const canAdd=!id||taskGroupCanAdd(t),action=canAdd?taskGroupDraftEntry(t,'edit'):'';
@@ -987,20 +987,20 @@ function taskEditorName(t,id){
 }
 function taskGroupDraftFields(t={},prefix='quick'){
  const raw=String(t.subtaskDraft||''),names=raw.split(/\r?\n/).filter(Boolean);
- return '<div class="task-subtask-entry" id="'+prefix+'-subtask-draft" '+(!raw||t.repeat&&t.repeat!=='once'?'hidden':'')+'><textarea name="subtaskDraft" hidden>'+esc(raw)+'</textarea><div data-subtask-rows>'+names.map(taskGroupDraftRow).join('')+'</div><button type="button" class="task-subtask-add ghost" onclick="addSubtaskDraftRow(this.form)">＋ 添加子任务</button>'+(t.id&&!t.planInbox?'<small>原计划将交给第一个子任务。</small>':'')+'</div>';
+ return '<div class="task-subtask-entry" id="'+prefix+'-subtask-draft" '+(!raw||t.repeat&&t.repeat!=='once'?'hidden':'')+'><textarea name="subtaskDraft" hidden>'+esc(raw)+'</textarea><div data-subtask-rows>'+names.map(taskGroupDraftRow).join('')+'</div><button type="button" class="task-subtask-add ghost" onclick="addSubtaskDraftRow(this.form)">＋ 添加任务</button>'+(t.id&&!t.planInbox?'<small>原计划将交给项目中的第一项任务。</small>':'')+'</div>';
 }
-function taskGroupDraftRow(name=''){return '<div class="task-subtask-draft-row"><span aria-hidden="true" class="subtask-branch">↳</span><input data-subtask-name maxlength="100" placeholder="子任务名称" value="'+esc(name)+'" enterkeyhint="next" oninput="syncSubtaskDraft(this.form)" onkeydown="subtaskDraftKey(this,event)"><button type="button" class="ghost" aria-label="删除子任务" onclick="removeSubtaskDraftRow(this)">×</button></div>'}
+function taskGroupDraftRow(name=''){return '<div class="task-subtask-draft-row"><span aria-hidden="true" class="subtask-branch">↳</span><input data-subtask-name maxlength="100" placeholder="任务名称" value="'+esc(name)+'" enterkeyhint="next" oninput="syncSubtaskDraft(this.form)" onkeydown="subtaskDraftKey(this,event)"><button type="button" class="ghost" aria-label="删除任务" onclick="removeSubtaskDraftRow(this)">×</button></div>'}
 function toggleSubtaskDraft(f,prefix){const p=el(prefix+'-subtask-draft'),b=el(prefix+'-subtask-trigger');if(!p||!b)return;p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));b.querySelector('[data-subtask-trigger-icon]').textContent=p.hidden?'+':'−';if(!p.hidden){const rows=p.querySelector('[data-subtask-rows]');if(!rows.children.length)addSubtaskDraftRow(f);else rows.querySelector('input')?.focus()}}
 function removeSubtaskDraftRow(b){let f=b.form;b.parentElement.remove();syncSubtaskDraft(f);if(!f.querySelector('[data-subtask-rows]').children.length)toggleSubtaskDraft(f,f.id==='quicktask'?'quick':'edit')}
 function syncSubtaskDraft(f){const names=Array.from(f.querySelectorAll('[data-subtask-name]')).map(x=>x.value);f.elements.subtaskDraft.value=names.join('\n');const count=f.querySelector('[data-subtask-count]'),n=names.filter(x=>x.trim()).length;if(count)count.textContent=n?' · '+n:''}
-function addSubtaskDraftRow(f){let rows=f.querySelector('[data-subtask-rows]');if(rows.children.length>=50){toast('最多一次添加50个子任务。');return}rows.insertAdjacentHTML('beforeend',taskGroupDraftRow());rows.lastElementChild.querySelector('input').focus()}
+function addSubtaskDraftRow(f){let rows=f.querySelector('[data-subtask-rows]');if(rows.children.length>=50){toast('最多一次添加50项任务。');return}rows.insertAdjacentHTML('beforeend',taskGroupDraftRow());rows.lastElementChild.querySelector('input').focus()}
 function subtaskDraftKey(input,event){if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;event.preventDefault();if(!input.value.trim())return;syncSubtaskDraft(input.form);const next=input.parentElement.nextElementSibling?.querySelector('[data-subtask-name]');if(next)next.focus();else addSubtaskDraftRow(input.form)}
 function taskGroupDraftNames(form,repeat){
  const raw=String(form.elements?.subtaskDraft?.value||'');
  const names=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  if(!names.length)return [];
- if(repeat!=='once'){toast('只有一次性任务可以添加子任务；请清空子任务或改为一次性。');return null}
- if(names.length>50||names.some(n=>n.length>100)){toast('最多一次添加50个子任务，每项不超过100字。');return null}
+ if(repeat!=='once'){toast('只有一次性任务可以设为项目；请清空项目任务或改为一次性。');return null}
+ if(names.length>50||names.some(n=>n.length>100)){toast('最多一次添加50项任务，每项不超过100字。');return null}
  return names;
 }
 // Shared mutation for existing tasks and one-step creation. Caller saves once.
@@ -1031,14 +1031,14 @@ function taskGroupMove(id,childId,delta,sorting=false){
 function taskGroupCompletionPrompt(t){
  const p=taskParent(t);if(!p||done(p)||!done(t))return false;
  const children=taskGroupChildren(p);if(!children.length||children.some(c=>!done(c)))return false;
- modal('所有子任务已完成','<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-name-line"><strong>'+esc(p.name)+'</strong><small class="muted">子任务 '+children.length+'/'+children.length+'</small></div><div class="task-group-detail-progress">'+taskGroupTrack({total:children.length,completed:children.length})+'</div><p>是否确认完成父任务？</p><div class="task-group-detail-actions"><button type="button" class="primary full" id="task-group-confirm-close">确认结项</button><button type="button" class="ghost full" onclick="closeModal()">暂不结项</button></div></div>');
+ modal('项目任务已全部完成','<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-name-line"><strong>'+esc(p.name)+'</strong><small class="muted">任务 '+children.length+'/'+children.length+'</small></div><div class="task-group-detail-progress">'+taskGroupTrack({total:children.length,completed:children.length})+'</div><p>是否确认结项？</p><div class="task-group-detail-actions"><button type="button" class="primary full" id="task-group-confirm-close">确认结项</button><button type="button" class="ghost full" onclick="closeModal()">暂不结项</button></div></div>');
  el('task-group-confirm-close').onclick=()=>taskGroupClose(p.id,true);return true;
 }
 function taskGroupClose(id,confirmed=false){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p)||done(p))return false;
- const children=taskGroupChildren(p);if(!children.length||children.some(t=>!done(t))){toast('请先完成全部子任务。');return false}
+ const children=taskGroupChildren(p);if(!children.length||children.some(t=>!done(t))){toast('请先完成项目中的全部任务。');return false}
  if(!confirmed&&!confirm('确认结项？已记录投入不会重复结算。'))return false;
- const prior=p.done;p.done=date();if(!save()){p.done=prior;return false}closeModal();render();toast('任务已结项');return true;
+ const prior=p.done;p.done=date();if(!save()){p.done=prior;return false}closeModal();render();toast('项目已结项');return true;
 }
 function taskGroupReopen(id){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p)||!done(p))return false;
@@ -1047,12 +1047,12 @@ function taskGroupReopen(id){
 function taskGroupAddForm(id){
  const p=state.tasks.find(t=>t.id===id);if(!taskGroupCanAdd(p)){toast('请先结束专注、处理待确认记录，或撤销完成。');return}
  const first=!isTaskGroup(p),plan=first&&!p.planInbox;
- modal('添加子任务','<p>'+esc(p.name)+'</p>'+(plan?'<p class="muted">父任务原有的计划日期、时间和预计时长将交给第一个子任务；历史投入保持不变。</p>':'')+'<form id="task-group-add"><label class="field">子任务名称<input name="name" maxlength="100" required></label><button class="primary full" type="submit">添加子任务</button></form>');
+ modal('添加任务','<p>'+esc(p.name)+'</p>'+(plan?'<p class="muted">原任务的计划日期、时间和预计时长将交给项目中的第一项任务；历史投入保持不变。</p>':'')+'<form id="task-group-add"><label class="field">任务名称<input name="name" maxlength="100" required></label><button class="primary full" type="submit">添加任务</button></form>');
  el('task-group-add').onsubmit=e=>{e.preventDefault();taskGroupAdd(id,e.target.elements.name.value)};
 }
 function taskGroupTrack(p){
  const pct=p.total?100*p.completed/p.total:0;
- return '<span class="task-group-track" role="progressbar" aria-label="子任务完成数" aria-valuemin="0" aria-valuemax="'+Math.max(1,p.total)+'" aria-valuenow="'+p.completed+'"><i style="width:'+pct+'%"></i></span>';
+ return '<span class="task-group-track" role="progressbar" aria-label="任务完成数" aria-valuemin="0" aria-valuemax="'+Math.max(1,p.total)+'" aria-valuenow="'+p.completed+'"><i style="width:'+pct+'%"></i></span>';
 }
 function taskGroupProgressHtml(t){
  const p=taskGroupProgress(t);
@@ -1082,12 +1082,12 @@ function taskGroupDateControl(name,label,value,extra=''){
 function taskGroupForm(id,sorting=false){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p))return;
  const children=taskGroupChildren(p),closed=done(p),progress=taskGroupProgress(p),sort=!!sorting&&!closed,rows=children.map((t,i)=>'<div class="agenda-flex-row compact-flexible task-group-child" data-element="'+timelineElement(t.cat)+'"><span class="agenda-flex-icon" aria-hidden="true">'+timelineGlyph(t.cat)+'</span>'+agendaTaskContent(t,{flex:true,highlightDeadline:true,groupParent:p,groupSort:sort,childIndex:i,childCount:children.length})+'</div>').join('');
- const listHead='<div class="task-group-list-head"><strong>子任务</strong>'+(!closed?'<div><button class="ghost" type="button" aria-pressed="'+sort+'" onclick="taskGroupForm(\''+id+'\','+(!sort)+')">'+(sort?'完成排序':'排序')+'</button><button class="ghost" type="button" onclick="taskGroupAddForm(\''+id+'\')">＋ 添加</button></div>':'')+'</div>';
- modal(p.name,'<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-detail-meta"><small>累计投入 '+esc(reviewActivityDuration(progress.minutes))+'</small>'+taskGroupDeadlineHtml(p)+'</div><div class="task-group-detail-progress">'+taskGroupTrack(progress)+'<strong>'+progress.completed+'/'+progress.total+'</strong></div>'+listHead+'<div class="task-group-children">'+rows+'</div><div class="task-group-detail-actions">'+(!closed?'<button class="primary full" '+(children.length&&children.every(done)?'':'disabled')+' onclick="taskGroupClose(\''+id+'\')">确认结项</button>':'<button class="ghost full" onclick="taskGroupReopen(\''+id+'\')">重新打开任务</button>')+'<button class="danger full" onclick="deleteTask(\''+id+'\')">删除父任务</button></div></div>','task-group-detail-sheet','<button class="ghost task-group-edit-link" type="button" onclick="taskGroupEditForm(\''+id+'\')">编辑</button>','<span class="agenda-flex-icon task-group-title-icon" data-element="'+timelineElement(p.cat)+'" aria-hidden="true">'+timelineGlyph(p.cat)+'</span>');
+ const listHead='<div class="task-group-list-head"><strong>任务</strong>'+(!closed?'<div><button class="ghost" type="button" aria-pressed="'+sort+'" onclick="taskGroupForm(\''+id+'\','+(!sort)+')">'+(sort?'完成排序':'排序')+'</button><button class="ghost" type="button" onclick="taskGroupAddForm(\''+id+'\')">＋ 添加任务</button></div>':'')+'</div>';
+ modal(p.name,'<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-detail-meta"><small>累计投入 '+esc(reviewActivityDuration(progress.minutes))+'</small>'+taskGroupDeadlineHtml(p)+'</div><div class="task-group-detail-progress">'+taskGroupTrack(progress)+'<strong>'+progress.completed+'/'+progress.total+'</strong></div>'+listHead+'<div class="task-group-children">'+rows+'</div><div class="task-group-detail-actions">'+(!closed?'<button class="primary full" '+(children.length&&children.every(done)?'':'disabled')+' onclick="taskGroupClose(\''+id+'\')">确认结项</button>':'<button class="ghost full" onclick="taskGroupReopen(\''+id+'\')">重新打开项目</button>')+'<button class="danger full" onclick="deleteTask(\''+id+'\')">删除项目</button></div></div>','task-group-detail-sheet','<button class="ghost task-group-edit-link" type="button" aria-label="编辑项目" onclick="taskGroupEditForm(\''+id+'\')">编辑</button>','<span class="agenda-flex-icon task-group-title-icon" data-element="'+timelineElement(p.cat)+'" aria-hidden="true">'+timelineGlyph(p.cat)+'</span>');
 }
 function taskGroupEditForm(id){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p))return;
- modal('编辑任务','<form id="task-group-edit">'+field('任务名称','name',p.name,'text','maxlength="100"')+taskGroupDateControl('deadline','截止日期',p.deadline||'')+'<label class="field">元素<select name="cat">'+opts(p.cat)+'</select></label>'+rewardTypeField(p)+'<button type="submit" class="primary full task-group-save">保存修改</button><button type="button" class="ghost full task-group-save" onclick="taskGroupForm(\''+id+'\')">返回</button></form>');
+ modal('编辑项目','<form id="task-group-edit">'+field('项目名称','name',p.name,'text','maxlength="100"')+taskGroupDateControl('deadline','截止日期',p.deadline||'')+'<label class="field">元素<select name="cat">'+opts(p.cat)+'</select></label>'+rewardTypeField(p)+'<button type="submit" class="primary full task-group-save">保存修改</button><button type="button" class="ghost full task-group-save" onclick="taskGroupForm(\''+id+'\')">返回</button></form>');
  el('task-group-edit').onsubmit=e=>{e.preventDefault();const f=e.target.elements;if(taskGroupUpdate(id,{name:f.name.value,deadline:f.deadline.value,cat:Number(f.cat.value),rewardType:f.rewardType.value})){render();taskGroupForm(id)}};
 }
 function refreshTaskGroupScheduleDay(input){input.form.dataset.day=input.value;refreshTaskSchedule(input.form)}
@@ -1095,7 +1095,7 @@ function saveTaskGroupChildSchedule(parentId,childId,day,start,minutes){
  const p=state.tasks.find(t=>t.id===parentId),t=state.tasks.find(t=>t.id===childId);
  if(!taskGroupChildCanSchedule(p,t)||!validPlanDay(day)||day<date()||typeof start!=='string'||start&&!validPlanTime(start)||minutes===undefined||!validTaskMinutes(minutes)){toast('请选择有效计划日期，并检查时间及预计时长。');return false}
  if(!confirmTaskDeadline(t,day))return false;
- if(p.deadline&&day>p.deadline&&(!t.deadline||day<=t.deadline)&&!confirm('计划日期晚于父任务的截止日期，仍然安排？'))return false;
+ if(p.deadline&&day>p.deadline&&(!t.deadline||day<=t.deadline)&&!confirm('计划日期晚于项目截止日期，仍然安排？'))return false;
  const old={...t};Object.assign(t,{planDay:day,planTime:start,minutes,planInbox:false});
  if(!save()){for(const key of Object.keys(t))if(!Object.hasOwn(old,key))delete t[key];Object.assign(t,old);return false}
  if(start){closeModal();setPlanningDay(day);toast(day===date()?'已加入今天时间线':'已加入 '+planDateShort(day)+' 时间线')}else{render();taskGroupForm(parentId);toast('已保存计划日期')}return true;
@@ -1103,7 +1103,7 @@ function saveTaskGroupChildSchedule(parentId,childId,day,start,minutes){
 function openTaskGroupChildScheduling(parentId,childId){
  const p=state.tasks.find(t=>t.id===parentId),t=state.tasks.find(t=>t.id===childId);if(!taskGroupChildCanSchedule(p,t)){toast('请先结束专注或处理待确认记录。');return false}
  const planned=effectivePlanDay(t),day=validPlanDay(planned)&&planned>=date()?planned:date(),start=validPlanTime(t.planTime)?t.planTime:'',v=scheduleFinishPreview(day,start,t.minutes??null);
- modal('安排时间','<p>'+esc(t.name)+'</p><form id="task-group-schedule" data-day="'+day+'">'+taskGroupDateControl('day','计划日期',day,'required min="'+date()+'"')+'<div class="actual-time-grid gap-preview-grid"><label class="field">计划开始<input name="start" type="time" value="'+esc(start)+'" oninput="refreshTaskSchedule(this.form)" onchange="refreshTaskSchedule(this.form)"></label><div class="actual-duration-middle"><span aria-hidden="true"></span><div class="actual-duration-arrow"><label class="schedule-duration-edit"><input name="minutes" type="number" min="0" max="1440" step="1" value="'+esc(t.minutes??'')+'" placeholder="待定" aria-label="预计时长（分钟）" oninput="refreshTaskSchedule(this.form)"><span>分</span></label><svg viewBox="0 0 64 10" width="64" height="10" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h59m-5-4 5 4-5 4"/></svg></div></div><div class="field"><span>预计结束</span><output class="gap-end-value" data-schedule-end data-empty="'+v.empty+'" data-next="'+v.next+'" aria-label="预计结束时间" aria-live="polite">'+esc(v.text)+'</output></div></div><small class="schedule-note">不填开始时间，仅保留在父任务详情中。</small><button class="primary full" type="submit">保存安排</button><button class="ghost full" type="button" onclick="taskGroupForm(\''+parentId+'\')">返回</button></form>');
+ modal('安排时间','<p>'+esc(t.name)+'</p><form id="task-group-schedule" data-day="'+day+'">'+taskGroupDateControl('day','计划日期',day,'required min="'+date()+'"')+'<div class="actual-time-grid gap-preview-grid"><label class="field">计划开始<input name="start" type="time" value="'+esc(start)+'" oninput="refreshTaskSchedule(this.form)" onchange="refreshTaskSchedule(this.form)"></label><div class="actual-duration-middle"><span aria-hidden="true"></span><div class="actual-duration-arrow"><label class="schedule-duration-edit"><input name="minutes" type="number" min="0" max="1440" step="1" value="'+esc(t.minutes??'')+'" placeholder="待定" aria-label="预计时长（分钟）" oninput="refreshTaskSchedule(this.form)"><span>分</span></label><svg viewBox="0 0 64 10" width="64" height="10" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h59m-5-4 5 4-5 4"/></svg></div></div><div class="field"><span>预计结束</span><output class="gap-end-value" data-schedule-end data-empty="'+v.empty+'" data-next="'+v.next+'" aria-label="预计结束时间" aria-live="polite">'+esc(v.text)+'</output></div></div><small class="schedule-note">不填开始时间，仅保留在项目详情中。</small><button class="primary full" type="submit">保存安排</button><button class="ghost full" type="button" onclick="taskGroupForm(\''+parentId+'\')">返回</button></form>');
  el('task-group-schedule').onsubmit=e=>{e.preventDefault();const f=e.target,m=readTaskMinutes(f);if(m!==undefined)saveTaskGroupChildSchedule(parentId,childId,f.elements.day.value,f.elements.start.value,m)};
  return true;
 }
@@ -1144,16 +1144,16 @@ function restoreDeletedTask(id,fromArchive=false){
  const t=e.task;
  if(state.tasks.some(x=>x.id===id||t.calendarKey&&x.calendarKey===t.calendarKey||t.reminderKey&&x.reminderKey===t.reminderKey)){toast('已有相同任务，无法重复恢复。');return false}
  const tasks=state.tasks.slice();tasks.splice(Math.min(e.index,tasks.length),0,t);
- if(!validTaskGroups({tasks})){toast('子任务归属已变化，请先调整相关任务后再恢复。');return false}
+ if(!validTaskGroups({tasks})){toast('任务的项目归属已变化，请先调整相关任务后再恢复。');return false}
  state.tasks=tasks;state.deletedTasks=state.deletedTasks.filter(x=>x!==e);rememberTags(t.tags);
  if(!save())return false;
- render();if(fromArchive)recentDeletedTasksView();toast('任务已恢复');return true;
+ render();if(fromArchive)recentDeletedTasksView();toast(isTaskGroup(t)?'项目已恢复':'任务已恢复');return true;
 }
 function recentDeletedTasksView(){
  if(!validDeletedTasks(state)){modal('最近删除','<p class="muted">最近删除数据存在冲突，请先导出备份。</p>');return}
  const now=Date.now(),rows=deletedTaskRows(now);
- modal('最近删除','<p class="muted">任务保留30天，到期后自动清理；历史流水不受影响。</p>'+ (rows.length?rows.map(e=>{
+ modal('最近删除','<p class="muted">项目和任务保留30天，到期后自动清理；历史流水不受影响。</p>'+ (rows.length?rows.map(e=>{
   const t=e.task,days=Math.min(30,Math.max(1,Math.ceil((deletedTaskLifetime()-now+e.deletedAt)/86400000)));
-  return '<div class="card flex between" data-element="'+t.cat+'"><div class="grow"><strong style="overflow-wrap:anywhere">'+esc(t.name)+'</strong><div class="muted">'+(isTaskGroup(t)?'父任务':recurring(t)?'重复任务':'普通任务')+' · 剩余'+days+'天</div></div><button type="button" class="ghost" onclick="restoreDeletedTask(\''+t.id+'\',true)">恢复</button></div>';
- }).join(''):'<div class="card empty">暂无已删除任务</div>'));
+  return '<div class="card flex between" data-element="'+t.cat+'"><div class="grow"><strong style="overflow-wrap:anywhere">'+esc(t.name)+'</strong><div class="muted">'+(isTaskGroup(t)?'项目':recurring(t)?'重复任务':'普通任务')+' · 剩余'+days+'天</div></div><button type="button" class="ghost" onclick="restoreDeletedTask(\''+t.id+'\',true)">恢复</button></div>';
+ }).join(''):'<div class="card empty">暂无已删除的项目或任务</div>'));
 }
