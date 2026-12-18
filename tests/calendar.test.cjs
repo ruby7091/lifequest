@@ -6024,4 +6024,8 @@ test('parent task list and detail retain progress, editability and compact contr
  assert.match(css,/\.task-group-card \.task-group-track\{height:4px\}/);
  assert.match(css,/#task-group-edit \.field>input\[type=text\],#task-group-edit \.task-group-date-control\{[^}]*height:44px;min-height:44px;max-height:44px/);
  assert.match(css,/\.task-group-detail-actions\{display:grid;gap:7px\}/);
+ assert.match(css,/#task-group-edit\{display:grid;grid-template-columns:minmax\(0,1\.15fr\) minmax\(132px,1fr\)/);
+ assert.match(css,/#task-group-edit \.field\{[^}]*grid-template-rows:auto 44px/);
+ assert.match(css,/#task-group-edit \.task-group-save\{grid-column:1\/-1;justify-self:end/);
+ assert.match(css,/@media\(max-width:350px\)\{#task-group-edit\{grid-template-columns:minmax\(0,1fr\) minmax\(124px,1fr\)/);
 });
