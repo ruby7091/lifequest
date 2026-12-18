@@ -112,7 +112,7 @@ function behaviorIntervals(b,now=Date.now(),entries=blEntries(b)){
  if(rows.length>1){let first=rows[0];average=rows.every(exact)?behaviorIntervalText((last.time-first.time)/(rows.length-1)):jf((jord(last.day)-jord(first.day))/(rows.length-1))+'天（按日期估算）'}
  return {since,recent,average};
 }
-const behaviorActionIcons={trend:'<path d="M3 3v18h18M6 15l4-4 4 4 6-8"/>',detail:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',link:'<path d="M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L11.6 6M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.3"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/>'};
+const behaviorActionIcons={delete:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',trend:'<path d="M3 3v18h18M6 15l4-4 4 4 6-8"/>',detail:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',link:'<path d="M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L11.6 6M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.3"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/>'};
 function behaviorActionIcon(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+behaviorActionIcons[key]+'</svg>'}
 function behaviorToggleExpanded(id){
  behaviorExpandedId=behaviorExpandedId===id?'':id;
@@ -178,19 +178,40 @@ function behaviorJourneyRefresh(form,dayChanged=false){
  hint.textContent=mode==='quantity'?'请单独填写本次旅程的实际完成量。':p?'采用上面填写的实际时长。':'';
  form.querySelector('[data-behavior-journey]').hidden=select.options.length<2;
 }
+function behaviorRecordMetric(b,day){return (behaviorRule(b,bweek(day))||behaviorActiveRule(b)).metric}
+function behaviorRecordMetricField(b,key,value){
+ const count=key==='count',minutes=key==='minutes',unit=behaviorUnit(b,key),label=count?'次数':minutes?'实际时长':'数量';
+ const input='<input name="'+key+'" type="number" inputmode="'+(count||minutes?'numeric':'decimal')+'" min="'+(count?1:0)+'" max="'+(count?10000:minutes?1440:100000)+'" step="'+(count||minutes?1:'0.01')+'" value="'+esc(value)+'" aria-label="'+esc(label)+'" '+(count?'required':'')+'>';
+ return '<div class="behavior-entry-row" data-entry-metric="'+key+'"><label>'+label+'</label><div class="behavior-entry-value">'+(count?'<button class="ghost behavior-count-step" type="button" aria-label="减少一次" onclick="behaviorRecordStep(this.form,-1)">−</button>':'')+input+(count?'<button class="ghost behavior-count-step" type="button" aria-label="增加一次" onclick="behaviorRecordStep(this.form,1)">+</button>':'')+'<span>'+esc(unit)+'</span></div></div>';
+}
+function behaviorRecordStep(form,delta){const input=form.elements.count;input.value=Math.max(1,Math.min(10000,Math.round(Number(input.value)||1)+delta))}
+function behaviorRecordRefresh(form,dayChanged=false){
+ const b=behaviorById(form.dataset.behaviorId);if(!b)return;
+ const day=form.elements.day.value;if(!validPlanDay(day))return;const metric=behaviorRecordMetric(b,day),main=form.querySelector('[data-entry-primary]'),extras=form.querySelector('[data-entry-extras]');
+ for(const key of ['count','minutes','quantity']){
+  const row=form.querySelector('[data-entry-metric="'+key+'"]'),input=form.elements[key],primary=key===metric;
+  (primary?main:extras).appendChild(row);
+  input.required=primary||key==='count';input.min=key==='count'||primary&&key==='minutes'?'1':primary&&key==='quantity'?'0.01':'0';
+ }
+ const reference=form.querySelector('[data-entry-reference]'),progress=day===date()&&metric==='count'?behaviorDailyProgress(b,day):'';
+ reference.textContent=progress?progress+' 已记录':'';reference.hidden=!progress;
+ behaviorJourneyRefresh(form,dayChanged);
+}
 function behaviorRecordForm(id,eid=''){
  const b=behaviorById(id),old=eid?b?.entries.find(e=>e.id===eid):null;
  if(!b||eid&&!old||!old&&b.archived||old&&behaviorReview(b,bweek(old.day)))return;
- const day=old?.day||date(),journeyId=old?.linkedJourneyId||'';
+ const day=old?.day||date(),journeyId=old?.linkedJourneyId||'',metric=behaviorRecordMetric(b,day);
  const links='<details class="focus-note-fold" data-behavior-journey '+(journeyId?'open':'')+'>'+
   '<summary><span>关联长期旅程</span><small><span data-behavior-journey-name>'+esc(jproject(journeyId)?.name||'选填')+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></small></summary>'+
   '<label class="field">长期旅程<select name="linkedJourneyId" onchange="this.form.elements.linkedJourneyQuantity.value=\'\';behaviorJourneyRefresh(this.form)">'+behaviorJourneyOptions(day,journeyId,journeyId)+'</select></label>'+
   '<label class="field" data-behavior-journey-quantity hidden><span>本次完成量</span><input name="linkedJourneyQuantity" type="number" min="0" max="100000" step="0.01" value="'+esc(old?.linkedJourneyQuantity??'')+'"></label>'+
   '<p class="muted" data-behavior-journey-hint hidden></p></details>';
- const dateAttrs='min="'+b.created+'" max="'+date()+'" '+(old?'readonly':'required onchange="behaviorJourneyRefresh(this.form,true)"');
- modal((old?'编辑活动 · ':'记录活动 · ')+b.name,'<form id="behaviorentry" data-journey-id="'+esc(journeyId)+'" data-journey-mode="'+esc(old?.linkedJourneyMode||'')+'">'+field('发生日期','day',day,'date',dateAttrs)+field('次数','count',old?.count??1,'number','min="1" max="10000" step="1"')+field('实际时长（分钟，选填）','minutes',old?.minutes??0,'number','min="0" max="1440" step="1"')+field('数量（'+esc(b.unit)+'，选填）','quantity',old?.quantity??0,'number','min="0" max="100000" step="0.01"')+'<label class="field">实际能量变化（EP，选填）<input name="energy" type="number" min="-200" max="200" step="0.1" value="'+esc(old?.energy??'')+'" placeholder="不记录"></label><label class="field">感受与备注（选填）<textarea name="note" rows="3" maxlength="1000" style="width:100%">'+esc(old?.note||'')+'</textarea></label>'+links+'<p class="muted">实际活动不发奖励。按时长或数量调节时，每条记录需填写正数的相应指标。EP 只记录真实感受，与每周奖惩无关；已确认结算的周不能修改。</p><button class="primary full">保存记录</button></form>');
+ const dateAttrs='min="'+b.created+'" max="'+date()+'" '+(old?'readonly':'required onchange="behaviorRecordRefresh(this.form,true)"');
+ const values={count:old?.count??1,minutes:old?.minutes??0,quantity:old?.quantity??0},fields=Object.keys(values).filter(k=>k!==metric),reference=day===date()&&metric==='count'?behaviorDailyProgress(b,day):'';
+ const extrasOpen=old&&(fields.some(k=>k==='count'?values[k]!==1:values[k]!==0)||old.energy!==null&&old.energy!==undefined||old.note||journeyId);
+ modal((old?'编辑 · ':'记录 · ')+b.name,'<form id="behaviorentry" data-behavior-id="'+esc(id)+'" data-journey-id="'+esc(journeyId)+'" data-journey-mode="'+esc(old?.linkedJourneyMode||'')+'"><div class="behavior-entry-row behavior-entry-date"><label for="behavior-entry-day">发生日期</label><input id="behavior-entry-day" name="day" type="date" value="'+esc(day)+'" '+dateAttrs+'></div><div data-entry-primary>'+behaviorRecordMetricField(b,metric,values[metric])+'</div><small data-entry-reference class="behavior-entry-reference" '+(reference?'':'hidden')+'>'+ (reference?reference+' 已记录':'')+'</small><details class="behavior-entry-more" '+(extrasOpen?'open':'')+'><summary><span>补充信息</span><small>选填 <span aria-hidden="true">›</span></small></summary><div data-entry-extras>'+fields.map(k=>behaviorRecordMetricField(b,k,values[k])).join('')+'</div><label class="field">实际能量变化（EP）<input name="energy" type="number" min="-200" max="200" step="0.1" value="'+esc(old?.energy??'')+'" placeholder="不记录"></label><label class="field">备注<textarea name="note" rows="2" maxlength="1000" placeholder="选填">'+esc(old?.note||'')+'</textarea></label>'+links+'</details><div class="behavior-entry-actions">'+(old?'<button class="ghost behavior-entry-delete" type="button" onclick="behaviorDeleteFromForm(\''+esc(id)+'\',\''+esc(eid)+'\')">删除记录</button>':'')+'<button class="primary" type="submit">保存记录</button></div></form>','behavior-entry-sheet');
  const form=el('behaviorentry');
- if(form.elements)behaviorJourneyRefresh(form);
+ if(form.elements)behaviorRecordRefresh(form);
  form.onsubmit=e=>{
   e.preventDefault();const f=e.target.elements;
   if(!behaviorSaveEntry(id,eid,{day:f.day.value,count:f.count.value,minutes:f.minutes.value,quantity:f.quantity.value,energy:f.energy.value,note:f.note.value,linkedJourneyId:f.linkedJourneyId?.value,linkedJourneyQuantity:f.linkedJourneyQuantity?.value})){
@@ -207,11 +228,32 @@ function behaviorTrendData(b,days=7,today=date(),entries=blEntries(b,undefined,t
  const series=coverage.rows.map(x=>({...x,value:byDay.has(x.day)?jround(byDay.get(x.day)):x.status==='absent'?0:null,status:byDay.has(x.day)?'occurred':x.status}));
  return {p:coverage.p,series,sum:jround(series.reduce((n,x)=>n+(x.value??0),0)),occurred:series.filter(x=>x.status==='occurred').length};
 }
+function behaviorHistoryDetail(b,entries,days,mode,associationDays){
+ const groups=new Map(),sorted=entries.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.time||0)-(a.time||0));
+ for(const e of sorted){if(!groups.has(e.day))groups.set(e.day,[]);groups.get(e.day).push(e)}
+ const today=date(),back=()=>behaviorHistory(b.id,days,mode,associationDays);
+ let remaining=200,first=true,markup='';
+ for(const [day,all] of groups){
+  if(remaining<=0)break;
+  const shown=all.slice(0,remaining);remaining-=shown.length;
+  const metric=behaviorRecordMetric(b,day),total=behaviorSum(b,day,day,metric,all),locked=!!behaviorReview(b,bweek(day)),daily=day===today&&metric==='count'?behaviorDailyReference(b):null;
+  const summary=daily!==null?jf(total)+'/'+daily+' 次':behaviorValue(b,total,metric),heading=day===today?'今天':day===addPlanDays(today,-1)?'昨天':day;
+  const open=first;first=false;
+  const rows=shown.map(e=>{
+   const values=[metric,...['count','minutes','quantity'].filter(k=>k!==metric&&e[k]>0&&(k!=='count'||e.count!==1))].map(k=>behaviorValue(b,e[k]||0,k));
+   if(Number.isFinite(e.energy))values.push(epText(e.energy)+' EP');
+   const time=behaviorTimestamp(e,Date.now())?new Date(e.time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'补录';
+   const action=locked?'<small class="behavior-history-state">已结算</small>':e.linked?'<small class="behavior-history-state">随原记录更新</small>':recordTraceButton(()=>behaviorRecordForm(b.id,e.id),back,'编辑记录','pencil')+'<button class="ghost behavior-history-delete" type="button" aria-label="删除记录" title="删除记录" onclick="behaviorDeleteEntry(\''+esc(b.id)+'\',\''+esc(e.id)+'\','+days+',\''+mode+'\','+associationDays+')">'+behaviorActionIcon('delete')+'</button>';
+   return '<div class="behavior-history-row"><small class="behavior-history-time">'+esc(time)+'</small><div class="behavior-history-main">'+(e.linked?'<strong>'+esc(e.title)+'</strong>':'')+'<span>'+values.join(' · ')+'</span>'+(e.linked?'<small>自动联动 · '+esc(e.source)+'</small>':'')+journalNote(e.note)+behaviorJourneyCaption(e)+'</div><div class="behavior-history-actions">'+action+'</div></div>';
+  }).join('');
+  markup+='<details class="behavior-history-day" data-trace-detail="behavior-day-'+esc(day)+'" '+(open?'open':'')+'><summary><strong>'+esc(heading)+'</strong><small>'+summary+(locked?' · 已结算':'')+'</small><span aria-hidden="true">›</span></summary>'+rows+'</details>';
+ }
+ return '<div class="behavior-history-list">'+(markup||'<p class="muted">暂无记录。</p>')+(sorted.length>200?'<small class="muted">显示最近 200 条记录，当日合计包含全部记录。</small>':'')+'</div>';
+}
 function behaviorHistory(id,days=7,mode='both',associationDays=30){
  const b=behaviorById(id);if(!b)return;days=days===30?30:7;const r=behaviorActiveRule(b),entries=blEntries(b,undefined,date());
- let rows=mode==='trend'?'':entries.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.time||0)-(a.time||0)).slice(0,200).map(e=>'<div class="journal-card"><div class="flex between"><strong>'+esc(e.linked?e.title:e.day)+'</strong><small>'+ (e.time?esc(new Date(e.time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})):'补录')+'</small></div>'+(e.linked?'<small>'+esc(e.day)+' · 自动联动 · '+esc(e.source)+'</small>':'')+'<div class="journal-meta">'+e.count+' 次 · '+e.minutes+' 分钟 · '+e.quantity+' '+esc(b.unit)+(Number.isFinite(e.energy)?' · '+epText(e.energy)+' EP':'')+'</div>'+journalNote(e.note)+behaviorJourneyCaption(e)+(behaviorReview(b,bweek(e.day))?'<small>该周已确认</small>':e.linked?'<small>随原记录更新</small>':recordTraceOriginal(recordTraceRef('behavior',e.id,b.id),()=>behaviorHistory(b.id,days,mode,associationDays),'查看 / 编辑')+'<button class="ghost" onclick="behaviorDeleteEntry(\''+b.id+'\',\''+e.id+'\','+days+',\''+mode+'\','+associationDays+')">撤销该记录</button>')+'</div>').join('');
- const detail='<h2>实际记录（最近200条）</h2><div class="journal-list">'+(rows||'<p>暂无记录。</p>')+'</div>';
- if(mode==='detail'){modal(b.name+' · 记录明细',detail,'journal-sheet');return}
+ const detail=mode==='trend'?'':behaviorHistoryDetail(b,entries,days,mode,associationDays);
+ if(mode==='detail'){modal(b.name+' · 记录明细',detail,'behavior-history-sheet');return}
  const data=behaviorTrendData(b,days,date(),entries),series=data.series,max=Math.max(1,...series.map(x=>x.value??0));
  const chart='<svg viewBox="0 0 320 116" role="img" aria-label="每日行为记录趋势，无记录留空" style="width:100%">'+series.map((x,i)=>{const value=x.value,px=4+i*312/days,w=Math.max(2,312/days-3),label=value===null?(x.status==='outside'?'观察开始前':'无记录 · 情况未知'):behaviorValue(b,value,r.metric)+(x.status==='absent'?' · 确认未进行':'');return '<g><title>'+esc(x.day+' · '+label)+'</title>'+(value===null?'<circle cx="'+(px+w/2)+'" cy="98" r="1.5" fill="currentColor" opacity=".18"/>':'<rect x="'+px+'" y="'+(98-Math.max(1,value/max*90))+'" width="'+w+'" height="'+Math.max(1,value/max*90)+'" rx="2" fill="var(--green)" opacity="'+(value?'.8':'.4')+'"/>')+'</g>'}).join('')+'<text x="4" y="112" font-size="9" fill="currentColor">'+series[0].day.slice(5)+'</text><text x="316" y="112" text-anchor="end" font-size="9" fill="currentColor">今天</text></svg>';
  const reviews=b.reviews.slice().reverse().map(r=>'<div class="statline"><span>'+esc(r.week)+' · '+esc(behaviorStatus[r.status])+'</span><small>'+epText(r.coins)+' '+resourceIcon('coin')+' · +'+r.xp+' XP</small></div>').join('');
@@ -219,7 +261,21 @@ function behaviorHistory(id,days=7,mode='both',associationDays=30){
  modal('行为分析',behaviorAnalysisTabs(id,'trend',days,associationDays)+trend+(mode==='both'?detail:''),'behavior-association-sheet');
 }
 
-function behaviorDeleteEntry(id,eid,days,mode='both',associationDays=30){if(confirm('撤销该次记录？')){if(behaviorRemove(id,eid)){render();behaviorHistory(id,days,mode,associationDays)}else toast('已确认的周不能修改。')}}
+function behaviorConfirmDelete(id,eid){
+ const b=behaviorById(id),e=b?.entries.find(x=>x.id===eid);
+ if(!e||behaviorReview(b,bweek(e.day))){toast('该记录不存在或所在周已结算。');return false}
+ if(!confirm('删除这次行为记录？关联的统计也会更新。'))return false;
+ if(!behaviorRemove(id,eid)){toast('尚未保存，记录保留，请重试。');return false}
+ return true;
+}
+function behaviorDeleteFromForm(id,eid){if(!behaviorConfirmDelete(id,eid))return false;closeModal();render();toast('记录已删除');return true}
+function behaviorDeleteEntry(id,eid,days,mode='both',associationDays=30){
+ const sheet=el('modal').querySelector?.('.sheet'),scroll=sheet?.scrollTop,opened=new Map([...(sheet?.querySelectorAll?.('.behavior-history-day')||[])].map(d=>[d.dataset.traceDetail,d.open]));
+ if(!behaviorConfirmDelete(id,eid))return false;
+ render();behaviorHistory(id,days,mode,associationDays);
+ const next=el('modal').querySelector?.('.sheet');if(next){for(const d of next.querySelectorAll('.behavior-history-day'))if(opened.has(d.dataset.traceDetail))d.open=opened.get(d.dataset.traceDetail);if(Number.isFinite(scroll))next.scrollTop=scroll}
+ toast('记录已删除');return true;
+}
 const quickAddIcons={
  task:['#748675','<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="var(--paper)"/><path d="M12 10v7m-3.5-3.5h7"/>'],
  energy:['#9582B5','<path d="m6 3-4 6 10 12L22 9l-4-6H6ZM2 9h20M6 3l6 18 6-18"/>'],
