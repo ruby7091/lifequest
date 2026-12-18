@@ -2877,8 +2877,8 @@ test('atlas uses timeline energy event durations, point samples, neutral samples
  assert.equal(a.run("energyCalibrationPut('cal',day,20,'状态调整')"),true);
  const g=a.json('reviewEnergyAtlas(day,day)[0]');assert.equal(g.name,'午休');assert.equal(g.count,3);assert.equal(g.total,8);assert.equal(g.timedCount,1);assert.equal(g.timedMinutes,60);assert.equal(g.per30,3);assert.equal(g.sources.subjective,3);assert.equal(g.neutral,1);assert.equal(a.run("reviewAtlasClass(reviewEnergyAtlas(day,day)[0],'per30')"),'small');
  assert.equal(a.run('reviewEnergyAtlas(day,day).length'),1);
- a.run("energyAtlas('week','all','per30','subjective')");let html=a.run("el('modal').innerHTML");assert.match(html,/手动能量事件 3 次/);assert.match(html,/样本不足/);assert.doesNotMatch(html,/状态校准/);a.run('energyReport(30)');assert.match(a.run("el('modal').innerHTML"),/状态校准/);
- a.run("energyAtlasDetail('week','all','per30','subjective',0)");html=a.run("el('modal').innerHTML");assert.match(html,/安静休息/);assert.match(html,/60 分钟/);assert.match(html,/未记录时长/);assert.match(html,/手动能量事件/);
+ a.run("energyAtlas('week','all','per30','subjective')");let html=a.run("el('modal').innerHTML");assert.match(html,/能量事件 3 次/);assert.match(html,/样本不足/);assert.doesNotMatch(html,/状态校准/);a.run('energyReport(30)');assert.match(a.run("el('modal').innerHTML"),/状态校准/);
+ a.run("energyAtlasDetail('week','all','per30','subjective',0)");html=a.run("el('modal').innerHTML");assert.match(html,/安静休息/);assert.match(html,/60 分钟/);assert.match(html,/未记录时长/);assert.match(html,/能量事件/);
  assert.equal(a.run("energyEventPut('period',day,'午休',4,'custom','13:00','12:00')"),true);assert.equal(a.run('reviewEnergyAtlas(day,day)[0].per30'),2);
  }finally{a.run('Date.now=oldNow')}
 });
@@ -2898,7 +2898,7 @@ test('journey review shows recorded-only daily trends, energy calibration separa
 test('compact review and unified energy atlas preserve stored events and calibration separately',()=>{
  const a=app();a.run("var d=date();state.log=[];state.behaviors=[];state.journeys=[];state.rhythm.days[d]={initial:30,cap:50,adjust:0};for(let i=0;i<3;i++){state.log.push({type:'energy_event',id:'r'+i,date:d,text:'散步',energy:4,time:Date.now()},{type:'energy_event',id:'n'+i,date:d,text:'工作',energy:-8,time:Date.now()})}state.log.push({type:'energy_calibration',date:d,id:'c',energy:-3,time:Date.now()})");
  const before=a.json('state');a.run("energyAtlas('30days')");let html=a.run("el('modal').innerHTML");
- for(const label of ['近7天','近30天','活动能量分布','恢复倾向','消耗倾向','更多统计','手动能量事件 6 次'])assert.ok(html.includes(label),label);
+ for(const label of ['近7天','近30天','活动能量分布','恢复倾向','消耗倾向','更多统计','能量事件 6 次'])assert.ok(html.includes(label),label);
  assert.match(html,/中位数<\/small><strong class="ep-positive">\+4 EP/);assert.match(html,/中位数<\/small><strong class="ep-negative">[-−]8 EP/);assert.doesNotMatch(html,/平均能量变化/);
  a.run("energyAtlasDetail('30days','all','average','all',0)");assert.match(a.run("el('modal').innerHTML"),/历次能量变化/);
  a.run("periodReview('week')");html=a.run("el('modal').innerHTML");assert.match(html,/review-main-summary/);a.run("periodReview('week','minutes','effort')");html=a.run("el('modal').innerHTML");assert.match(html,/element-donut/);assert.match(html,/每日趋势与逐日记录/);assert.deepEqual(a.json('state'),before);
@@ -6475,4 +6475,13 @@ test('focus end preview aligns both tomato icons with their reward numbers witho
  assert.ok(h.includes('<span>毒番茄</span><strong>'+a.run('poisonIcon()')+' +1</strong>'));
  assert.doesNotMatch(h,/class="poison-count"/);
  assert.match(a.run('focusTomatoBalances()'),/class="poison-count"/);
+});
+
+test('review trace cards show date, source and original-record action on a compact second row',()=>{
+ const a=app();a.run("var day=date();state.log=[{id:'traceenergy',text:'阅读',type:'energy_event',date:day,time:Date.now(),energy:1}]");
+ const h=a.run("recordTraceRowsMarkup([{day,name:'阅读',label:reviewSampleKind(state.log[0]),value:'35 min',ref:recordTraceRef('energy_event','traceenergy')}],()=>{})");
+ assert.match(h,/class="journal-list trace-record-list"/);
+ assert.match(h,/class="trace-row-meta"><small>[^<]*能量事件<\/small><button[^>]*>查看原记录/);
+ assert.doesNotMatch(h,/手动能量事件|能量实践/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-card\.trace-row\{padding:7px 10px;gap:1px/);assert.match(css,/\.trace-row-meta\{display:flex;[^}]*flex-wrap:wrap/);
 });
