@@ -1019,14 +1019,14 @@ function taskGroupAppend(p,names){
 }
 function taskGroupAdd(id,name){
  const p=state.tasks.find(t=>t.id===id);name=String(name||'').trim();
- if(!taskGroupAppend(p,[name]))return false;
- if(!save())return false;closeModal();render();taskGroupForm(p.id);return true;
+ const before=JSON.stringify(state);if(!taskGroupAppend(p,[name]))return false;
+ if(!saveStateOrRollback(before))return false;closeModal();render();taskGroupForm(p.id);return true;
 }
 function taskGroupMove(id,childId,delta,sorting=false){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p)||done(p)||![-1,1].includes(delta))return false;
  const children=taskGroupChildren(p),i=children.findIndex(t=>t.id===childId),other=children[i+delta];if(i<0||!other)return false;
- const a=p.subtaskIds.indexOf(childId),b=p.subtaskIds.indexOf(other.id);[p.subtaskIds[a],p.subtaskIds[b]]=[p.subtaskIds[b],p.subtaskIds[a]];
- if(!save())return false;render();taskGroupForm(id,sorting);return true;
+ const before=JSON.stringify(state),a=p.subtaskIds.indexOf(childId),b=p.subtaskIds.indexOf(other.id);[p.subtaskIds[a],p.subtaskIds[b]]=[p.subtaskIds[b],p.subtaskIds[a]];
+ if(!saveStateOrRollback(before))return false;render();taskGroupForm(id,sorting);return true;
 }
 function taskGroupCompletionPrompt(t){
  const p=taskParent(t);if(!p||done(p)||!done(t))return false;
@@ -1038,11 +1038,11 @@ function taskGroupClose(id,confirmed=false){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p)||done(p))return false;
  const children=taskGroupChildren(p);if(!children.length||children.some(t=>!done(t))){toast('请先完成项目中的全部任务。');return false}
  if(!confirmed&&!confirm('确认结项？已记录投入不会重复结算。'))return false;
- const prior=p.done;p.done=date();if(!save()){p.done=prior;return false}closeModal();render();toast('项目已结项');return true;
+ const before=JSON.stringify(state);p.done=date();if(!saveStateOrRollback(before))return false;closeModal();render();toast('项目已结项');return true;
 }
 function taskGroupReopen(id){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p)||!done(p))return false;
- p.done='';if(!save())return false;render();taskGroupForm(id);return true;
+ const before=JSON.stringify(state);p.done='';if(!saveStateOrRollback(before))return false;render();taskGroupForm(id);return true;
 }
 function taskGroupAddForm(id){
  const p=state.tasks.find(t=>t.id===id);if(!taskGroupCanAdd(p)){toast('请先结束专注、处理待确认记录，或撤销完成。');return}
