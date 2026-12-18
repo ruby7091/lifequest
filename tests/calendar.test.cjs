@@ -5754,6 +5754,14 @@ test('task management and inbox share readable compact task type and spacing',()
 });
 
 
+test('focus note fields use iOS-safe input font sizes without disabling user zoom',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.focus-record-form textarea\{[^}]*font-size:16px!important/);
+ assert.match(html,/\.focus-note-fold textarea\{[^}]*font-size:16px/);
+ const viewport=html.match(/<meta name="viewport" content="([^"]+)"/);
+ assert.ok(viewport);assert.doesNotMatch(viewport[1],/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0+)?(?:,|$)/i);
+});
+
 test('parent and child task typography preserves hierarchy and avoids iOS input zoom',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const block=html.split('/* Management and inbox use the same task hierarchy')[1].split('</style>')[0];
