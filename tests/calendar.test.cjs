@@ -6162,3 +6162,46 @@ test('project add sort close and reopen preserve previous order and state when p
  assert.equal(a.run("taskGroupMove('p','b',-1,true)"),false);assert.equal(a.run("taskGroupAdd('p','新增任务')"),false);assert.equal(a.run("taskGroupClose('p',true)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modal);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("taskGroupClose('p',true)"),true);const closed=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};assert.equal(a.run("taskGroupReopen('p')"),false);assert.deepEqual(a.json('state'),closed);
 });
+
+test('timeline backfill failed persistence preserves input, disallows premature completion and retries exactly once',()=>{
+ const a=app();a.run("var oldNow=Date.now,day=date(),at=t=>+new Date(day+'T'+t+':00');Date.now=()=>at('18:00');state.tasks=[];state.log=[];save();openAgendaBackfill(day,at('10:00'),at('11:00'))");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML");
+ a.run("var form={dataset:{day},elements:{mode:{value:'new'},task:{value:''},name:{value:'补录活动'},start:{value:'10:10'},end:{value:'10:30'},completeNow:{checked:true}},querySelector:()=>({})}");
+ const submit="el('agenda-backfill').onsubmit({preventDefault(){},target:form})";
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.run("form.elements.name.value"),'补录活动');assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run("state.tasks.length"),1);assert.equal(a.run("state.tasks[0].actualDraft.minutes"),20);assert.equal(a.run("state.log.length"),0);assert.match(a.run("el('modal').innerHTML"),/完成任务/);assert.equal(app(a.json('state')).run("state.tasks[0].actualDraft.minutes"),20);a.run("Date.now=oldNow");
+});
+test('backfill direct completion and existing completed actual time rollback completely before retry',()=>{
+ const a=app();a.run("var oldNow=Date.now,day=date(),at=t=>+new Date(day+'T'+t+':00');Date.now=()=>at('18:00');state.tasks=[{id:'old',...quickTaskDraft('旧任务',30),done:'',planInbox:false}];state.log=[];complete('old',{minutes:30,energy:0});openAgendaBackfill(day,at('10:00'),at('11:00'))");
+ const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML");
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("backfillAgendaTask(day,at('10:00'),at('11:00'),'old','',30,'10:00',false)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modal);
+ assert.equal(a.run("backfillAgendaTask(day,at('10:00'),at('11:00'),'','新事项',20,'10:30',true)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("backfillAgendaTask(day,at('10:00'),at('11:00'),'old','',30,'10:00',false)"),true);assert.equal(a.run("state.completions"),before.completions);assert.equal(a.run("state.log[0].actualPlacement.kind"),'backfill');
+ assert.equal(a.run("backfillAgendaTask(day,at('10:00'),at('11:00'),'','新事项',20,'10:30',true)"),true);assert.equal(a.run("state.tasks.length"),2);assert.equal(a.run("state.completions"),before.completions+1);assert.equal(a.run("state.log.length"),2);a.run("Date.now=oldNow");
+});
+test('calendar imports are retryable after save failure for Apple and Google without duplicates',()=>{
+ for(const source of ['apple','google']){
+  const a=app();a.run("state.tasks=[];state.log=[];var d=date(),start=new Date(d+'T09:00:00').toISOString(),end=new Date(d+'T10:00:00').toISOString();appleCalendarLoad(JSON.stringify([{title:'日程',calendar:'工作',start,end}]));calendarSession.events=LifeCalendar.normalizeAll([{calendarId:'g',items:[{id:'meeting',summary:'日程',start:{dateTime:start},end:{dateTime:end}}]}]);calendarSession.syncedDay=d;save();appleCalendarView()");
+  const before=a.json('state'),raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML"),e=source==='apple'?'appleCalendarEvents()[0]':'todayCalendarEvents()[0]';
+  a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+  if(source==='apple')a.run('appleCalendarImport(0)');else assert.equal(a.run('importCalendarEvent(0)'),false);
+  assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run('calendarAlreadyImported('+e+')'),false);assert.equal(a.run("el('modal').innerHTML"),modal);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
+  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);if(source==='apple')a.run('appleCalendarImport(0)');else assert.equal(a.run('importCalendarEvent(0)'),true);
+  assert.equal(a.run("state.tasks.length"),1);assert.equal(a.run("state.calendar.imported.length"),before.calendar.imported.length+1);assert.equal(a.run("calendarAlreadyImported("+e+")"),true);assert.equal(a.run("importCalendarRecord("+e+")"),false);assert.equal(a.run("state.log.length"),0);assert.equal(app(a.json('state')).run("state.tasks.length"),1);
+ }
+});
+test('journey manual record add edit and delete roll back failed save with original editor and allow retry',()=>{
+ const a=app();a.run("state.journeys=[{...journeyDefault('阅读'),id:'read',goalType:'ongoing',goalMinutes:60,goalSince:date(),goalPeriod:'day',total:0,records:[]}];state.log=[];var p=state.journeys[0];save()");
+ let before=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("journeyAddManual(p,{day:date(),minutes:20,quantity:0,note:'原记录'})"),false);assert.deepEqual(a.json('state'),before);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("journeyAddManual(p,{day:date(),minutes:20,quantity:0,note:'原记录'})"),true);a.run("var rid=state.journeys[0].records[0].id;journeyEditRecord('read',rid)");
+ before=a.json('state');const raw=a.storage.get('lifequest-v1'),modal=a.run("el('modal').innerHTML");a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.run("journeyPeriodStats(jproject('read')).current.minutes"),20);
+ a.context.FormData=class{get(k){return k==='minutes'?'30':k==='note'?'修改记录':null}};
+ const submit="el('jedit').onsubmit({preventDefault(){},target:{}})";a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modal);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);assert.equal(a.run("jproject('read').records[0].minutes"),30);assert.equal(a.run("jproject('read').records[0].note"),'修改记录');
+ a.run("journeyEditRecord('read',rid)");const edited=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.deepEqual(a.json('state'),edited);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("journeyDeleteRecord('read',rid)"),true);assert.equal(a.run("journeyDeleteRecord('read',rid)"),false);assert.equal(a.run("jproject('read').records.length"),0);assert.equal(a.run("journeyPeriodStats(jproject('read')).current.minutes"),0);assert.equal(a.run("state.log.length"),0);assert.equal(app(a.json('state')).run("state.journeys[0].records.length"),0);
+});

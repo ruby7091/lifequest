@@ -189,7 +189,7 @@ function importCalendarRecord(e){
   const t={id:uid(),name:e.title.slice(0,100),...calendarMatch(e),coins:10,xp:10,rewardMode:'auto',
     energyMode:'auto',energy:0,smartEstimate:true,minutes:e.minutes,repeat:'once',done:'',calendarKey:e.key,
     scheduledDay:e.day,scheduledStart:e.allDay?null:e.start,scheduledEnd:e.end,calendarAllDay:e.allDay,calendarSource:e.source||'google',calendarFingerprint:calendarFingerprint(e),...(e.notes?{calendarNotes:e.notes}: {})};
-  state.tasks.push(t);state.calendar.imported.push(e.key);save();render();toast('已导入待办。手动完成后才结算奖励与 EP。');return true;
+  const before=JSON.stringify(state);state.tasks.push(t);state.calendar.imported.push(e.key);if(!saveStateOrRollback(before))return false;render();toast('已导入待办。手动完成后才结算奖励与 EP。');return true;
 }
 function eventTime(e) {
   if(e.allDay)return '全天 · 不推算时长';
