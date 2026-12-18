@@ -2333,7 +2333,7 @@ test('character hero follows theme colors while gold XP and wallet retain identi
  assert.match(html,/#wallet\{color:#98702e;background:#f2ebdd\}/);
  const coin=a.run("resourceIcon('coin')");
  for(const theme of ['white','classic','winter','spring','summer','autumn','auto']){
-  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<svg class="character-landscape"[^>]*aria-hidden="true"[^>]*>.*<circle cx="246" cy="29" r="12"\/>/);assert.match(view,/<small>冒险者 · Ruby<\/small>/);assert.doesNotMatch(view,/冒险者 · Ruby · V/);
+  a.run("state.themeMode="+JSON.stringify(theme));const view=a.run("profileView()");assert.match(view,/class="hero character-hero"/);assert.match(view,/<svg class="character-landscape"[^>]*aria-hidden="true"[^>]*>.*<circle cx="246" cy="29" r="12"\/>/);assert.match(view,/<small>冒险者<\/small>/);assert.doesNotMatch(view,/冒险者 · V/);
   assert.equal(a.run("resourceIcon('coin')"),coin);
  }
 });
