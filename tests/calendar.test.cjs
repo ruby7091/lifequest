@@ -4156,7 +4156,7 @@ test('journal imprints count each literal term once per note, support Chinese an
 test('journal imprints support six periods, include old notes, and do not modify state or journal filters',()=>{
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'阅读 阅读 creativity',tags:[]},{id:'old',day:jfrom(jord(date())-400),title:'旧记',note:'独处',tags:[]}];lifeQuery='保留搜索';lifeFilter='task';");
  const before=a.json('state');a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
- assert.match(h,/人生手记/);assert.match(h,/关键词云/);assert.match(h,/对照/);assert.match(h,/去年/);
+ assert.match(h,/人生手记/);assert.match(h,/关键词云/);assert.doesNotMatch(h,/>对照</);assert.match(h,/去年/);
  a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/1 篇相关手记/);assert.match(h,/<mark class="imprint-marker">阅读<\/mark> <mark class="imprint-marker">阅读<\/mark> creativity/);
  a.run("imprintBack()");assert.equal(a.run('lifeQuery'),'保留搜索');assert.equal(a.run('lifeFilter'),'task');
  assert.deepEqual(a.json('state'),before);
