@@ -39,8 +39,9 @@ function behaviorPreview(b,week=jfrom(jord(bweek())-7),today=date()){
 const behaviorStatus={baseline:'建立基准',improved:'改善成功',maintained:'维持目标',worse:'反向变化',stable:'保持稳定',observe:'仅观察',skipped:'记录不完整 · 跳过'};
 function settleBehavior(id,week,complete,today=date()){
  let b=behaviorById(id);if(!b||b.archived||behaviorReview(b,week))return false;let r=behaviorPreview(b,week,today);if(!r)return false;
+ const before=JSON.stringify(state);
  if(!complete)r={...r,status:'skipped',coins:0,xp:0};if(r.coins||r.xp){gain(r.coins,r.xp,b.cat);log('行为周度结算 · '+b.name,r.coins,r.xp,'behavior_week');let l=state.log[0];l.cat=b.cat;l.behaviorId=b.id;l.behaviorWeek=week;r.logId=l.id}
- r.linked=blFreeze(b,week);b.reviews.push(r);save();return true;
+ r.linked=blFreeze(b,week);b.reviews.push(r);return saveStateOrRollback(before);
 }
 function behaviorJourneyFields(entry){
  const mode=entry.linkedJourneyMode;
