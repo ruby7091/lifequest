@@ -64,7 +64,7 @@ function journeyCompletionLinkDefault(t,day=date(),draft=correctionDraft(t)){
  const template=t.linkedJourneyId||'',hasDraft=typeof draft.linkedJourneyId==='string',tracked=typeof draft.journeyTemplateId==='string';
  // A newer template edit wins; old unlinked drafts must not mask an active preset.
  if(hasDraft&&(tracked?draft.journeyTemplateId===template:!!draft.linkedJourneyId||!template))return journeyLinkProject(draft.linkedJourneyId,day,draft.linkedJourneyId)?.id||'';
- return journeyLinkProject(template,day)?.id||'';
+ return journeyLinkProject(template,day,taskFocusJourneyHistory(t.id,template,day)?template:'')?.id||'';
 }
 function journeyLinkUnit(p){if(journeyOngoing(p))return 'minute';const u=String(p?.unit||'').trim().toLowerCase();return ['分钟','min','mins','minute','minutes'].includes(u)?'minute':['小时','h','hr','hours','hour'].includes(u)?'hour':'quantity'}
 function journeyEventDefault(name,day=date()){const key=blEnergyName(name);if(!key)return '';const l=state.log.filter(l=>l.type==='energy_event'&&typeof l.linkedJourneyId==='string'&&blEnergyName(l.text)===key).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0))[0];return journeyLinkProject(l?.linkedJourneyId,day)?.id||''}
@@ -75,11 +75,35 @@ function journeyLinkOverlap(id,day,start,end,exclude=''){
  return state.log.some(l=>{if(l.id===exclude||l.date!==day||l.energyFeedbackOnly)return false;let a,b;if(l.type==='energy_event'&&l.linkedJourneyId===id){a=energyEventStart(l);b=l.time}else if(l.type==='task'&&l.linkedJourneyId===id){const p=recordedActual(l);a=p?.start;b=p?.end}else if(l.type==='focus'&&l.journeyId===id&&l.source!=='manual'&&!(Number.isFinite(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes)){a=l.sessionStartedAt;b=l.sessionEndedAt}return Number.isFinite(a)&&Number.isFinite(b)&&start<b&&a<end});
 }
 function journeyLinkConfirmOverlap(id,day,start,end,exclude=''){return !journeyLinkOverlap(id,day,start,end,exclude)||confirm('该时间段与同一旅程的另一条活动记录重叠。若是同一次活动，请取消并修改原记录；若确实是独立记录，可确认继续。')}
+// Snapshot task-to-journey attribution separately from direct journey focus and rewards.
+function taskFocusJourneyId(task,day=date()){return task?journeyLinkProject(task.linkedJourneyId,day)?.id||'':''}
+function taskFocusJourneyHistory(taskId,id,day){return !!id&&state.log.some(l=>l.type==='focus'&&l.taskId===taskId&&l.taskJourneyId===id&&l.date===day)}
+// Use the confirmed same-day total for untimed records; exact ranges can prove independent time.
+function journeyTaskFocusAttribution(logs){
+ const groups=new Map(),focus=new Map(),rest=new Map(),key=l=>l.taskId+':'+l.date,mins=l=>Math.max(0,Number(l.minutes)||0);
+ for(const l of logs)if(l.type==='focus'&&l.taskId&&jid(l.taskJourneyId)&&!l.journeyId&&jid(l.id)&&mins(l)>0){const k=key(l);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(l)}
+ const tasks=new Map(),allFocus=new Map();
+ for(const l of logs)if(l.taskId&&groups.has(key(l))){const k=key(l);if(l.type==='task'&&!tasks.has(k))tasks.set(k,l);if(l.type==='focus')allFocus.set(k,(allFocus.get(k)||0)+mins(l))}
+ const union=ranges=>{let out=[];for(const r of ranges.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1])){const last=out.at(-1);if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else out.push(r.slice())}return out};
+ const length=ranges=>ranges.reduce((n,r)=>n+r[1]-r[0],0);
+ for(const [k,rows] of groups){const task=tasks.get(k),range=task?reflectInvestmentRange(task):null,original=task?(mins(task)||allFocus.get(k)||0):0;
+  let exact=[],unknown=0,budget=task&&!range&&mins(task)>0?original:Infinity;
+  // Reliable intervals have priority. Paused or manually entered focus can only use
+  // the remaining inclusive task duration, not invent another independent interval.
+  const ordered=rows.slice().sort((a,b)=>(a.time||0)-(b.time||0)||a.id.localeCompare(b.id)),untimed=[];
+  for(const l of ordered){const r=reflectInvestmentRange(l);if(!r){untimed.push(l);continue}const next=union([...exact,r]),effective=length(next)-length(exact);exact=next;const credited=Math.min(budget,effective);focus.set(l,credited);budget-=credited}
+  const timedOverlap=range?length(union(exact.map(r=>[Math.max(r[0],range[0]),Math.min(r[1],range[1])]).filter(r=>r[1]>r[0]))):length(exact);
+  if(range)budget=Math.max(0,original-timedOverlap);
+  for(const l of untimed){const credited=Math.min(budget,mins(l));focus.set(l,credited);budget-=credited;unknown+=credited}
+  if(task)rest.set(task,Math.max(0,original-timedOverlap-unknown));
+ }
+ return {focus,rest};
+}
 function journeyRecords(p,logs=state?.log||[]){
  if(!Array.isArray(logs))logs=state?.log||[];
  const own=journeyTimeGoal(p)?(p.records||[]).map(r=>({...r,quantity:journeyTimeQuantity(p,r.minutes)})):(p.records||[]),seen=new Set(),rows=[];
  let remaining=Math.max(0,p.total-p.baseline-own.reduce((sum,r)=>sum+r.quantity,0));
- const linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&!l.energyFeedbackOnly&&l.linkedJourneyId===p.id&&jid(l.id));
+ const attribution=journeyTaskFocusAttribution(logs),linked=logs.filter(l=>['task','energy_event'].includes(l.type)&&!l.energyFeedbackOnly&&l.linkedJourneyId===p.id&&jid(l.id)||l.type==='focus'&&l.taskJourneyId===p.id&&attribution.focus.has(l));
  // Auto-linked behavior activity already has a task, focus, or energy source.
  for(const b of state.behaviors||[])for(const e of b.entries){
   if(e.linkedJourneyId===p.id&&jid(e.id))linked.push({...e,id:'behavior:'+b.id+':'+e.id,sourceId:e.id,behaviorId:b.id,type:'behavior',date:e.day});
@@ -87,9 +111,10 @@ function journeyRecords(p,logs=state?.log||[]){
  const today=date(),eligible=linked.filter(l=>validPlanDay(l.date)&&l.date>=p.start&&l.date<=today).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
  for(const l of eligible){if(seen.has(l.id))continue;seen.add(l.id);let minutes=l.type==='energy_event'?energyEventDuration(l)||0:Math.max(0,Number(l.minutes)||0);if(l.type==='task'&&!minutes&&l.taskId)minutes=logs.filter(f=>f.type==='focus'&&f.taskId===l.taskId&&f.date===l.date).reduce((sum,f)=>sum+Math.max(0,Number(f.minutes)||0),0);
  if(l.type==='energy_event'&&!minutes)continue;
- const q=l.linkedJourneyMode==='minute'?minutes:l.linkedJourneyMode==='hour'?minutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
+ const originalMinutes=minutes;if(l.type==='task'&&attribution.rest.has(l))minutes=attribution.rest.get(l);if(l.type==='focus')minutes=attribution.focus.get(l)||0;
+ const q=l.type==='focus'?0:l.linkedJourneyMode==='minute'?originalMinutes:l.linkedJourneyMode==='hour'?originalMinutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
  const quantity=journeyTimeGoal(p)?journeyTimeQuantity(p,minutes):Math.min(remaining,l.linkedJourneyMode==='hour'?q:jround(q));remaining=Math.max(0,remaining-quantity);if(!minutes&&!quantity)continue;
- rows.push({id:l.id,sourceId:l.type==='behavior'?l.sourceId:l.id,sourceType:l.type,day:l.date,minutes,quantity,note:l.type==='energy_event'?energyEventNote(l.energyNote):l.note||'',focusId:'',energy:l.energy,rewarded:false,activityType:l.activityType||'',...(l.type==='behavior'?{behaviorId:l.behaviorId}:{})});
+ rows.push({id:l.id,sourceId:l.type==='behavior'?l.sourceId:l.id,sourceType:l.type,day:l.date,minutes,quantity,note:l.type==='energy_event'?energyEventNote(l.energyNote):l.note||'',focusId:l.type==='focus'?l.id:'',energy:l.energy,rewarded:false,activityType:l.activityType||'',...(l.type==='behavior'?{behaviorId:l.behaviorId}:{})});
  }return own.concat(rows)
 }
 function journeyDailyMinutes(p,day=date()){return journeyRecords(p).filter(r=>r.day===day).reduce((sum,r)=>sum+r.minutes,0)}
@@ -345,6 +370,7 @@ function journeyFocusPending(){let pending=state.log.filter(l=>l.type==='focus'&
 function focusDraft(v){state.timer.noteDraft=jtxt(v,10000);save()}
 function journeyTimerFinished(l,t,m,feeling){
  l.focusTitle=jproject(t.journeyId)?.name||state.tasks.find(x=>x.id===t.task)?.name||'自由专注';l.cat=t.cat;l.activityType=rewardType(state.tasks.find(x=>x.id===t.task)||timerRewardTask(t))[0];l.taskTags=cleanTags(state.tasks.find(x=>x.id===t.task)?.tags);l.sessionStartedAt=t.sessionStartedAt||null;l.sessionEndedAt=t.sessionEndedAt||Date.now();t.sessionStartedAt=null;t.sessionEndedAt=null;l.journeyId=t.journeyId||'';l.note=jtxt(t.noteDraft,10000);l.tags='';l.focusMood='';l.notePending=true;
+ const task=state.tasks.find(x=>x.id===t.task);if(task&&!l.journeyId)l.taskJourneyId=typeof t.taskJourneyId==='string'?t.taskJourneyId:taskFocusJourneyId(task,l.date);delete t.taskJourneyId;
  let p=jproject(l.journeyId);
  if(p){l.text='专注 '+m+' 分钟 · '+p.name;const ep=t.task?{}:journeyEnergyFields(p,feeling,m);if(Number.isFinite(ep.energy)&&l.date===date()&&!state.rhythm.days[l.date])state.rhythm.days[l.date]=dayRecord();Object.assign(l,ep);if(!p.records.some(r=>r.focusId===l.id))p.records.push({id:uid(),day:l.date,minutes:m,quantity:0,note:'',focusId:l.id,...(Number.isFinite(ep.energy)?{energy:ep.energy}:{}),rewarded:true,activityType:l.activityType});}
  t.noteDraft='';t.journeyId='';
@@ -395,7 +421,7 @@ function focusRevisionEffects(l,v){
 }
 function focusRevisionPreview(id,form){const l=focusRevisionRecord(id);if(!l||!form?.elements)return;const v=focusRevisionPlan(l,Number(form.elements.minutes.value),false,!!form.elements.reestimate?.checked);el('focus-revision-effects').innerHTML=focusRevisionEffects(l,v);el('focus-revision-save').disabled=!v?.allowed}
 function focusRevisionForm(id){
- const l=focusRevisionRecord(id);if(!l)return;const v=focusRevisionPlan(l,l.minutes),task=l.taskId&&state.log.find(x=>x.type==='task'&&x.taskId===l.taskId&&x.date===l.date),p=jproject(l.journeyId);
+ const l=focusRevisionRecord(id);if(!l)return;const v=focusRevisionPlan(l,l.minutes),task=l.taskId&&state.log.find(x=>x.type==='task'&&x.taskId===l.taskId&&x.date===l.date),p=jproject(l.journeyId||l.taskJourneyId);
  if(!v){toast('此旧记录缺少可安全核算的结算数据。');return}
  modal('修订专注记录',focusRecordHeader(l)+'<form id="focus-revision-form">'+field('实际专注时长（分钟）','minutes',l.minutes,'number','min="1" max="'+Math.max(1440,l.minutes)+'" step="1" oninput="focusRevisionPreview(\''+id+'\',this.form)"')+(v.canEstimate?'<label class="energy-feedback-only"><input name="reestimate" type="checkbox" onchange="focusRevisionPreview(\''+id+'\',this.form)"> 按原能量感受与新时长重新计算 EP</label>':'')+'<div id="focus-revision-effects" class="journal-card">'+focusRevisionEffects(l,v)+'</div><p class="muted">'+(receiptValid(l.rewardReceipt)?'按原结算倍率与随机结果计算差额。':'无原结算凭据，修订时保留旧金币和经验。')+' 更改时长后不再使用原起止时间；专注统计及关联旅程时长重新计算。已确认的行为周和已收藏植物保持不变。</p>'+(p?'<div class="statline"><span>关联旅程</span><strong>'+esc(p.name)+'</strong></div>':'')+(task?'<p class="muted">已完成任务的时长、能量及奖励独立保留。</p>':'')+'<button class="primary full" id="focus-revision-save" '+(!v.allowed?'disabled':'')+'>保存修订</button><button class="ghost full" type="button" onclick="focusNoteForm(\''+id+'\')">返回专注记录</button>'+(task&&jid(task.id)?'<button type="button" class="ghost full" onclick="completionDetail(\''+task.id+'\')">查看关联任务记录 ›</button>':'')+'<button type="button" class="danger full" onclick="focusRevisionDeleteForm(\''+id+'\')">删除本次专注记录</button></form>','journal-sheet');
  el('focus-revision-form').onsubmit=e=>{e.preventDefault();const f=e.target.elements;if(focusRevisionApply(id,Number(f.minutes.value),false,!!f.reestimate?.checked)){closeModal();render();toast('专注记录已修订。')}else toast('无法保存修订，请检查时长、余额或存档。')};
