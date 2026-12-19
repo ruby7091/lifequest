@@ -185,8 +185,12 @@ function reportReviewDate(r,metric,tab='overview'){
 }
 
 /* Effort report only: labelled ring, element disclosure and existing record drill-through. */
+function reviewRingChars(name){
+ const text=String(name);
+ return typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(text),s=>s.segment):Array.from(text);
+}
 function reviewRingLabel(name){
- const chars=Array.from(String(name).split(' · ')[0]);
+ const chars=reviewRingChars(String(name).split(' · ')[0]);
  return chars.length>4?chars.slice(0,3).join('')+'…':chars.join('');
 }
 function reviewRingShare(p){return p>0&&p<0.1?'＜0.1%':jf(p)+'%'}
@@ -198,12 +202,12 @@ function reviewRingLayout(rows,metric,total){
   offset+=share;
   const angle=(start+share/2)*Math.PI/50, name=reviewRingLabel(reflectName(v.cat));
   const x=Math.sin(angle),y=-Math.cos(angle);
-  return {cat:v.cat,share,start,name,x,y,outside:share<Math.max(11,Array.from(name).length*4),side:x<0?-1:1,labelY:120+100*y};
+  return {cat:v.cat,share,start,name,x,y,outside:share<Math.max(11,reviewRingChars(name).length*4),side:x<0?-1:1,labelY:120+100*y};
  });
  for(const side of [-1,1]){
   const labels=layout.filter(v=>v.outside&&v.side===side).sort((a,b)=>a.labelY-b.labelY);
-  labels.forEach((v,i)=>{v.labelY=Math.max(17,v.labelY,i?labels[i-1].labelY+26:17)});
-  for(let i=labels.length-1;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,i===labels.length-1?223:labels[i+1].labelY-26);
+  labels.forEach((v,i)=>{v.labelY=Math.max(17,v.labelY,i?labels[i-1].labelY+20:17)});
+  for(let i=labels.length-1;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,i===labels.length-1?223:labels[i+1].labelY-20);
  }
  return layout;
 }
@@ -217,9 +221,9 @@ function reviewElementRing(rows,metric,total,label,formatted,prefix,defs){
  const labels=layout.map(v=>{
   const coord=n=>Number(n.toFixed(2)),x=v.outside?(v.side<0?57:283):coord(170+75*v.x),y=v.outside?v.labelY:coord(120+75*v.y),anchor=v.outside?(v.side<0?'end':'start'):'middle';
   const line=v.outside?'<path d="M'+coord(170+92*v.x)+' '+coord(120+92*v.y)+' L'+(170+100*v.side)+' '+coord(120+100*v.y)+' L'+(170+108*v.side)+' '+coord(y)+'" fill="none" stroke="var(--muted)" stroke-width="0.9"/>':'';
-  return '<g class="review-ring-label'+(v.outside?' outside':'')+'" data-ring-cat="'+v.cat+'" aria-hidden="true" onclick="reviewElementSelect(this,'+v.cat+')">'+line+'<text x="'+x+'" y="'+coord(y-2)+'" text-anchor="'+anchor+'" font-size="12" font-weight="650">'+esc(v.name)+'</text><text x="'+x+'" y="'+coord(y+11)+'" text-anchor="'+anchor+'" font-size="10">'+esc(reviewRingShare(v.share))+'</text></g>';
+  return '<g class="review-ring-label'+(v.outside?' outside':'')+'" data-ring-cat="'+v.cat+'" aria-hidden="true" onclick="reviewElementSelect(this,'+v.cat+')">'+line+'<text x="'+x+'" y="'+coord(y)+'" dy="0.35em" text-anchor="'+anchor+'" font-size="12" font-weight="650">'+esc(v.name)+'</text></g>';
  }).join('');
- return '<svg class="element-donut review-ring" viewBox="0 0 340 240" role="group" aria-label="'+esc(label+' '+formatted)+'" data-ring-label="'+esc(label)+'" data-ring-total="'+esc(formatted)+'"><defs>'+defs+'</defs><circle cx="170" cy="120" r="75" fill="none" stroke="var(--line)" stroke-width="34"/>'+slices+labels+'<text class="review-ring-center-label" x="170" y="111" text-anchor="middle" font-size="12" fill="var(--muted)">'+esc(label)+'</text><text class="review-ring-center-total" x="170" y="139" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(formatted)+'</text><text class="review-ring-center-share" x="170" y="156" text-anchor="middle" font-size="10" fill="var(--muted)"></text></svg>';
+ return '<svg class="element-donut review-ring" viewBox="0 0 340 240" role="group" aria-label="'+esc(label+' '+formatted)+'" data-ring-label="'+esc(label)+'" data-ring-total="'+esc(formatted)+'"><defs>'+defs+'</defs><circle cx="170" cy="120" r="75" fill="none" stroke="var(--line)" stroke-width="34"/>'+slices+labels+'<text class="review-ring-center-label" x="170" y="111" text-anchor="middle" font-size="12" fill="var(--muted)">'+esc(label)+'</text><text class="review-ring-center-total" x="170" y="139" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(formatted)+'</text> </svg>';
 }
 function reviewElementSync(root){
  if(!root)return;
@@ -237,7 +241,6 @@ function reviewElementSync(root){
  labelNode.textContent=selected?reviewRingLabel(label):label;
  totalNode.textContent=total;
  totalNode.setAttribute('font-size',String(total).length>12?16:String(total).length>8?20:26);
- ring.querySelector('.review-ring-center-share').textContent=selected?selected.dataset.reviewShare:'';
 }
 function reviewElementSelect(node,cat){
  const root=node.closest('.review-elements');
