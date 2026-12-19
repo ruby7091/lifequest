@@ -185,41 +185,71 @@ function reportReviewDate(r,metric,tab='overview'){
 }
 
 /* Effort report only: labelled ring, element disclosure and existing record drill-through. */
+function reviewRingChars(name){
+ const text=String(name);
+ return typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter('zh',{granularity:'grapheme'}).segment(text),s=>s.segment):Array.from(text);
+}
 function reviewRingLabel(name){
- const chars=Array.from(String(name).split(' · ')[0]);
+ const chars=reviewRingChars(String(name).split(' · ')[0]);
  return chars.length>4?chars.slice(0,3).join('')+'…':chars.join('');
 }
 function reviewRingShare(p){return p>0&&p<0.1?'＜0.1%':jf(p)+'%'}
+
+const reviewRingGeometry={width:380,height:270,cx:190,cy:135,outer:92,inner:55,labelHeight:23};
+function reviewRingValueParts(formatted){
+ const raw=String(formatted),m=raw.match(/^(.*?)\s*(h|XP|项)$/);
+ return m?{number:m[1].trim(),unit:m[2]==='h'?'小时':m[2]}:{number:raw,unit:''};
+}
 function reviewRingLayout(rows,metric,total){
  if(!(total>0))return [];
+ const {cx,cy,outer,width,height,labelHeight}=reviewRingGeometry;
  let offset=0;
  const layout=rows.map(v=>{
-  const share=v[metric]/total*100, start=offset;
+  const share=v[metric]/total*100,start=offset;
   offset+=share;
-  const angle=(start+share/2)*Math.PI/50, name=reviewRingLabel(reflectName(v.cat));
-  const x=Math.sin(angle),y=-Math.cos(angle);
-  return {cat:v.cat,share,start,name,x,y,outside:share<Math.max(11,Array.from(name).length*4),side:x<0?-1:1,labelY:120+100*y};
+  const angle=(start+share/2)*Math.PI/50,name=reviewRingLabel(reflectName(v.cat));
+  const x=Math.sin(angle),y=-Math.cos(angle),value=reflectMetricValue(v[metric],metric).replace(/\s+h$/,'h');
+  const textWidth=reviewRingChars(name).length*12+Array.from(value).length*6.4+5;
+  return {cat:v.cat,share,start,name,value,textWidth,width:Math.min(90,Math.max(39,textWidth+12)),x,y,outside:true,side:x<0?-1:1,labelY:cy+(outer+16)*y,desiredY:cy+(outer+16)*y};
  });
  for(const side of [-1,1]){
-  const labels=layout.filter(v=>v.outside&&v.side===side).sort((a,b)=>a.labelY-b.labelY);
-  labels.forEach((v,i)=>{v.labelY=Math.max(17,v.labelY,i?labels[i-1].labelY+26:17)});
-  for(let i=labels.length-1;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,i===labels.length-1?223:labels[i+1].labelY-26);
+  const labels=layout.filter(v=>v.side===side).sort((a,b)=>a.labelY-b.labelY);
+  labels.forEach((v,i)=>{v.labelY=Math.max(15,v.labelY,i?labels[i-1].labelY+labelHeight+2:15)});
+  for(let i=labels.length-1;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,i===labels.length-1?height-15:labels[i+1].labelY-labelHeight-2);
+  labels.forEach(v=>{
+   const distance=Math.max(0,Math.abs(v.labelY-cy)-labelHeight/2),extent=Math.sqrt(Math.max(0,outer*outer-distance*distance)),edge=cx+side*(extent+6);
+   v.labelX=side<0?Math.max(3,edge-v.width):Math.min(width-v.width-3,edge);
+   v.leader=Math.abs(v.labelY-v.desiredY)>10;
+  });
  }
  return layout;
 }
+function reviewRingSector(start,share){
+ const {cx,cy,outer,inner}=reviewRingGeometry;
+ const a0=start*Math.PI/50,span=share*Math.PI/50;
+ if(!(span>0))return '';
+ const gap=Math.min(.014,span*.12),a=a0+gap,b=a0+span-gap;
+ const round=Math.min(2.5,(b-a)*inner*.15),ro=round/outer,ri=round/inner,largeOuter=b-a-2*ro>Math.PI?1:0,largeInner=b-a-2*ri>Math.PI?1:0;
+ const point=(radius,angle)=>[cx+radius*Math.sin(angle),cy-radius*Math.cos(angle)].map(n=>Number(n.toFixed(4))).join(' ');
+ return 'M'+point(outer,a+ro)+' A'+outer+' '+outer+' 0 '+largeOuter+' 1 '+point(outer,b-ro)+' Q'+point(outer,b)+' '+point(outer-round,b)+' L'+point(inner+round,b)+' Q'+point(inner,b)+' '+point(inner,b-ri)+' A'+inner+' '+inner+' 0 '+largeInner+' 0 '+point(inner,a+ri)+' Q'+point(inner,a)+' '+point(inner+round,a)+' L'+point(outer-round,a)+' Q'+point(outer,a)+' '+point(outer,a+ro)+' Z';
+}
 function reviewElementRing(rows,metric,total,label,formatted,prefix,defs){
- const size=String(formatted).length>12?16:String(formatted).length>8?20:26;
+ const {width,height,cx,cy,outer,inner,labelHeight}=reviewRingGeometry,parts=reviewRingValueParts(formatted);
+ const size=parts.number.length>10?16:parts.number.length>7?20:parts.number.length>5?25:33;
  const layout=reviewRingLayout(rows,metric,total);
  const slices=layout.map(v=>{
-  const title=reflectName(v.cat)+' · '+reviewRingShare(v.share);
-  return '<g class="review-ring-slice" data-ring-cat="'+v.cat+'" role="button" tabindex="0" aria-pressed="false" aria-label="'+esc(title)+'" onclick="reviewElementSelect(this,'+v.cat+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();reviewElementSelect(this,'+v.cat+')}"><circle cx="170" cy="120" r="75" pathLength="100" fill="none" stroke="url(#'+prefix+'-'+v.cat+')" stroke-width="34" stroke-dasharray="'+v.share+' '+Math.max(0,100-v.share)+'" stroke-dashoffset="'+(-v.start)+'" transform="rotate(-90 170 120)"><title>'+esc(title)+'</title></circle></g>';
+  const title=reflectName(v.cat)+' · '+v.value+' · '+reviewRingShare(v.share),fill='url(#'+prefix+'-'+v.cat+')';
+  const shape=layout.length===1?'<circle cx="'+cx+'" cy="'+cy+'" r="'+((outer+inner)/2)+'" fill="none" stroke="'+fill+'" stroke-width="'+(outer-inner)+'"/>':'<path d="'+reviewRingSector(v.start,v.share)+'" fill="'+fill+'"/>';
+  return '<g class="review-ring-slice" data-ring-cat="'+v.cat+'" role="button" tabindex="0" aria-pressed="false" aria-label="'+esc(title)+'" onclick="reviewElementSelect(this,'+v.cat+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();reviewElementSelect(this,'+v.cat+')}"><title>'+esc(title)+'</title>'+shape+'</g>';
  }).join('');
  const labels=layout.map(v=>{
-  const coord=n=>Number(n.toFixed(2)),x=v.outside?(v.side<0?57:283):coord(170+75*v.x),y=v.outside?v.labelY:coord(120+75*v.y),anchor=v.outside?(v.side<0?'end':'start'):'middle';
-  const line=v.outside?'<path d="M'+coord(170+92*v.x)+' '+coord(120+92*v.y)+' L'+(170+100*v.side)+' '+coord(120+100*v.y)+' L'+(170+108*v.side)+' '+coord(y)+'" fill="none" stroke="var(--muted)" stroke-width="0.9"/>':'';
-  return '<g class="review-ring-label'+(v.outside?' outside':'')+'" data-ring-cat="'+v.cat+'" aria-hidden="true" onclick="reviewElementSelect(this,'+v.cat+')">'+line+'<text x="'+x+'" y="'+coord(y-2)+'" text-anchor="'+anchor+'" font-size="12" font-weight="650">'+esc(v.name)+'</text><text x="'+x+'" y="'+coord(y+11)+'" text-anchor="'+anchor+'" font-size="10">'+esc(reviewRingShare(v.share))+'</text></g>';
+  const coord=n=>Number(n.toFixed(2)),x=coord(v.labelX),y=coord(v.labelY),edge=coord(v.side<0?x+v.width:x),textX=coord(x+v.width/2);
+  const leader=v.leader?'<path class="review-ring-leader" d="M'+coord(cx+outer*v.x)+' '+coord(cy+outer*v.y)+' L'+coord(cx+(outer+3)*v.x)+' '+coord(cy+(outer+3)*v.y)+' L'+edge+' '+y+'" fill="none" stroke="var(--muted)" stroke-width="0.8"/>':'';
+  const fit=v.textWidth>v.width-10?' textLength="'+(v.width-10)+'" lengthAdjust="spacingAndGlyphs"':'';
+  return '<g class="review-ring-label outside" data-ring-cat="'+v.cat+'" aria-hidden="true" onclick="reviewElementSelect(this,'+v.cat+')">'+leader+'<rect class="review-ring-chip" x="'+x+'" y="'+coord(y-labelHeight/2)+'" width="'+v.width+'" height="'+labelHeight+'" rx="7"/><text x="'+textX+'" y="'+y+'" dy="0.35em" text-anchor="middle" font-size="12"'+fit+'><tspan font-weight="650">'+esc(v.name)+'</tspan><tspan class="review-ring-chip-value"> '+esc(v.value)+'</tspan></text></g>';
  }).join('');
- return '<svg class="element-donut review-ring" viewBox="0 0 340 240" role="group" aria-label="'+esc(label+' '+formatted)+'" data-ring-label="'+esc(label)+'" data-ring-total="'+esc(formatted)+'"><defs>'+defs+'</defs><circle cx="170" cy="120" r="75" fill="none" stroke="var(--line)" stroke-width="34"/>'+slices+labels+'<text class="review-ring-center-label" x="170" y="111" text-anchor="middle" font-size="12" fill="var(--muted)">'+esc(label)+'</text><text class="review-ring-center-total" x="170" y="139" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(formatted)+'</text><text class="review-ring-center-share" x="170" y="156" text-anchor="middle" font-size="10" fill="var(--muted)"></text></svg>';
+ const empty=layout.length?'':'<circle cx="'+cx+'" cy="'+cy+'" r="'+((outer+inner)/2)+'" fill="none" stroke="var(--line)" stroke-width="'+(outer-inner)+'"/>';
+ return '<svg class="element-donut review-ring" viewBox="0 0 '+width+' '+height+'" role="group" aria-label="'+esc(label+' '+formatted)+'" data-ring-label="'+esc(label)+'" data-ring-total="'+esc(formatted)+'"><defs>'+defs+'</defs>'+empty+slices+labels+'<text class="review-ring-center-label" x="'+cx+'" y="'+(cy-21)+'" text-anchor="middle" font-size="12" fill="var(--muted)">'+esc(label)+'</text><text class="review-ring-center-total" x="'+cx+'" y="'+(cy+12)+'" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(parts.number)+'</text><text class="review-ring-center-unit" x="'+cx+'" y="'+(cy+31)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+esc(parts.unit)+'</text></svg>';
 }
 function reviewElementSync(root){
  if(!root)return;
@@ -232,12 +262,12 @@ function reviewElementSync(root){
   if(n.hasAttribute('aria-pressed'))n.setAttribute('aria-pressed',String(on));
  });
  const label=selected?selected.dataset.reviewName:ring.dataset.ringLabel;
- const total=selected?selected.dataset.reviewValue:ring.dataset.ringTotal;
+ const total=selected?selected.dataset.reviewValue:ring.dataset.ringTotal,parts=reviewRingValueParts(total);
  const labelNode=ring.querySelector('.review-ring-center-label'),totalNode=ring.querySelector('.review-ring-center-total');
  labelNode.textContent=selected?reviewRingLabel(label):label;
- totalNode.textContent=total;
- totalNode.setAttribute('font-size',String(total).length>12?16:String(total).length>8?20:26);
- ring.querySelector('.review-ring-center-share').textContent=selected?selected.dataset.reviewShare:'';
+ totalNode.textContent=parts.number;
+ totalNode.setAttribute('font-size',parts.number.length>10?16:parts.number.length>7?20:parts.number.length>5?25:33);
+ ring.querySelector('.review-ring-center-unit').textContent=parts.unit;
 }
 function reviewElementSelect(node,cat){
  const root=node.closest('.review-elements');
@@ -248,7 +278,7 @@ function reviewElementSelect(node,cat){
  details.forEach(d=>{d.open=d===selected&&opening});
  reviewElementSync(root);
 }
-const reviewRingStyles='<style>.review-elements .review-ring{max-width:380px;margin:8px auto 12px;overflow:visible}.review-ring-slice,.review-ring-label{cursor:pointer}.review-ring-slice:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.review-ring-slice.selected circle{stroke-width:38}.review-ring-label text{fill:#332e29;paint-order:stroke;stroke:#ffffff90;stroke-width:1.3px;stroke-linejoin:round}.review-ring-label.outside text{fill:var(--ink);stroke:none}.review-elements details[data-review-element]{border-bottom:1px solid var(--line)}.review-elements details[data-review-element]>summary{min-height:44px;cursor:pointer;list-style:none}.review-elements details[data-review-element]>summary::-webkit-details-marker{display:none}.review-elements details[data-review-element]>summary>span:after{content:"›";color:var(--muted);flex:none;margin-left:2px}.review-elements details[data-review-element][open]>summary>span:after{transform:rotate(90deg)}.review-elements details[data-review-element][open]>summary{color:var(--green)}.review-elements .review-element-empty{padding:4px 12px 10px}.review-elements .review-activity-share-track{grid-column:1/-1;height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:2px}.review-elements .review-activity-share-track i{height:100%;display:block;background:var(--element-gradient);border-radius:3px}</style>';
+const reviewRingStyles='<style>.review-elements .review-ring{max-width:380px;margin:8px auto 12px;overflow:visible}.review-ring-slice,.review-ring-label{cursor:pointer}.review-ring-slice:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.review-ring-slice.selected path,.review-ring-slice.selected circle{filter:brightness(1.1)}.review-ring-label text{fill:var(--ink)}.review-ring-chip{fill:var(--metric);stroke:var(--line);stroke-width:.6}.review-ring-chip-value{fill:var(--muted);font-weight:500}.review-ring-label.selected .review-ring-chip{stroke:var(--green);stroke-width:1.2}.review-ring-leader{opacity:.65}.review-elements details[data-review-element]{border-bottom:1px solid var(--line)}.review-elements details[data-review-element]>summary{min-height:44px;cursor:pointer;list-style:none}.review-elements details[data-review-element]>summary::-webkit-details-marker{display:none}.review-elements details[data-review-element]>summary>span:after{content:"›";color:var(--muted);flex:none;margin-left:2px}.review-elements details[data-review-element][open]>summary>span:after{transform:rotate(90deg)}.review-elements details[data-review-element][open]>summary{color:var(--green)}.review-elements .review-element-empty{padding:4px 12px 10px}.review-elements .review-activity-share-track{grid-column:1/-1;height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:2px}.review-elements .review-activity-share-track i{height:100%;display:block;background:var(--element-gradient);border-radius:3px}</style>';
 
 function elementDonut(values,metric,label,formatted,prefix='element-share',interactive=false){
  const rows=values.filter(v=>Number.isFinite(v[metric])&&v[metric]>0),total=rows.reduce((n,v)=>n+v[metric],0);
