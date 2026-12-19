@@ -6523,3 +6523,51 @@ test('behavior link rule save failure leaves the form open, rolls back, and retr
  const before=a.json('state');a.run('submit(event)');assert.deepEqual(a.json('state'),before);assert.equal(a.run('closed'),0);
  a.run('save=oldSave;submit(event)');assert.equal(a.run('closed'),1);assert.deepEqual(a.json("blCurrent(behaviorById('read')).tasks"),['readtask']);
 });
+
+
+test('cloud restore detaches old head before replacement and failed new binding stays unbound across reload',()=>{
+ const a=app();a.run("var old='a'.repeat(32),rev='b'.repeat(32),next={...JSON.parse(JSON.stringify(state)),coins:13};driveSetBase(old);state.coins=99;save()");
+ const before=a.storage.get('lifequest-v1');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1-drive-base'&&v==='b'.repeat(32))throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run('driveApplyRestore(next,rev)'),false);assert.equal(a.run('state.coins'),13);assert.equal(a.run('driveBase()'),'');assert.equal(a.run('driveAutoBlocked'),true);assert.equal(a.run('driveRecoveryHistory()[0].raw'),before);
+ const reload=app(JSON.parse(a.storage.get('lifequest-v1')));reload.storage.set('lifequest-v1-drive-base',a.storage.get('lifequest-v1-drive-base'));assert.equal(reload.run('driveBase()'),'');
+ assert.equal(reload.run("driveAutoDecision(driveGraph([{id:'head',appProperties:{rev:'a'.repeat(32),p:''}}]),driveBase(),false)"),'unbound');
+});
+test('cloud restore refuses replacement if old binding cannot be cleared and rolls it back on failed primary write',()=>{
+ const a=app();a.run("var old='a'.repeat(32),rev='b'.repeat(32),next={...JSON.parse(JSON.stringify(state)),coins:13};driveSetBase(old);save()");
+ const before=a.storage.get('lifequest-v1');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1-drive-base')throw Error('quota');a.storage.set(k,v)};
+ assert.throws(()=>a.run('driveApplyRestore(next,rev)'),/解除旧云版本绑定/);assert.equal(a.storage.get('lifequest-v1'),before);assert.equal(a.run('driveBase()'),'a'.repeat(32));
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.throws(()=>a.run('driveApplyRestore(next,rev)'),/无法写入/);assert.equal(a.storage.get('lifequest-v1'),before);assert.equal(a.run('driveBase()'),'a'.repeat(32));
+});
+test('local import must safely detach a cloud base before replacing local records',async()=>{
+ const a=app();a.run("driveSetBase('a'.repeat(32));save();var next={...JSON.parse(JSON.stringify(state)),coins:13},file={text:async()=>JSON.stringify(next)}");
+ const before=a.storage.get('lifequest-v1');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1-drive-base')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(await a.run('importData(file)'),false);assert.equal(a.storage.get('lifequest-v1'),before);assert.equal(a.run('driveBase()'),'a'.repeat(32));
+});
+test('old account list and snapshot bodies cannot return results after a connection switch',async()=>{
+ const a=app();a.run("var release,old='a'.repeat(32),f={id:'oldfile',appProperties:{rev:old,p:''}},snapshot=driveSnapshot(state,old,[]);driveSession.token='old';driveSession.expires=Date.now()+60000;fetch=async()=>({ok:true,json:()=>new Promise(resolve=>{release=resolve})})");
+ const list=a.run('driveList(driveSession.generation)');await new Promise(resolve=>setImmediate(resolve));
+ a.run("driveDisconnect();driveSession.token='new';driveSession.expires=Date.now()+60000;driveSession.files=[{id:'newfile'}];release({files:[f]})");
+ await assert.rejects(list,/连接已改变/);assert.equal(a.run('driveSession.files[0].id'),'newfile');
+ a.run("fetch=async()=>({ok:true,text:()=>new Promise(resolve=>{release=resolve})})");
+ const read=a.run("driveRead({id:'oldfile',rev:old,parents:[]},driveSession.generation)");await new Promise(resolve=>setImmediate(resolve));
+ a.run("driveDisconnect();release(JSON.stringify(snapshot))");await assert.rejects(read,/连接已改变/);
+});
+test('delayed automatic download cannot apply an old account snapshot after disconnect',async()=>{
+ const a=app();a.run("var r1='1'.repeat(32),r2='2'.repeat(32),file=(rev,p)=>({id:rev,appProperties:{rev,p:p.join(',')}}),cloud=[file(r1,[]),file(r2,[r1])],remote={...JSON.parse(JSON.stringify(state)),coins:22},release;driveSetBase(r1);save();driveAutoRemember(r1,state);driveSession.token='old';driveSession.expires=Date.now()+60000;driveList=async()=>driveGraph(cloud);driveRead=()=>new Promise(resolve=>{release=resolve})");
+ const before=a.storage.get('lifequest-v1'),pending=a.run('driveAutoSync(true)');await new Promise(resolve=>setImmediate(resolve));
+ a.run('driveDisconnect();release(remote)');await pending;assert.equal(a.storage.get('lifequest-v1'),before);assert.equal(a.run('state.coins'),0);assert.equal(a.run('driveBase()'),'1'.repeat(32));
+});
+test('auto guard rejects an unsaved in-memory snapshot even when the on-disk value still matches',()=>{
+ const a=app();a.run("var r1='a'.repeat(32);driveSetBase(r1);localStorage.setItem(KEY+'-drive-auto','1');save();state.coins++");
+ assert.equal(a.run('driveAutoGuard(JSON.stringify(state),r1)'),false);
+});
+test('manual cloud upload cannot rebind another window’s saved data after its own upload completes',async()=>{
+ const a=app();a.run("var old='a'.repeat(32),rev='b'.repeat(32),cloud=[{id:old,appProperties:{rev:old,p:''}}],release;driveSetBase(old);save();driveSession.token='valid';driveSession.expires=Date.now()+60000;driveList=async()=>driveGraph(cloud);driveWrite=()=>new Promise(resolve=>{release=resolve})");
+ const pending=a.run('drivePublish()');await new Promise(resolve=>setImmediate(resolve));
+ const other=JSON.parse(a.storage.get('lifequest-v1'));other.coins=73;a.storage.set('lifequest-v1',JSON.stringify(other));
+ a.run('release(rev)');await pending;assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.run('driveAutoBlocked'),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,73);
+});
