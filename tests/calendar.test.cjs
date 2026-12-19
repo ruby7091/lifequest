@@ -4151,7 +4151,6 @@ test('journal imprints count each literal term once per note, support Chinese an
  assert.equal(a.run("ix.current.byTerm.has('生命感')"),true);
  assert.equal(a.run("ix.current.byTerm.has('焦虑')"),true);
  assert.equal(a.run("ix.prior.byTerm.get('阅读').length"),1);
- assert.match(a.run('imprintCompareMarkup(ix)'),/并非情绪次数/);
  assert.match(a.run('imprintCloud(ix)'),/imprintDetail/);
 });
 test('journal imprints support six periods, include old notes, and do not modify state or journal filters',()=>{
@@ -4170,7 +4169,6 @@ test('journal imprints escape rendered text, retain English contractions and tol
  const a=app();const r=a.run("imprintAction('imprintDetail','month',\"a'bc\",false,30)");
  assert.ok(!r.includes('"'));assert.match(r,/&#39;/);
  assert.match(a.run("imprintCloud(imprintData('month','2026-12-14',[]))"),/暂未提取/);
- assert.match(a.run("imprintCompareMarkup(imprintData('month','2026-12-14',[]))"),/暂不比较/);
 });
 
 test('imprints tabs display separate content, retain navigation and avoid duplicated keyword counts',()=>{
@@ -4178,9 +4176,9 @@ test('imprints tabs display separate content, retain navigation and avoid duplic
  a.run("imprintOpen('month')");let h=a.run("el('modal').innerHTML");
  assert.match(h,/imprint-cloud/);assert.match(h,/imprint-tabs/);assert.doesNotMatch(h,/imprint-compare-row/);assert.doesNotMatch(h,/journal-list/);assert.doesNotMatch(h,/<small>1<\/small>/);
  assert.match(h,/1 篇 · [\d,]+ 字符/);
- a.run("imprintReport('month','compare')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-compare-row/);assert.doesNotMatch(h,/imprint-cloud/);assert.doesNotMatch(h,/journal-list/);
- a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回对照/);
- assert.deepEqual(a.json("imprintTabs.map(x=>x[1])"),['印记','对照','手记']);
+ a.run("imprintReport('month','compare')");h=a.run("el('modal').innerHTML");assert.match(h,/imprint-cloud/);assert.doesNotMatch(h,/imprint-compare-row|>对照<|journal-list/);
+ a.run("imprintDetail('month','阅读',false,30,'compare')");assert.match(a.run("el('modal').innerHTML"),/返回印记/);
+ assert.deepEqual(a.json("imprintTabs.map(x=>x[1])"),['印记','手记']);
  a.run("imprintReport('month','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/阅读 阅读 creativity/);assert.doesNotMatch(h,/imprint-cloud|imprint-compare-row/);assert.equal(a.run('lifeJournalPeriod'),'month');assert.equal(a.run('lifeFiltered().length'),1);
  a.run("imprintDetail('month','阅读')");h=a.run("el('modal').innerHTML");assert.match(h,/journal-list/);assert.match(h,/<mark class="imprint-marker">阅读<\/mark> <mark class="imprint-marker">阅读<\/mark> creativity/);assert.match(h,/返回印记/);
  a.run("imprintReport('year','compare')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/journal-list/);
@@ -4201,7 +4199,7 @@ test('imprint stopwords remove conversational fragments without suppressing mean
 });
 test('journal opens imprints directly without a nested entry and review retains selected period',()=>{
  const a=app();a.run("lifeJournal()");let h=a.run("el('modal').innerHTML");
- assert.match(h,/人生手记/);assert.match(h,/imprint-tabs/);assert.doesNotMatch(h,/class="ghost imprint-entry"/);assert.ok(h.indexOf('>印记<')<h.indexOf('>对照<')&&h.indexOf('>对照<')<h.indexOf('>手记<'));
+ assert.match(h,/人生手记/);assert.match(h,/imprint-tabs/);assert.doesNotMatch(h,/class="ghost imprint-entry"/);assert.ok(h.indexOf('>印记<')<h.indexOf('>手记<'));assert.doesNotMatch(h,/>对照</);
  a.run("periodReview('lastmonth','minutes','overview')");h=a.run("el('modal').innerHTML");assert.match(h,/class="ghost imprint-entry"/);assert.equal((h.match(/>心灵印记</g)||[]).length,1);
  assert.ok(h.indexOf('七境投入')<h.indexOf('>心灵印记<'));
  a.run("imprintOpen('lastmonth','review','minutes');imprintBack()");assert.match(a.run("el('modal').innerHTML"),/旅程复盘/);
@@ -4214,7 +4212,7 @@ test('circular imprints layout is deterministic, horizontal, in bounds, non-over
  assert.equal(a.run('imprintCloudLayout([]).length'),0);
 });
 
-test('imprint keyword colors remain consistent across ranks, comparisons and highlighted notes',()=>{
+test('imprint keyword colors remain consistent across ranks and highlighted notes',()=>{
  const a=app();
  a.run("state.lifeNotes=[{id:'tone',day:date(),title:'颜色',note:'独处，阅读，散步，心流，接纳，成长。',tags:[]}];var report=imprintData(),tone=imprintTone('独处')");
  const cloud=a.run('imprintCloud(report)'),tone=a.run('tone');
@@ -4223,7 +4221,6 @@ test('imprint keyword colors remain consistent across ranks, comparisons and hig
  assert.equal(new Set(Array.from(cloud.matchAll(/data-imprint-tone="([^"]+)"/g),m=>m[1])).size,6);
  a.run("report.current.ranked.reverse()");
  assert.match(a.run('imprintCloud(report)'),colorForWord);
- assert.match(a.run('imprintCompareMarkup(report)'),new RegExp('data-imprint-tone="'+tone+'"><strong>独处</strong>'));
  a.run("imprintDetail('month','独处')");
  const detail=a.run("el('modal').innerHTML");
  assert.match(detail,new RegExp('class="journal-list" data-imprint-tone="'+tone+'"'));
@@ -4254,22 +4251,22 @@ test('marker appears only in keyword detail, both periods; plain notes and state
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'one',day:date(),title:'测试',note:'独处。\\n\\n独处。',tags:[]},{id:'prior',day:reviewPrevious(reflectPeriod('month',date()),'month').from,title:'旧记',note:'独处',tags:[]}];");
  const before=a.json('state');
  a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,2);assert.match(h,/<\/mark>。\n\n<mark/);
- a.run("imprintDetail('month','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,1);assert.match(h,/返回对照/);
+ a.run("imprintDetail('month','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");assert.equal((h.match(/class="imprint-marker"/g)||[]).length,1);assert.match(h,/返回印记/);
  a.run("lifeJournal('all','all')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/imprint-marker/);assert.match(h,/独处。\n\n独处。/);assert.doesNotMatch(a.run('lifeMarkdown()'),/imprint-marker/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journal-note\{[^}]*white-space:pre-wrap[^}]*overflow-wrap:anywhere/);assert.match(css,/\.journal-note \.imprint-marker\{[^}]*display:inline;color:var\(--imprint-tone,inherit\)[^}]*var\(--accent-border\)[^}]*-webkit-box-decoration-break:clone;box-decoration-break:clone/);
  assert.deepEqual(a.json('state'),before);
 });
 
 
-test('imprint comparison keeps current or previous recorded terms visible and distinguishes missing periods from zero',()=>{
+test('imprint report uses two tabs, legacy comparison opens the cloud, and prior notes remain accessible by date',()=>{
  const a=app();
- a.run("var cur={day:'2026-12-12',note:'独处 阅读'},prev={day:'2026-11-12',note:'自由'},outside={day:'2026-11-25',note:'独处'};var comp=(rows)=>imprintCompareMarkup(imprintData('month','2026-12-14',rows));");
- let h=a.run('comp([cur,outside])');assert.match(h,/前期暂无手记/);assert.match(h,/前期 ·/);assert.match(h,/imprint-compare-row/);assert.match(h,/独处/);assert.match(h,/class="ghost imprint-bar-row prior missing" disabled/);assert.match(h,/<small>—<\/small>/);assert.match(h,/本期 1 篇/);assert.match(h,/不等于没有相关经历/);assert.match(h,/imprintDetail/);
- h=a.run('comp([prev])');assert.match(h,/本期暂无手记/);assert.match(h,/自由/);assert.match(h,/class="ghost imprint-bar-row missing" disabled/);assert.match(h,/前期 1 篇/);
- h=a.run('comp([cur,prev])');assert.doesNotMatch(h,/imprint-bar-row[^"]*missing/);assert.match(h,/前期 0 篇/);assert.match(h,/本期 0 篇/);assert.match(h,/<small>0<\/small>/);
- h=a.run('comp([])');assert.match(h,/两期暂无手记，暂不比较/);assert.match(h,/前期 ·/);assert.doesNotMatch(h,/imprint-compare-row/);
- h=a.run("comp([{day:'2026-12-12',note:'今天'}])");assert.match(h,/已有手记，但尚未提取到关键词/);
- assert.deepEqual(a.json("imprintBounds('month','2026-12-14').previous"),{from:'2026-11-01',to:'2026-11-14'});
+ a.run("state.log=[];state.journeys=[];state.behaviors=[];state.rhythm.days={};state.lifeNotes=[{id:'now',day:date(),title:'当前',note:'独处',tags:[]},{id:'old',day:imprintBounds('lastmonth').p.from,title:'历史',note:'阅读',tags:[]}];");
+ const before=a.json('state');
+ a.run("imprintReport('month','compare')");let h=a.run("el('modal').innerHTML");assert.match(h,/imprint-cloud/);assert.doesNotMatch(h,/>对照<|imprint-compare-row|imprint-bar-row/);
+ a.run("imprintReport('lastmonth','imprints')");h=a.run("el('modal').innerHTML");assert.match(h,/阅读/);assert.match(h,/<option value="lastmonth" selected>上月/);
+ a.run("imprintReport('lastmonth','notes')");h=a.run("el('modal').innerHTML");assert.match(h,/历史/);assert.doesNotMatch(h,/>当前</);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-tabs\.reflect-tabs\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.doesNotMatch(css,/\.imprint-compare-row|\.imprint-bar-row/);
+ assert.deepEqual(a.json('state'),before);
 });
 
 
@@ -4278,7 +4275,7 @@ test('keyword detail has one visible top return control preserving source period
  a.run("imprintDetail('month','独处')");let h=a.run("el('modal').innerHTML");
  assert.match(h,/imprint-detail-back ghost/);assert.match(h,/返回印记/);assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('journal-list'));assert.ok(h.indexOf('imprint-detail-nav')<h.indexOf('imprint-detail-heading')&&h.indexOf('imprint-detail-heading')<h.indexOf('imprint-detail-back'));assert.match(h,/<span>印记<\/span><\/button>/);assert.match(h,/aria-label="返回印记"/);assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','month','imprints')")));
  a.run("imprintDetail('lastmonth','独处',true,30,'compare')");h=a.run("el('modal').innerHTML");
- assert.match(h,/返回对照/);assert.equal((h.match(/返回对照/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','compare')")));
+ assert.match(h,/返回印记/);assert.equal((h.match(/返回印记/g)||[]).length,1);assert.ok(h.includes(a.run("imprintAction('imprintReport','lastmonth','imprints')")));
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.imprint-detail-nav\{[^}]*position:sticky;top:0/);assert.match(css,/\.imprint-detail-nav\{[^}]*justify-content:space-between/);assert.doesNotMatch(css.match(/\.imprint-detail-nav\{[^}]*\}/)[0],/border-bottom/);assert.match(css,/\.imprint-detail-back\.ghost\{[^}]*min-height:44px/);
 });
 
@@ -4528,14 +4525,14 @@ test('living energy everyday evidence opens the original and returns to the same
  assert.equal(a.run('recordTraceInvoke('+original+')'),true);assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);
  a.run('closeModal();closeModal()');h=a.run("el('modal').innerHTML");assert.match(h,/生活发现/);assert.match(h,/periodReview\('month','xp','effort'\)/);
 });
-test('imprint original save returns to the prior comparison term with updated matches',()=>{
+test('imprint original save returns to a historical term with updated matches',()=>{
  const a=app();
  a.run("var d=imprintBounds('month').previous.from;state.lifeNotes=[];lifeSaveNote('',{day:d,note:'今天独处了。',title:'我的手记',tags:[],cat:null});imprintDetail('month','独处',true,60,'compare')");
  let html=a.run("el('modal').innerHTML");assert.match(html,/<mark class="imprint-marker">独处/);
  const action=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+action+')'),true);
  assert.match(a.run("el('modal').innerHTML"),/编辑随笔/);
  a.run("state.lifeNotes[0].note='今天散步了。';closeModal()");
- html=a.run("el('modal').innerHTML");assert.match(html,/独处/);assert.match(html,/0 篇相关手记/);assert.match(html,/返回对照/);
+ html=a.run("el('modal').innerHTML");assert.match(html,/独处/);assert.match(html,/0 篇相关手记/);assert.match(html,/返回印记/);
  a.run("var noteDay=date();state.rhythm.days[noteDay]={...dayRecord(),journeyNote:'今天独处。'};imprintDetail('month','独处')");
  html=a.run("el('modal').innerHTML");const daily=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
  assert.equal(a.run('recordTraceInvoke('+daily+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑旅程随记/);
