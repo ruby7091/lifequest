@@ -2006,15 +2006,15 @@ test('deadline scheduling directly moves inbox or future tasks to today only aft
 });
 
 
-test('subtle vine keeps axis in rail, highlights live time and preserves task capsule gradients',()=>{
+test('straight silk axis highlights live time and preserves task capsule gradients',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/clip-path:polygon\(50% 0,78% 3%,100% 10%,100% 90%,78% 97%,50% 100%/);
  assert.match(css,/mask-image:linear-gradient\(to bottom,transparent 0,#000 8%,#000 92%,transparent 100%\)/);
+ assert.match(css,/\.agenda-timeline:before\{content:'';position:absolute;top:0;bottom:0;left:calc\(var\(--agenda-time-width\) \+ var\(--agenda-gap\) \+ var\(--agenda-rail-width\)\/2 - 1\.5px\);width:3px;/);
+ assert.doesNotMatch(css,/\.agenda-timeline:before\{[^}]*mask-image:url\("data:image\/svg\+xml/);
  assert.match(css,/\.agenda-gap-row \.agenda-marker-rail\{position:relative;background:transparent\}/);
  assert.match(css,/\.agenda-gap-row \.agenda-marker-rail:before\{content:none\}/);
  assert.match(css,/data-axis-now="true"\]:before\{[^}]*max\(0%,calc\(var\(--agenda-axis-cut\) - 12px\)\),var\(--agenda-now-color\) var\(--agenda-axis-cut\),var\(--agenda-ribbon-future\) min\(100%,calc\(var\(--agenda-axis-cut\) \+ 12px\)\)/);
- assert.match(css,/@supports \(mask-composite:intersect\)\{\s*\.agenda-timeline:before\{left:calc\(var\(--agenda-time-width\) \+ var\(--agenda-gap\) \+ var\(--agenda-rail-width\)\/2 - 4\.5px\);width:9px;clip-path:none;mask-image:url\("data:image\/svg\+xml,[^"]+"\),linear-gradient/);
- assert.match(css,/mask-size:9px 128px,100% 100%;mask-repeat:repeat-y,no-repeat;mask-position:center top,center;mask-composite:intersect/);
  assert.match(css,/\.agenda-timeline \.agenda-timed-row\[data-axis-phase="current"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background:linear-gradient/);
  assert.match(css,/--agenda-ribbon-past:color-mix\(in srgb,var\(--agenda-axis-past\) 52%,transparent\);--agenda-ribbon-future:color-mix\(in srgb,var\(--agenda-axis-future\) 68%,transparent\)/);
 });
