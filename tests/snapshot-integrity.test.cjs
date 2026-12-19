@@ -33,7 +33,7 @@ test('valid legacy records without log identifiers and new optional fields remai
 });
 test('startup quarantines corrupt raw data without replacing it or reporting temporary seed as original',()=>{
  for(const original of ['null','false','{broken json',JSON.stringify({...app().json('state'),version:99}),JSON.stringify({...app().json('state'),timer:{duration:0}})]){
-  const a=app(original,true,true);assert.equal(a.run('storageQuarantined'),true);assert.equal(raw(a),original);assert.equal(a.run('save()'),false);assert.equal(raw(a),original);assert.match(a.run("el('storage-warning').innerHTML"),/导出原始存档/);
+  const a=app(original,true,true);assert.equal(a.run('storageQuarantined'),true);assert.equal(raw(a),original);assert.equal(a.run('save()'),false);assert.equal(raw(a),original);assert.equal([...a.storage.keys()].some(k=>k.startsWith('lifequest-v1-pre-')),false);assert.match(a.run("el('storage-warning').innerHTML"),/导出原始存档/);
  }
 });
 test('startup rejects duplicate focus IDs before migration can regenerate them',()=>{
