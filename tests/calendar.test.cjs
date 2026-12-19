@@ -3789,7 +3789,7 @@ test('journey review tabs isolate panels, preserve period and metric, and retain
  a.run("periodReview('week')");let h=a.run("el('modal').innerHTML");
  for(const label of ['总览','投入','节律','复盘','本期复盘'])assert.ok(h.includes(label),label);
  assert.doesNotMatch(h,/id="deep-review-form"|id="vitality-goals-form"|review-element-line|review-energy"/);
- a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/七元素活跃度|vitality-goals-form|element-donut/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*effort[^"]*\)/);assert.match(h,/<option value="lastweek" >上周/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/recordTraceInvoke\(\d+\)">\<strong>每日趋势与逐日记录/);
+ a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.doesNotMatch(h,/七元素活跃度|vitality-goals-form/);assert.match(h,/class="element-donut review-ring"/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*effort[^"]*\)/);assert.match(h,/<option value="lastweek" >上周/);assert.doesNotMatch(h,/id="deep-review-form"/);assert.match(h,/recordTraceInvoke\(\d+\)">\<strong>每日趋势与逐日记录/);
  a.run("reviewDailyReport('week','xp')");h=a.run("el('modal').innerHTML");assert.match(h,/periodReview\('week','xp','effort'\)/);
  a.run("periodReview('lastmonth','xp','rhythm')");h=a.run("el('modal').innerHTML");assert.match(h,/查看本期能量节律/);assert.match(h,/periodReview\(this.value,[^"]*xp[^"]*rhythm[^"]*\)/);assert.match(h,/<option value="lastmonth" selected>上月/);assert.doesNotMatch(h,/vitality-goals-form|id="deep-review-form"/);
  a.run("periodReview('month','xp','review')");h=a.run("el('modal').innerHTML");assert.match(h,/id="deep-review-form"/);assert.match(h,/本月关联周复盘/);assert.doesNotMatch(h,/review-element-line/);
@@ -4346,10 +4346,10 @@ test('unified ring charts preserve exact proportions, zero handling and unassign
  const a=app();a.run("var day=date();state.log=[{type:'task',date:day,cat:0,text:'备课',minutes:360,xp:30},{type:'task',date:day,cat:1,text:'设计',minutes:30,xp:10},{type:'energy_event',date:day,text:'通勤',energyStartedAt:+new Date(day+'T08:00:00'),time:+new Date(day+'T08:57:00'),energy:-1}];state.behaviors=[];state.journeys=[]");
  const before=a.json('state');
  a.run("periodReview('week','minutes','effort')");let h=a.run("el('modal').innerHTML");
- assert.match(h,/class="element-donut"/);assert.match(h,/review-element-0/);assert.match(h,/review-element-7/);assert.match(h,/已记录投入 7.45 h/);assert.match(h,/57m/);assert.doesNotMatch(h,/review-element-3/);
+ assert.match(h,/class="element-donut review-ring"/);assert.match(h,/review-element-0/);assert.match(h,/review-element-7/);assert.match(h,/已记录投入 7.45 h/);assert.match(h,/57m/);assert.doesNotMatch(h,/review-element-3/);
  assert.match(h,/no-comparison/);assert.doesNotMatch(h,/review-element-column-labels/);assert.match(h,/暂无投入记录的元素/);
- a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/获得经验 40 XP/);assert.doesNotMatch(h,/review-element-7|element-donut|七元素活跃度/);
- a.run("periodReview('week','tasks','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/完成任务 2 项/);assert.doesNotMatch(h,/element-donut|七元素活跃度/);
+ a.run("periodReview('week','xp','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/获得经验 40 XP/);assert.match(h,/class="element-donut review-ring"/);assert.doesNotMatch(h,/review-element-7|七元素活跃度/);
+ a.run("periodReview('week','tasks','effort')");h=a.run("el('modal').innerHTML");assert.match(h,/完成任务 2 项/);assert.match(h,/class="element-donut review-ring"/);assert.doesNotMatch(h,/七元素活跃度/);
  const empty=a.run("elementDonut([{cat:0,minutes:0}],'minutes','已记录投入','0 h')");assert.doesNotMatch(empty,/NaN|Infinity|stroke-dasharray/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -5033,10 +5033,10 @@ test('activity feedback has one visible metric and only one presentation per act
  assert.deepEqual(a.json('state'),before);
 });
 
-test('growth hero stays on growth tab and time is the sole investment pie',()=>{
+test('growth hero stays on growth tab and all three investment metrics use rings',()=>{
  const a=app();a.run("state.log=[{type:'task',date:date(),cat:4,text:'阅读',minutes:60,xp:8}];state.journeys=[];state.behaviors=[]");
- const before=a.json('state');a.run("periodReview('week','minutes','effort')");assert.match(a.run("el('modal').innerHTML"),/element-donut|七元素活跃度/);
- for(const metric of ['xp','tasks']){a.run("periodReview('week','"+metric+"','effort')");const html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/element-donut|七元素活跃度/);assert.match(html,/阅读/)}
+ const before=a.json('state');a.run("periodReview('week','minutes','effort')");assert.match(a.run("el('modal').innerHTML"),/class="element-donut review-ring"/);
+ for(const metric of ['xp','tasks']){a.run("periodReview('week','"+metric+"','effort')");const html=a.run("el('modal').innerHTML");assert.match(html,/class="element-donut review-ring"/);assert.doesNotMatch(html,/七元素活跃度/);assert.match(html,/阅读/);assert.match(html,/<details data-review-element="4"/)}
  assert.match(a.run("profileView('growth')"),/class="hero character-hero"/);for(const tab of ['review','settings'])assert.doesNotMatch(a.run("profileView('"+tab+"')"),/class="hero character-hero"/);
  assert.deepEqual(a.json('state'),before);
 });

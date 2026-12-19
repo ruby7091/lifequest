@@ -31,6 +31,7 @@ function recordTraceBack(){
    const wasOpen=d.dataset?.traceDetail?a.openByKey.get(d.dataset.traceDetail):a.open[i];
    if(typeof wasOpen==='boolean')d.open=wasOpen;
   });
+  reviewElementSync(sheet.querySelector?.('.review-elements'));
   sheet.scrollTop=a.scroll;
  }
  return true;
@@ -182,9 +183,77 @@ function reportReviewDate(r,metric,tab='overview'){
  const action="periodReview(this.value,'"+metric+"','"+tab+"')";
  return '<div class="review-period-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="'+esc(action)+'">'+reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===r.mode?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(r.p)+'</strong><small>'+r.recordDays+'/'+r.days+' 天有记录</small></div></div>';
 }
-function elementDonut(values,metric,label,formatted,prefix='element-share'){
+
+/* Effort report only: labelled ring, element disclosure and existing record drill-through. */
+function reviewRingLabel(name){
+ const chars=Array.from(String(name).split(' · ')[0]);
+ return chars.length>4?chars.slice(0,3).join('')+'…':chars.join('');
+}
+function reviewRingShare(p){return p>0&&p<0.1?'＜0.1%':jf(p)+'%'}
+function reviewRingLayout(rows,metric,total){
+ if(!(total>0))return [];
+ let offset=0;
+ const layout=rows.map(v=>{
+  const share=v[metric]/total*100, start=offset;
+  offset+=share;
+  const angle=(start+share/2)*Math.PI/50, name=reviewRingLabel(reflectName(v.cat));
+  const x=Math.sin(angle),y=-Math.cos(angle);
+  return {cat:v.cat,share,start,name,x,y,outside:share<Math.max(11,Array.from(name).length*4),side:x<0?-1:1,labelY:120+100*y};
+ });
+ for(const side of [-1,1]){
+  const labels=layout.filter(v=>v.outside&&v.side===side).sort((a,b)=>a.labelY-b.labelY);
+  labels.forEach((v,i)=>{v.labelY=Math.max(17,v.labelY,i?labels[i-1].labelY+26:17)});
+  for(let i=labels.length-1;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,i===labels.length-1?223:labels[i+1].labelY-26);
+ }
+ return layout;
+}
+function reviewElementRing(rows,metric,total,label,formatted,prefix,defs){
+ const size=String(formatted).length>12?16:String(formatted).length>8?20:26;
+ const layout=reviewRingLayout(rows,metric,total);
+ const slices=layout.map(v=>{
+  const title=reflectName(v.cat)+' · '+reviewRingShare(v.share);
+  return '<g class="review-ring-slice" data-ring-cat="'+v.cat+'" role="button" tabindex="0" aria-pressed="false" aria-label="'+esc(title)+'" onclick="reviewElementSelect(this,'+v.cat+')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();reviewElementSelect(this,'+v.cat+')}"><circle cx="170" cy="120" r="75" pathLength="100" fill="none" stroke="url(#'+prefix+'-'+v.cat+')" stroke-width="34" stroke-dasharray="'+v.share+' '+Math.max(0,100-v.share)+'" stroke-dashoffset="'+(-v.start)+'" transform="rotate(-90 170 120)"><title>'+esc(title)+'</title></circle></g>';
+ }).join('');
+ const labels=layout.map(v=>{
+  const coord=n=>Number(n.toFixed(2)),x=v.outside?(v.side<0?57:283):coord(170+75*v.x),y=v.outside?v.labelY:coord(120+75*v.y),anchor=v.outside?(v.side<0?'end':'start'):'middle';
+  const line=v.outside?'<path d="M'+coord(170+92*v.x)+' '+coord(120+92*v.y)+' L'+(170+100*v.side)+' '+coord(120+100*v.y)+' L'+(170+108*v.side)+' '+coord(y)+'" fill="none" stroke="var(--muted)" stroke-width="0.9"/>':'';
+  return '<g class="review-ring-label'+(v.outside?' outside':'')+'" data-ring-cat="'+v.cat+'" aria-hidden="true" onclick="reviewElementSelect(this,'+v.cat+')">'+line+'<text x="'+x+'" y="'+coord(y-2)+'" text-anchor="'+anchor+'" font-size="12" font-weight="650">'+esc(v.name)+'</text><text x="'+x+'" y="'+coord(y+11)+'" text-anchor="'+anchor+'" font-size="10">'+esc(reviewRingShare(v.share))+'</text></g>';
+ }).join('');
+ return '<svg class="element-donut review-ring" viewBox="0 0 340 240" role="group" aria-label="'+esc(label+' '+formatted)+'" data-ring-label="'+esc(label)+'" data-ring-total="'+esc(formatted)+'"><defs>'+defs+'</defs><circle cx="170" cy="120" r="75" fill="none" stroke="var(--line)" stroke-width="34"/>'+slices+labels+'<text class="review-ring-center-label" x="170" y="111" text-anchor="middle" font-size="12" fill="var(--muted)">'+esc(label)+'</text><text class="review-ring-center-total" x="170" y="139" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(formatted)+'</text><text class="review-ring-center-share" x="170" y="156" text-anchor="middle" font-size="10" fill="var(--muted)"></text></svg>';
+}
+function reviewElementSync(root){
+ if(!root)return;
+ const ring=root.querySelector('.review-ring'),selected=root.querySelector('details[data-review-element][open]');
+ if(!ring)return;
+ const cat=selected?.dataset.reviewElement;
+ ring.querySelectorAll('[data-ring-cat]').forEach(n=>{
+  const on=n.dataset.ringCat===cat;
+  n.classList.toggle('selected',on);
+  if(n.hasAttribute('aria-pressed'))n.setAttribute('aria-pressed',String(on));
+ });
+ const label=selected?selected.dataset.reviewName:ring.dataset.ringLabel;
+ const total=selected?selected.dataset.reviewValue:ring.dataset.ringTotal;
+ const labelNode=ring.querySelector('.review-ring-center-label'),totalNode=ring.querySelector('.review-ring-center-total');
+ labelNode.textContent=selected?reviewRingLabel(label):label;
+ totalNode.textContent=total;
+ totalNode.setAttribute('font-size',String(total).length>12?16:String(total).length>8?20:26);
+ ring.querySelector('.review-ring-center-share').textContent=selected?selected.dataset.reviewShare:'';
+}
+function reviewElementSelect(node,cat){
+ const root=node.closest('.review-elements');
+ if(!root)return;
+ const details=[...root.querySelectorAll('details[data-review-element]')],selected=details.find(d=>Number(d.dataset.reviewElement)===cat);
+ if(!selected)return;
+ const opening=!selected.open;
+ details.forEach(d=>{d.open=d===selected&&opening});
+ reviewElementSync(root);
+}
+const reviewRingStyles='<style>.review-elements .review-ring{max-width:380px;margin:8px auto 12px;overflow:visible}.review-ring-slice,.review-ring-label{cursor:pointer}.review-ring-slice:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.review-ring-slice.selected circle{stroke-width:38}.review-ring-label text{fill:#332e29;paint-order:stroke;stroke:#ffffff90;stroke-width:1.3px;stroke-linejoin:round}.review-ring-label.outside text{fill:var(--ink);stroke:none}.review-elements details[data-review-element]{border-bottom:1px solid var(--line)}.review-elements details[data-review-element]>summary{min-height:44px;cursor:pointer;list-style:none}.review-elements details[data-review-element]>summary::-webkit-details-marker{display:none}.review-elements details[data-review-element]>summary>span:after{content:"›";color:var(--muted);flex:none;margin-left:2px}.review-elements details[data-review-element][open]>summary>span:after{transform:rotate(90deg)}.review-elements details[data-review-element][open]>summary{color:var(--green)}.review-elements .review-element-empty{padding:4px 12px 10px}.review-elements .review-activity-share-track{grid-column:1/-1;height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:2px}.review-elements .review-activity-share-track i{height:100%;display:block;background:var(--element-gradient);border-radius:3px}</style>';
+
+function elementDonut(values,metric,label,formatted,prefix='element-share',interactive=false){
  const rows=values.filter(v=>Number.isFinite(v[metric])&&v[metric]>0),total=rows.reduce((n,v)=>n+v[metric],0);
  const defs=rows.map(v=>'<linearGradient id="'+prefix+'-'+v.cat+'" data-element="'+v.cat+'" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="var(--element-stop-start)"/><stop offset="50%" stop-color="var(--element-stop-mid)"/><stop offset="100%" stop-color="var(--element-stop-end)"/></linearGradient>').join('');
+ if(interactive)return reviewElementRing(rows,metric,total,label,formatted,prefix,defs);
  let offset=0;const parts=rows.map(v=>{const share=v[metric]/total*100,start=offset;offset+=share;return '<circle cx="100" cy="100" r="75" pathLength="100" fill="none" stroke="url(#'+prefix+'-'+v.cat+')" stroke-width="29" stroke-dasharray="'+share+' '+Math.max(0,100-share)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 100 100)"><title>'+esc(reflectName(v.cat)+' · '+jf(share)+'%')+'</title></circle>'}).join('');
  const size=String(formatted).length>12?16:String(formatted).length>8?20:26;
  return '<svg class="element-donut" viewBox="0 0 200 200" role="img" aria-label="'+esc(label+' '+formatted)+'"><defs>'+defs+'</defs><circle cx="100" cy="100" r="75" fill="none" stroke="var(--line)" stroke-width="29"/>'+parts+'<text x="100" y="91" text-anchor="middle" font-size="11" fill="var(--muted)">'+esc(label)+'</text><text x="100" y="118" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="var(--ink)">'+esc(formatted)+'</text></svg>';
@@ -892,7 +961,7 @@ function reviewInvestmentMarkup(cat,rows,metric,back,period){
    '<span class="review-activity-group-name"><strong>'+esc(g.name)+'</strong>'+count+'</span>'+
    '<strong class="review-activity-group-duration">'+value+'</strong>'+
    '<small class="review-activity-group-share" aria-label="占本元素'+shareLabel+' '+share+'%">'+share+'%</small>'+
-   '<span class="review-activity-group-arrow" aria-hidden="true"></span></summary>'+
+   '<span class="review-activity-group-arrow" aria-hidden="true"></span><span class="review-activity-share-track" data-element="'+cat+'" aria-hidden="true"><i style="width:'+(total?g.amount/total*100:0)+'%"></i></span></summary>'+
    recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+'</details>';
  }).join('');
  return '<div class="review-activity-groups" data-review-activity-element="'+cat+'">'+groupsMarkup+'</div>';
@@ -922,11 +991,11 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  const back=()=>periodReview(r.mode,metric,'effort');
  const visible=c.values.filter(v=>v[metric]>0||validCompare&&prev.values[v.cat][metric]>0||metric==='minutes'&&elementActivities?.[v.cat]?.length>0),zeros=c.values.filter(v=>v.cat<7&&!visible.includes(v)),unit=metric==='minutes'?' h':metric==='xp'?' XP':' 项';
  const elementRows=visible.map(v=>{
-  const summary='<span><i data-element="'+v.cat+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?jf(v[metric]/total*100)+'%':'—')+'</small>'+(validCompare?'<small>'+reviewDelta(metric==='minutes'?v[metric]/60:v[metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],unit)+'</small>':'');
-  const line='<div class="review-element-line">'+summary+'</div>';
-  return line+(elementActivities?reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p):'');
+  const summary='<span><i data-element="'+v.cat+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?reviewRingShare(v[metric]/total*100):'—')+'</small>'+(validCompare?'<small>'+reviewDelta(metric==='minutes'?v[metric]/60:v[metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],unit)+'</small>':'');
+  const detail=reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p)||'<p class="muted review-element-empty">本期暂无该元素的活动记录。</p>';
+  return '<details data-review-element="'+v.cat+'" data-trace-detail="effort-element-'+v.cat+'" data-review-name="'+esc(reflectName(v.cat))+'" data-review-value="'+esc(reflectMetricValue(v[metric],metric))+'" data-review-share="'+esc(total?reviewRingShare(v[metric]/total*100):'—')+'"><summary class="review-element-line" onclick="event.preventDefault();reviewElementSelect(this,'+v.cat+')">'+summary+'</summary>'+detail+'</details>';
  }).join('');
- const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+(metric==='minutes'?elementDonut(c.values,metric,'已记录投入',reflectMetricValue(total,metric),'review-element'):'<div class="reflect-summary"><div><small>'+(metric==='xp'?'获得经验':'完成任务')+'</small><strong aria-label="'+(metric==='xp'?'获得经验':'完成任务')+' '+reflectMetricValue(total,metric)+'">'+reflectMetricValue(total,metric)+'</strong></div></div>')+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
+ const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+reviewRingStyles+elementDonut(c.values,metric,({minutes:'已记录投入',xp:'获得经验',tasks:'完成任务'})[metric],reflectMetricValue(total,metric),'review-element',true)+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
  const daily='<button type="button" class="ghost review-tab-entry" onclick="recordTraceInvoke('+recordTraceRegister(()=>reviewDailyReport(r.mode,metric),back,'返回投入')+')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
  body=bars+(metric==='minutes'?vitalityMarkup(p,r.mode,r.activityRows):'')+daily;
  }else if(tab==='rhythm'){
