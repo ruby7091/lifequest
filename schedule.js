@@ -646,12 +646,13 @@ function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,start
  if(feeling!=='custom'){const sameFeeling=old&&energyEventFeelingChoice(old)===feeling;value=sameFeeling&&!reestimate?old.energy:nonlinearEnergy(value,started===null?null:Math.floor(time/60000)-Math.floor(started/60000));}
  const only=started!==null&&(feedbackOnly===undefined?old?.energyFeedbackOnly===true:feedbackOnly===true);
  const link=linkedJourneyId===undefined?null:journeyLinkSpec(linkedJourneyId,linkedJourneyQuantity,day,old?.linkedJourneyId||'',old?.linkedJourneyMode);if(linkedJourneyId!==undefined&&!link)return false;const linkId=link?.linkedJourneyId??old?.linkedJourneyId;if(!only&&linkId&&started!==null&&(linkId!==old?.linkedJourneyId||started!==energyEventStart(old)||time!==old?.time)&&!journeyLinkConfirmOverlap(linkId,day,started,time,id))return false;
+ const before=JSON.stringify(state);
  if(day===date()&&!state.rhythm.days[day])state.rhythm.days[day]={...dayRecord()};
  const v={id,text:name,type:'energy_event',date:day,time,recordedAt:old?.recordedAt??old?.time??Date.now(),energy:value,energyFeeling:feeling,energyStartedAt:started,energyFeedbackOnly:only,energyNote:energyEventNote(note===undefined?old?.energyNote:note),coins:0,xp:0};
  if(behaviorIds!==undefined)v.behaviorIds=energyEventBehaviorIds(behaviorIds,old);if(link)Object.assign(v,link)
  const cat=started===null?null:energyEventElement(element===undefined?old?.cat:element);if(cat!==null)v.cat=cat;
  if(old){Object.assign(old,v);if(cat===null)delete old.cat;}else {state.log.unshift(v);nameSuggestionRestore('energy',name)}
- return save();
+ return saveStateOrRollback(before);
 }
 function energyEventBehaviorIds(value,old=null){
  const kept=new Set(Array.isArray(old?.behaviorIds)?old.behaviorIds:[]);
@@ -839,7 +840,7 @@ function energyEventHistory(day=date()){
  if(!validPlanDay(day)||day>date())day=date();const rows=energyEventRows(day);
  modal('能量事件记录','<div class="energy-history-date-row"><span id="energy-history-date-label">记录日期</span><label class="energy-history-date-control"><span aria-hidden="true">'+esc(day)+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><input type="date" aria-labelledby="energy-history-date-label" value="'+esc(day)+'" max="'+date()+'" onchange="if(this.value)energyEventHistory(this.value)"></label></div>'+(rows.length?rows.map(l=>'<div class="statline"><button type="button" class="ghost grow" style="text-align:left;overflow-wrap:anywhere" onclick="energyEventForm(\''+esc(l.id)+'\')">'+(Number.isFinite(l.time)?esc(journeyMinute(l.time))+' · ':'')+esc(l.text)+'</button><strong class="'+(l.energy>0?'ep-positive':l.energy<0?'ep-negative':'')+'">'+epText(l.energy)+' EP</strong></div>').join(''):'<p class="muted">这一天暂无手动能量事件。</p>')+'<p class="muted">点击记录可修改或删除；仅影响能量流水，不影响任务及奖励。</p><button class="primary full" onclick="energyEventForm(\'\',false,\''+esc(day)+'\')">'+(day===date()?'记录今日能量':'补录这一天的能量事件')+'</button>','journal-sheet');
 }
-function energyEventDelete(id,fromJournal=false){const old=state.log.find(l=>l.id===id&&l.type==='energy_event');if(!old)return false;const start=energyEventStart(old),minutes=energyEventDuration(old),clock=Number.isFinite(old.time)?' '+(start===null?'':journeyMinute(start)+'–')+journeyMinute(old.time):'';const question='确认删除能量事件「'+old.text+'」？\n'+old.date+clock+(minutes===null?'':' · '+minutes+' 分钟')+' · '+epText(old.energy)+' EP\n\n删除后，能量流水、复盘、能量图谱、关联旅程与相关行为统计将按剩余记录重新计算。已结算的行为周记录保持不变。\n\n取消则不做任何修改。';if(!confirm(question))return false;state.log=state.log.filter(l=>l!==old);if(!save())return false;render();if(!recordTraceBack()){if(fromJournal)lifeJournal();else energyEventHistory(old.date)}toast('已删除能量事件。');return true}
+function energyEventDelete(id,fromJournal=false){const old=state.log.find(l=>l.id===id&&l.type==='energy_event');if(!old)return false;const start=energyEventStart(old),minutes=energyEventDuration(old),clock=Number.isFinite(old.time)?' '+(start===null?'':journeyMinute(start)+'–')+journeyMinute(old.time):'';const question='确认删除能量事件「'+old.text+'」？\n'+old.date+clock+(minutes===null?'':' · '+minutes+' 分钟')+' · '+epText(old.energy)+' EP\n\n删除后，能量流水、复盘、能量图谱、关联旅程与相关行为统计将按剩余记录重新计算。已结算的行为周记录保持不变。\n\n取消则不做任何修改。';if(!confirm(question))return false;const before=JSON.stringify(state);state.log=state.log.filter(l=>l!==old);if(!saveStateOrRollback(before))return false;render();if(!recordTraceBack()){if(fromJournal)lifeJournal();else energyEventHistory(old.date)}toast('已删除能量事件。');return true}
 
 
 /* V0.17.9: expandable point events in the agenda, with independent visual segments. */

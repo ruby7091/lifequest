@@ -7,7 +7,7 @@ const reflection=fs.readFileSync(require.resolve('../reflection.js'),'utf8');
 function fixture(){
  const day='2026-12-14',start=Date.parse(day+'T10:00:00Z'),end=start+1800000;
  const state={cats:['金','木','水','火','土','暗','混沌'],log:[],rhythm:{days:{[day]:{}}},journeys:[],behaviors:[]};
- const ctx=vm.createContext({state,Date:{now:()=>end+60000},date:()=>day,validPlanDay:d=>d===day,energyEventFeelingValue:(_,n)=>n,energyEventTimeValue:(_,v)=>v==='10:00'?start:end,energyEventFixedPeriodBlocked:()=>false,energyEventNote:v=>v||'',nameSuggestionRestore:()=>{},save:()=>true,opts:cat=>state.cats.map((c,i)=>'<option value="'+i+'" '+(i===cat?'selected':'')+'>'+c+'</option>').join(''),jord:d=>Date.parse(d+'T00:00:00Z')/86400000});
+ const ctx=vm.createContext({state,Date:{now:()=>end+60000},date:()=>day,validPlanDay:d=>d===day,energyEventFeelingValue:(_,n)=>n,energyEventTimeValue:(_,v)=>v==='10:00'?start:end,energyEventFixedPeriodBlocked:()=>false,energyEventNote:v=>v||'',nameSuggestionRestore:()=>{},save:()=>true,saveStateOrRollback:()=>true,opts:cat=>state.cats.map((c,i)=>'<option value="'+i+'" '+(i===cat?'selected':'')+'>'+c+'</option>').join(''),jord:d=>Date.parse(d+'T00:00:00Z')/86400000});
  vm.runInContext(source.slice(source.indexOf('function energyEventElement(value)'),source.indexOf('function energyEventBehaviorIds(')),ctx);
  vm.runInContext(source.slice(source.indexOf('function energyEventStart('),source.indexOf('function energyEventDurationPreview(')),ctx);
  vm.runInContext(reflection.slice(reflection.indexOf('const reflectColors'),reflection.indexOf('function reflectElements(')),ctx);
