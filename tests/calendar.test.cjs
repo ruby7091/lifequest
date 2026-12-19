@@ -2493,6 +2493,12 @@ test('quiet gap duration is the full-width action with an adjacent plus, no repe
  assert.match(future,/onclick="openAgendaGap\(/);assert.doesNotMatch(future,/>＋ 安排</);
  assert.doesNotMatch(a.run('agendaGapRow(s,e,b,true,false)'),/agenda-gap-hit/);
  assert.doesNotMatch(a.run('agendaGapRow(s,s+5*60000,b,false,false)'),/agenda-gap-hit/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.agenda-gap-row:not\(\.agenda-energy-continuation\) \.agenda-gap-hit\{[^}]*width:100%;height:100%/);
+ assert.match(css,/\.agenda-gap-row:not\(\.agenda-energy-continuation\) \.agenda-gap-hit\{-webkit-tap-highlight-color:transparent\}/);
+ assert.match(css,/\.agenda-gap-row:not\(\.agenda-energy-continuation\) \.agenda-gap-hit:active\{background:transparent;box-shadow:none\}/);
+ assert.match(css,/\.agenda-gap-hit:active \.agenda-gap-plus\{color:var\(--green\);opacity:1\}/);
+ assert.match(css,/\.agenda-gap-hit:focus-visible\{outline:2px solid/);
  }finally{a.run('Date.now=savedNow')}
 });
 
