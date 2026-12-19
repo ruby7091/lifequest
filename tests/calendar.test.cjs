@@ -6495,3 +6495,31 @@ test('home journey switch drag follows the actual centered CSS travel, keeping l
  a.context.getComputedStyle=()=>({getPropertyValue:()=> '71px'});
  assert.equal(a.run("journeySwitchTravel({clientWidth:122},{offsetWidth:18})"),71);
 });
+
+
+test('behavior task observation credits focus when completion has no duration and follows source edits',()=>{
+ const a=app();
+ a.run("var day=date(),b={...bdefault(),id:'read',links:[{from:day,config:blConfig({sources:['task','focus'],tasks:['readtask']})}]};state.behaviors=[b];state.journeys=[];state.tasks=[];state.log=[{id:'taskdone',type:'task',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:0},{id:'focusone',type:'focus',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:25},{id:'focustwo',type:'focus',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:15}]");
+ assert.deepEqual(a.json("[behaviorSum(b,day,day,'count'),behaviorSum(b,day,day,'minutes'),reflectElements(day,day).totalMinutes]"),[1,40,40]);
+ a.run("state.log[1].minutes=30");assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),45);
+ a.run("state.log.splice(2,1)");assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),30);
+ a.run("state.log[0].minutes=20");assert.deepEqual(a.json("[behaviorSum(b,day,day,'minutes'),reflectElements(day,day).totalMinutes]"),[20,20]);
+ a.run("b.links[0].config=blConfig({sources:['task'],tasks:['readtask']});state.log[0].minutes=0");assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),30);
+ a.run("state.log[0].behaviorIds=['read'];b.links=[]");assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),30);
+});
+test('behavior task duration includes reliably separate focus intervals only once',()=>{
+ const a=app();a.run("var day=date(),at=h=>+new Date(day+'T'+h+':00'),now0=Date.now;Date.now=()=>at('18:00');var b={...bdefault(),id:'read',links:[{from:day,config:blConfig({sources:['task','focus'],tasks:['readtask']})}]};state.behaviors=[b];state.tasks=[];state.journeys=[];state.log=[{id:'taskdone',type:'task',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:0},{id:'focusone',type:'focus',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30')},{id:'focustwo',type:'focus',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:30,sessionStartedAt:at('09:15'),sessionEndedAt:at('09:45')},{id:'focusthree',type:'focus',taskId:'readtask',text:'阅读',date:day,cat:4,minutes:15}]");
+ try{
+ assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),60);
+ a.run("state.log[0].minutes=30;state.log[0].actualPlacement={start:at('09:00'),end:at('09:30')}"); 
+ assert.equal(a.run("reflectInvestmentRange(state.log[0])!==null"),true);
+ assert.deepEqual(a.json("[behaviorSum(b,day,day,'count'),behaviorSum(b,day,day,'minutes'),reflectElements(day,day).totalMinutes]"),[1,45,45]);
+ a.run("state.log[2].sessionStartedAt=at('10:00');state.log[2].sessionEndedAt=at('10:30')");
+ assert.equal(a.run("behaviorSum(b,day,day,'minutes')"),60);
+ }finally{a.run("Date.now=now0")}
+});
+test('behavior link rule save failure leaves the form open, rolls back, and retries on current state',()=>{
+ const a=app();a.run("var b={...bdefault(),id:'read',name:'阅读'};state.behaviors=[b];behaviorLinkForm('read');var form=el('behaviorlink'),submit=form.onsubmit,oldSave=save,oldClose=closeModal,closed=0;closeModal=()=>{closed++};FormData=class{getAll(k){return k==='source'?['task']:k==='tasks'?['readtask']:[]}get(){return 'any'}has(){return false}};var event={preventDefault(){},target:form};save=()=>false");
+ const before=a.json('state');a.run('submit(event)');assert.deepEqual(a.json('state'),before);assert.equal(a.run('closed'),0);
+ a.run('save=oldSave;submit(event)');assert.equal(a.run('closed'),1);assert.deepEqual(a.json("blCurrent(behaviorById('read')).tasks"),['readtask']);
+});
