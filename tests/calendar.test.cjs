@@ -5449,7 +5449,7 @@ test('home cloud and toolbox use centered inline SVG icons and sync updates pres
 test('home primary controls and character review settings gain space without changing behavior',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8'),before=a.json('state'),home=a.run('tasksView()');
  assert.match(css,/\.planning-date \.planning-date-chip-text\{font-size:16px/);
- assert.match(css,/\.planning-date \.journey-switch-track\{width:132px;height:32px;--journey-travel:77px\}/);
+ assert.match(css,/\.planning-date \.journey-switch-track\{width:110px;height:28px;--journey-travel:55px\}/);
  assert.match(css,/\.planning-date \.planning-week button\{min-height:54px/);
  assert.match(css,/\.home-energy-compact summary\{min-height:54px/);
  assert.match(css,/\.home-timeline-shortcuts \.pending-shortcut\{min-height:54px/);
@@ -5709,10 +5709,10 @@ test('daily journey start and end labels use shared readable sizes on home and h
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=app();
  assert.match(css,/\.agenda-marker\.journey-wake \.agenda-marker-label,\.agenda-marker\.journey-sleep \.agenda-marker-label\{font-size:calc\(var\(--type-meta\) - 1px\);line-height:1\.4\}/);
  assert.match(css,/\.agenda-marker \.journey-marker-edit \.agenda-boundary-range\{font-size:var\(--type-meta\)\}/);
- assert.match(css,/\.planning-date \.journey-switch-label\{font-size:14px;width:70px;font-weight:500\}/);
- assert.match(css,/\.planning-date \.journey-switch-thumb\{top:3px;font-size:15px\}/);
- assert.match(css,/\.planning-date \.journey-header-button\{flex-basis:132px;width:132px;min-width:132px;min-height:48px;height:48px\}/);
- assert.match(css,/@media\(max-width:350px\)\{\.planning-date \.journey-switch-label\{font-size:13px;width:65px\}\}/);
+ assert.match(css,/\.planning-date \.journey-switch-label\{font-size:12px;width:60px;font-weight:500\}/);
+ assert.match(css,/\.planning-date \.journey-switch-thumb\{top:1px;font-size:14px\}/);
+ assert.match(css,/\.planning-date \.journey-header-button\{flex-basis:132px;width:132px;min-width:132px;min-height:48px;height:48px;justify-content:flex-end\}/);
+ assert.match(css,/@media\(max-width:350px\)\{\.planning-date \.journey-switch-label\{font-size:12px;width:60px\}\}/);
  assert.match(css,/\.journey-status-options button\{font-size:var\(--type-body\)\}/);
  const before=a.json('state');
  for(const kind of ['wake','sleep']){
