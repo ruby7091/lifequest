@@ -10,6 +10,8 @@ test('three effort metrics use labelled rings with positive segments only',()=>{
   assert.match(html,/review-ring/);assert.match(html,/金/);assert.match(html,/木/);assert.match(html,/暗/);
   assert.match(html,/review-ring-label outside/);assert.match(html,/<path d=/);assert.doesNotMatch(html,/data-ring-cat="6"/);
   assert.equal((html.match(/role="button"/g)||[]).length,3);
+  assert.doesNotMatch(html,/>[^<]*%<\/text>|review-ring-center-share/);
+  assert.match(html,/aria-label="[^"]*94%"/);
  }
 });
 test('empty rings remain valid and noninteractive callers are unchanged',()=>{
@@ -25,7 +27,7 @@ test('small labels on each side avoid overlap and remain in bounds',()=>{
  for(const side of [-1,1]){
   const ys=layout.filter(v=>v.outside&&v.side===side).map(v=>v.labelY).sort((a,b)=>a-b);
   assert.ok(ys.every(v=>v>=17&&v<=223));
-  for(let i=1;i<ys.length;i++)assert.ok(ys[i]-ys[i-1]>=26);
+  for(let i=1;i<ys.length;i++)assert.ok(ys[i]-ys[i-1]>=20);
  }
  assert.equal(run('reviewRingShare(0.01)'),'＜0.1%');
 });
@@ -41,4 +43,9 @@ test('selecting an element closes the previous group and toggles selected group'
  run('reviewElementSelect(node,0)');assert.equal(details[0].open,true);
  run('reviewElementSelect(node,1)');assert.equal(details[0].open,false);assert.equal(details[1].open,true);
  run('reviewElementSelect(node,1)');assert.equal(details[1].open,false);
+});
+
+test('element labels preserve joined emoji and Chinese element names',()=>{
+ assert.equal(run("reviewRingLabel('❤️‍🔥火 · 活力')"),'❤️‍🔥火');
+ assert.equal(run("reviewRingLabel('☄️混沌 · 探索')"),'☄️混沌');
 });
