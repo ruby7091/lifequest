@@ -6095,6 +6095,18 @@ test('parent classification propagates only inherited unfinished children and pr
  const html=restored.run("taskGroupElementOptions(state.tasks[1])");assert.match(html,/data-group-inherit value="1" selected/);assert.match(restored.run("rewardTypeField(state.tasks[1])"),/data-group-inherit value="" selected/);
  assert.deepEqual(restored.json('[state.log,state.coins,state.xp,state.completions]'),before);
 });
+test('project child scheduling shares ordinary task duration and arrow styles',()=>{
+ const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('子项',30),done:'',repeat:'once',planInbox:true,planDay:'',planTime:''}]");
+ assert.equal(a.run("openTaskGroupChildScheduling('p','c')"),true);const h=a.run("el('modal').innerHTML");
+ assert.match(h,/id="task-group-schedule"/);assert.match(h,/class="schedule-duration-edit"><input name="minutes" type="number"[^>]*value="30"[^>]*><span>分<\/span><\/label><svg/);
+ assert.match(h,/class="gap-end-value"[^>]*data-empty="true"/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\:is\(#schedule-task,#task-group-schedule\) \.schedule-duration-edit\{display:flex;align-items:center;justify-content:center/);
+ assert.match(css,/\:is\(#schedule-task,#task-group-schedule\) \.schedule-duration-edit input\{[^}]*height:25px;min-height:25px;[^}]*background:transparent/);
+ assert.match(css,/\:is\(#schedule-task,#task-group-schedule\) \.actual-duration-arrow svg\{width:64px;height:10px\}/);
+ assert.match(css,/\:is\(#schedule-task,#task-group-schedule\)>\.schedule-note\{display:block;margin:2px 0 12px/);
+ assert.match(css,/\:is\(#schedule-task,#task-group-schedule\) \.gap-end-value\[data-next=true\]\{font-size:12px\}/);
+});
 test('child quick scheduling supports today and future timeline with no duplicate task or settlement',()=>{
  const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',repeat:'once',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('子项',15),done:'',repeat:'once',planInbox:true,planDay:'',planTime:''}];var future=addPlanDays(date(),2),past=addPlanDays(date(),-1)");
  const before=a.json('[state.log,state.coins,state.xp,state.completions]');
