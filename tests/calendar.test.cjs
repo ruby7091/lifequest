@@ -6580,13 +6580,13 @@ test('historical summary opens the original completed journey ticket for the sel
  assert.equal(a.run('journeyClosedModal(d)'),true);
  const ticket=a.run("el('modal').innerHTML");
  assert.match(ticket,/旅程车票/);assert.ok(ticket.includes(a.run('d').replace(/-/g,'.')));assert.match(ticket,/07:10/);assert.match(ticket,/00:10/);assert.match(ticket,/次日/);assert.match(ticket,/17h/);assert.match(ticket,/\+130/);assert.match(ticket,/\+106 XP/);assert.match(ticket,/值得铭记/);
- assert.doesNotMatch(ticket,/重新开启旅程|昨日旅程已结束/);assert.match(ticket,/调整时间 \/ 随记/);assert.deepEqual(a.json('state'),before);
+ assert.doesNotMatch(ticket,/重新开启旅程|昨日旅程已结束/);assert.match(ticket,/修改时间\/随记/);assert.deepEqual(a.json('state'),before);
  a.run("state.log[0].coins=20;state.log[0].xp=10;journeyClosedModal(d)");assert.match(a.run("el('modal').innerHTML"),/\+20/);assert.match(a.run("el('modal').innerHTML"),/\+10 XP/);
 });
 test('ticket entry only exists for completed journeys and provides editing for recorded history',()=>{
  const a=app();a.run("var yesterday=addPlanDays(date(),-1),old=addPlanDays(date(),-5),future=addPlanDays(date(),1);state.rhythm.days[yesterday]={wakeTime:'07:00',sleepTime:'22:00'};state.rhythm.days[old]={wakeTime:'07:00'};state.rhythm.days[future]={wakeTime:'07:00',sleepTime:'22:00'}");
  assert.doesNotMatch(a.run('historyTimeline(old)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(old)'),false);assert.equal(a.run('journeyClosedModal(future)'),false);
- assert.match(a.run('historyTimeline(yesterday)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(yesterday)'),true);let h=a.run("el('modal').innerHTML");assert.match(h,/昨日旅程已结束/);assert.match(h,/调整时间 \/ 随记/);assert.doesNotMatch(h,/重新开启旅程/);
+ assert.match(a.run('historyTimeline(yesterday)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(yesterday)'),true);let h=a.run("el('modal').innerHTML");assert.match(h,/昨日旅程已结束/);assert.match(h,/修改时间\/随记/);assert.doesNotMatch(h,/重新开启旅程/);
  a.run("state.rhythm.days[date()]={wakeTime:'07:00',sleepTime:'22:00'};journeyClosedModal()");h=a.run("el('modal').innerHTML");assert.match(h,/今日旅程已结束/);assert.match(h,/重新开启旅程/);
 });
 
@@ -6635,4 +6635,16 @@ test('older behavior history remains accessible and deletion verifies ledger own
  a.run("recordTraceView(recordTraceRef('behavior',eid,'water'))");const prior=a.json('state'),modal=a.run("el('modal').innerHTML"),save=a.context.localStorage.setItem;
  a.context.localStorage.setItem=()=>{throw Error('quota')};assert.equal(a.run("recordTraceRemoveBehavior('water',eid)"),false);assert.deepEqual(a.json('state'),prior);assert.equal(a.run("el('modal').innerHTML"),modal);
  a.context.localStorage.setItem=save;assert.equal(a.run("recordTraceRemoveBehavior('water',eid)"),true);assert.equal(a.run("state.log.length"),1);assert.equal(a.run("state.log[0].behaviorId"),'other');
+});
+
+test('journey ticket shows a single escaped inline note above the perforation and preserves the compact statistics',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-3);state.rhythm.days[d]={wakeTime:'07:04',sleepTime:'00:49',sleepNextDay:true,journeyNote:'<追剧啦！>\\n第二行',initial:30,cap:50};");
+ const before=a.json('state'),h=a.run('journeyTicket(d)');
+ assert.match(h,/<div class="journey-ticket-note"><small>每日随记<\/small><p>&lt;追剧啦！&gt;\n第二行<\/p><\/div><\/div><div class="journey-ticket-perforation"/);
+ assert.equal((h.match(/每日随记/g)||[]).length,1);assert.doesNotMatch(h,/journey-day-note|每一段旅程/);
+ assert.match(h,/journey-ticket-bottom"><div class="journey-day-summary"/);assert.deepEqual(a.json('state'),before);
+ assert.match(a.run('journeySummary(d)'),/journey-day-note/);
+ a.run("state.rhythm.days[d].journeyNote='';journeyClosedModal(d)");
+ const empty=a.run("el('modal').innerHTML");assert.doesNotMatch(empty,/journey-ticket-note|每日随记/);assert.match(empty,/修改时间\/随记/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-ticket-note\{display:flex;align-items:baseline/);assert.match(css,/\.journey-ticket-note>p\{[^}]*overflow-wrap:anywhere/);
 });
