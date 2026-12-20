@@ -84,7 +84,7 @@ function behaviorRemove(id,eid){
  if(!e||behaviorReview(b,bweek(e.day)))return false;
  const before=JSON.stringify(state);
  b.entries=b.entries.filter(x=>x!==e);
- if(e.logId)state.log=state.log.filter(l=>l.id!==e.logId||l.type!=='behavior_activity'||l.behaviorEntryId!==eid);
+ if(e.logId)state.log=state.log.filter(l=>l.id!==e.logId||l.type!=='behavior_activity'||l.behaviorId!==id||l.behaviorEntryId!==eid);
  if(save())return true;
  state=JSON.parse(before);return false;
 }
@@ -268,11 +268,12 @@ function behaviorTrendData(b,days=7,today=date(),entries=blEntries(b,undefined,t
  const series=coverage.rows.map(x=>({...x,value:byDay.has(x.day)?jround(byDay.get(x.day)):x.status==='absent'?0:null,status:byDay.has(x.day)?'occurred':x.status}));
  return {p:coverage.p,series,sum:jround(series.reduce((n,x)=>n+(x.value??0),0)),occurred:series.filter(x=>x.status==='occurred').length};
 }
-function behaviorHistoryDetail(b,entries,days,mode,associationDays){
+function behaviorHistoryDetail(b,entries,days,mode,associationDays,limit=200){
+ limit=Math.max(200,Math.floor(Number(limit)||200));
  const groups=new Map(),sorted=entries.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.time||0)-(a.time||0));
  for(const e of sorted){if(!groups.has(e.day))groups.set(e.day,[]);groups.get(e.day).push(e)}
- const today=date(),back=()=>behaviorHistory(b.id,days,mode,associationDays);
- let remaining=200,first=true,markup='';
+ const today=date(),back=()=>behaviorHistory(b.id,days,mode,associationDays,limit);
+ let remaining=limit,first=true,markup='';
  for(const [day,all] of groups){
   if(remaining<=0)break;
   const shown=all.slice(0,remaining);remaining-=shown.length;
@@ -283,16 +284,16 @@ function behaviorHistoryDetail(b,entries,days,mode,associationDays){
    const values=[metric,...['count','minutes','quantity'].filter(k=>k!==metric&&e[k]>0&&(k!=='count'||e.count!==1))].map(k=>behaviorValue(b,e[k]||0,k));
    if(Number.isFinite(e.energy))values.push(epText(e.energy)+' EP');
    const time=behaviorTimestamp(e,Date.now())?new Date(e.time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'补录';
-   const action=locked?'<small class="behavior-history-state">已结算</small>':e.linked?'<small class="behavior-history-state">随原记录更新</small>':recordTraceButton(()=>behaviorRecordForm(b.id,e.id),back,'编辑记录','pencil')+'<button class="ghost behavior-history-delete" type="button" aria-label="删除记录" title="删除记录" onclick="behaviorDeleteEntry(\''+esc(b.id)+'\',\''+esc(e.id)+'\','+days+',\''+mode+'\','+associationDays+')">'+behaviorActionIcon('delete')+'</button>';
+   const action=locked?'<small class="behavior-history-state">已结算</small>':e.linked?'<small class="behavior-history-state">随原记录更新</small>':recordTraceButton(()=>behaviorRecordForm(b.id,e.id),back,'编辑记录','pencil')+'<button class="ghost behavior-history-delete" type="button" aria-label="删除记录" title="删除记录" onclick="behaviorDeleteEntry(\''+esc(b.id)+'\',\''+esc(e.id)+'\','+days+',\''+mode+'\','+associationDays+','+limit+')">'+behaviorActionIcon('delete')+'</button>';
    return '<div class="behavior-history-row"><small class="behavior-history-time">'+esc(time)+'</small><div class="behavior-history-main">'+(e.linked?'<strong>'+esc(e.title)+'</strong>':'')+'<span>'+values.join(' · ')+'</span>'+(e.linked?'<small>自动联动 · '+esc(e.source)+'</small>':'')+journalNote(e.note)+behaviorJourneyCaption(e)+'</div><div class="behavior-history-actions">'+action+'</div></div>';
   }).join('');
   markup+='<details class="behavior-history-day" data-trace-detail="behavior-day-'+esc(day)+'" '+(open?'open':'')+'><summary><strong>'+esc(heading)+'</strong><small>'+summary+(locked?' · 已结算':'')+'</small><span aria-hidden="true">›</span></summary>'+rows+'</details>';
  }
- return '<div class="behavior-history-list">'+(markup||'<p class="muted">暂无记录。</p>')+(sorted.length>200?'<small class="muted">显示最近 200 条记录，当日合计包含全部记录。</small>':'')+'</div>';
+ return '<div class="behavior-history-list">'+(markup||'<p class="muted">暂无记录。</p>')+(sorted.length>limit?'<button class="ghost full behavior-history-more" type="button" onclick="behaviorHistoryMore(\''+esc(b.id)+'\','+days+',\''+mode+'\','+associationDays+','+(limit+200)+')">查看更多（剩余 '+(sorted.length-limit)+' 条）</button><small class="muted">当日合计包含全部记录。</small>':'')+'</div>';
 }
-function behaviorHistory(id,days=7,mode='both',associationDays=30){
+function behaviorHistory(id,days=7,mode='both',associationDays=30,limit=200){
  const b=behaviorById(id);if(!b)return;days=days===30?30:7;const r=behaviorActiveRule(b),entries=blEntries(b,undefined,date());
- const detail=mode==='trend'?'':behaviorHistoryDetail(b,entries,days,mode,associationDays);
+ const detail=mode==='trend'?'':behaviorHistoryDetail(b,entries,days,mode,associationDays,limit);
  if(mode==='detail'){modal(b.name+' · 记录明细',detail,'behavior-history-sheet');return}
  const data=behaviorTrendData(b,days,date(),entries),series=data.series,max=Math.max(1,...series.map(x=>x.value??0));
  const chart='<svg viewBox="0 0 320 116" role="img" aria-label="每日行为记录趋势，无记录留空" style="width:100%">'+series.map((x,i)=>{const value=x.value,px=4+i*312/days,w=Math.max(2,312/days-3),label=value===null?(x.status==='outside'?'观察开始前':'无记录 · 情况未知'):behaviorValue(b,value,r.metric)+(x.status==='absent'?' · 确认未进行':'');return '<g><title>'+esc(x.day+' · '+label)+'</title>'+(value===null?'<circle cx="'+(px+w/2)+'" cy="98" r="1.5" fill="currentColor" opacity=".18"/>':'<rect x="'+px+'" y="'+(98-Math.max(1,value/max*90))+'" width="'+w+'" height="'+Math.max(1,value/max*90)+'" rx="2" fill="var(--green)" opacity="'+(value?'.8':'.4')+'"/>')+'</g>'}).join('')+'<text x="4" y="112" font-size="9" fill="currentColor">'+series[0].day.slice(5)+'</text><text x="316" y="112" text-anchor="end" font-size="9" fill="currentColor">今天</text></svg>';
@@ -309,11 +310,20 @@ function behaviorConfirmDelete(id,eid){
  return true;
 }
 function behaviorDeleteFromForm(id,eid){if(!behaviorConfirmDelete(id,eid))return false;closeModal();render();toast('记录已删除');return true}
-function behaviorDeleteEntry(id,eid,days,mode='both',associationDays=30){
- const sheet=el('modal').querySelector?.('.sheet'),scroll=sheet?.scrollTop,opened=new Map([...(sheet?.querySelectorAll?.('.behavior-history-day')||[])].map(d=>[d.dataset.traceDetail,d.open]));
+function behaviorHistoryViewState(){
+ const sheet=el('modal').querySelector?.('.sheet');
+ return {scroll:sheet?.scrollTop,opened:new Map([...(sheet?.querySelectorAll?.('.behavior-history-day')||[])].map(d=>[d.dataset.traceDetail,d.open]))};
+}
+function behaviorHistoryRestore(view){
+ const next=el('modal').querySelector?.('.sheet');if(next){for(const d of next.querySelectorAll('.behavior-history-day'))if(view.opened.has(d.dataset.traceDetail))d.open=view.opened.get(d.dataset.traceDetail);if(Number.isFinite(view.scroll))next.scrollTop=view.scroll}
+}
+function behaviorHistoryMore(id,days,mode,associationDays,limit){
+ const view=behaviorHistoryViewState();behaviorHistory(id,days,mode,associationDays,limit);behaviorHistoryRestore(view);
+}
+function behaviorDeleteEntry(id,eid,days,mode='both',associationDays=30,limit=200){
+ const view=behaviorHistoryViewState();
  if(!behaviorConfirmDelete(id,eid))return false;
- render();behaviorHistory(id,days,mode,associationDays);
- const next=el('modal').querySelector?.('.sheet');if(next){for(const d of next.querySelectorAll('.behavior-history-day'))if(opened.has(d.dataset.traceDetail))d.open=opened.get(d.dataset.traceDetail);if(Number.isFinite(scroll))next.scrollTop=scroll}
+ render();behaviorHistory(id,days,mode,associationDays,limit);behaviorHistoryRestore(view);
  toast('记录已删除');return true;
 }
 const quickAddIcons={
