@@ -6672,3 +6672,17 @@ test('history snapshot uses a compact left-aligned quote and keeps the ticket en
  assert.match(css,/\.history-summary \.journey-day-note\{margin:8px 4px 0;padding:0;border:0;min-width:0\}/);assert.match(css,/\.history-summary \.journey-day-note>p\{[^}]*font-size:13px;font-weight:400;[^}]*text-align:left/);
  assert.match(css,/\.history-summary \.journey-day-note>p\{[^}]*overflow-wrap:anywhere/);
 });
+
+
+test('seven-leaf app icons retain manifest identity, PNG dimensions and offline cache paths',()=>{
+ const root=require('node:path').resolve(__dirname,'..');
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),sw=fs.readFileSync(require.resolve('../sw.js'),'utf8'),manifest=JSON.parse(fs.readFileSync(require.resolve('../manifest.webmanifest'),'utf8'));
+ assert.equal(manifest.start_url,'./index.html');assert.equal(manifest.scope,'./');
+ assert.match(html,/rel="apple-touch-icon" href="icon\.png\?brand=seven-leaf"/);
+ assert.match(html,/rel="icon" type="image\/png" href="icon\.png\?brand=seven-leaf"/);
+ for(const [file,size] of [['icon.png',192],['icon512.png',512]]){
+  const source=file+'?brand=seven-leaf',png=fs.readFileSync(require('node:path').join(root,file));
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);assert.equal(png[25],2);
+  assert.ok(manifest.icons.some(icon=>icon.src===source&&icon.sizes===size+'x'+size&&icon.type==='image/png'));assert.ok(sw.includes("'./"+source+"'"));assert.ok(sw.includes("'./"+file+"'"));
+ }
+});
