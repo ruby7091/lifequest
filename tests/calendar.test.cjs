@@ -6648,3 +6648,15 @@ test('journey ticket shows a single escaped inline note above the perforation an
  const empty=a.run("el('modal').innerHTML");assert.doesNotMatch(empty,/journey-ticket-note|每日随记/);assert.match(empty,/修改时间\/随记/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-ticket-note\{display:flex;align-items:baseline/);assert.match(css,/\.journey-ticket-note>p\{[^}]*overflow-wrap:anywhere/);
 });
+
+test('history snapshot uses a compact themed inline note and keeps the ticket entry intact',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-3);state.rhythm.days[d]={wakeTime:'07:04',sleepTime:'23:00',journeyNote:'<追剧啦！>\\n第二行',initial:30,cap:50};");
+ const before=a.json('state'),h=a.run('historyTimeline(d)');
+ assert.match(h,/history-summary history-ticket-link/);assert.match(h,/class="history-ticket-open"/);
+ assert.match(h,/<div class="journey-day-note"><small>每日随记<\/small><p>&lt;追剧啦！&gt;\n第二行<\/p>/);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.rhythm.days[d].journeyNote=''");assert.doesNotMatch(a.run('historyTimeline(d)'),/journey-day-note/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.history-summary \.journey-day-note\{display:flex;align-items:baseline;[^}]*background:var\(--light\);border:0/);
+ assert.match(css,/\.history-summary \.journey-day-note>p\{[^}]*overflow-wrap:anywhere/);
+});
