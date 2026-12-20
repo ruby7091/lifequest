@@ -6571,3 +6571,21 @@ test('manual cloud upload cannot rebind another window’s saved data after its 
  const other=JSON.parse(a.storage.get('lifequest-v1'));other.coins=73;a.storage.set('lifequest-v1',JSON.stringify(other));
  a.run('release(rev)');await pending;assert.equal(a.run('driveBase()'),'a'.repeat(32));assert.equal(a.run('driveAutoBlocked'),true);assert.equal(JSON.parse(a.storage.get('lifequest-v1')).coins,73);
 });
+
+
+test('historical summary opens the original completed journey ticket for the selected date without mutating records',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-8);state.rhythm.days[d]={wakeTime:'07:10',sleepTime:'00:10',sleepNextDay:true,journeyNote:'值得铭记',initial:30,cap:50,adjust:0};state.log=[{id:'readlog',type:'task',text:'阅读',date:d,coins:130,xp:106,cat:1,minutes:30}]");
+ const before=a.json('state'),html=a.run('historyTimeline(d)');
+ assert.match(html,/history-summary history-ticket-link/);assert.match(html,/class="history-ticket-open"/);assert.ok(html.includes("journeyClosedModal('"+a.run('d')+"')"));
+ assert.equal(a.run('journeyClosedModal(d)'),true);
+ const ticket=a.run("el('modal').innerHTML");
+ assert.match(ticket,/旅程车票/);assert.ok(ticket.includes(a.run('d').replace(/-/g,'.')));assert.match(ticket,/07:10/);assert.match(ticket,/00:10/);assert.match(ticket,/次日/);assert.match(ticket,/17h/);assert.match(ticket,/\+130/);assert.match(ticket,/\+106 XP/);assert.match(ticket,/值得铭记/);
+ assert.doesNotMatch(ticket,/重新开启旅程|调整时间 \/ 随记|昨日旅程已结束/);assert.deepEqual(a.json('state'),before);
+ a.run("state.log[0].coins=20;state.log[0].xp=10;journeyClosedModal(d)");assert.match(a.run("el('modal').innerHTML"),/\+20/);assert.match(a.run("el('modal').innerHTML"),/\+10 XP/);
+});
+test('ticket entry only exists for completed journeys and preserves existing boundary editing permissions',()=>{
+ const a=app();a.run("var yesterday=addPlanDays(date(),-1),old=addPlanDays(date(),-5),future=addPlanDays(date(),1);state.rhythm.days[yesterday]={wakeTime:'07:00',sleepTime:'22:00'};state.rhythm.days[old]={wakeTime:'07:00'};state.rhythm.days[future]={wakeTime:'07:00',sleepTime:'22:00'}");
+ assert.doesNotMatch(a.run('historyTimeline(old)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(old)'),false);assert.equal(a.run('journeyClosedModal(future)'),false);
+ assert.match(a.run('historyTimeline(yesterday)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(yesterday)'),true);let h=a.run("el('modal').innerHTML");assert.match(h,/昨日旅程已结束/);assert.match(h,/调整时间 \/ 随记/);assert.doesNotMatch(h,/重新开启旅程/);
+ a.run("state.rhythm.days[date()]={wakeTime:'07:00',sleepTime:'22:00'};journeyClosedModal()");h=a.run("el('modal').innerHTML");assert.match(h,/今日旅程已结束/);assert.match(h,/重新开启旅程/);
+});
