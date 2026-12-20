@@ -6604,10 +6604,10 @@ test('historical journey dates can be corrected with cross-midnight and adjacent
  assert.equal(a.run("setJourneyBoundary(addPlanDays(date(),1),'08:00','21:00')"),false);
  assert.equal(a.run("setJourneyBoundary(addPlanDays(d,-10),'08:00','21:00')"),false);
 });
-test('historical incomplete journey opens editing, shows labeled note and omits the redundant historical explanation',()=>{
+test('historical incomplete journey opens editing, shows quoted note and omits the redundant historical explanation',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-7);state.rhythm.days[d]={initial:30,cap:50,wakeTime:'07:00',journeyNote:'<我的随记>'};save()");
  const history=a.run('historyTimeline(d)');assert.match(history,/history-boundary-open/);assert.doesNotMatch(history,/history-ticket-open|agenda-day-note|显示已保存的任务/);
- assert.match(history,/<div class="journey-day-note"><small>每日随记<\/small><p>&lt;我的随记&gt;<\/p>/);assert.match(history,/journey-marker-edit/);
+ assert.match(history,/<div class="journey-day-note"><p>“&lt;我的随记&gt;”<\/p>/);assert.match(history,/journey-marker-edit/);
  assert.equal(a.run('journeyBoundaryForm(d)'),true);const form=a.run("el('modal').innerHTML");assert.match(form,/journey-boundary-times/);assert.match(form,/次日凌晨入睡/);assert.match(form,/每日随记（选填）/);
  const raw=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
  assert.equal(a.run("setJourneyBoundary(d,'08:00','22:00',false,'修改')"),false);assert.equal(a.run('dailyJourney(d).wake'),'07:00');assert.equal(a.run('dailyJourney(d).note'),'<我的随记>');assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),form);
@@ -6637,26 +6637,27 @@ test('older behavior history remains accessible and deletion verifies ledger own
  a.context.localStorage.setItem=save;assert.equal(a.run("recordTraceRemoveBehavior('water',eid)"),true);assert.equal(a.run("state.log.length"),1);assert.equal(a.run("state.log[0].behaviorId"),'other');
 });
 
-test('journey ticket shows a single escaped inline note above the perforation and preserves the compact statistics',()=>{
+test('journey ticket shows a single escaped centered quote above the perforation and preserves the compact statistics',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-3);state.rhythm.days[d]={wakeTime:'07:04',sleepTime:'00:49',sleepNextDay:true,journeyNote:'<追剧啦！>\\n第二行',initial:30,cap:50};");
  const before=a.json('state'),h=a.run('journeyTicket(d)');
- assert.match(h,/<div class="journey-ticket-note"><small>每日随记<\/small><p>&lt;追剧啦！&gt;\n第二行<\/p><\/div><\/div><div class="journey-ticket-perforation"/);
- assert.equal((h.match(/每日随记/g)||[]).length,1);assert.doesNotMatch(h,/journey-day-note|每一段旅程/);
+ assert.match(h,/<div class="journey-ticket-note"><p>“&lt;追剧啦！&gt;\n第二行”<\/p><\/div><\/div><div class="journey-ticket-perforation"/);
+ assert.equal((h.match(/journey-ticket-note/g)||[]).length,1);assert.doesNotMatch(h,/每日随记|journey-day-note|每一段旅程/);
  assert.match(h,/journey-ticket-bottom"><div class="journey-day-summary"/);assert.deepEqual(a.json('state'),before);
  assert.match(a.run('journeySummary(d)'),/journey-day-note/);
  a.run("state.rhythm.days[d].journeyNote='';journeyClosedModal(d)");
  const empty=a.run("el('modal').innerHTML");assert.doesNotMatch(empty,/journey-ticket-note|每日随记/);assert.match(empty,/修改时间\/随记/);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-ticket-note\{display:flex;align-items:baseline/);assert.match(css,/\.journey-ticket-note>p\{[^}]*overflow-wrap:anywhere/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-ticket-note\{margin:10px 0 0;padding:4px 0;min-width:0\}/);assert.match(css,/\.journey-ticket-note>p\{[^}]*font-size:14px;font-weight:400;[^}]*text-align:center/);assert.match(css,/\.journey-ticket-note>p\{[^}]*overflow-wrap:anywhere/);
 });
 
-test('history snapshot uses a compact themed inline note and keeps the ticket entry intact',()=>{
+test('history snapshot uses a compact left-aligned quote and keeps the ticket entry intact',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-3);state.rhythm.days[d]={wakeTime:'07:04',sleepTime:'23:00',journeyNote:'<追剧啦！>\\n第二行',initial:30,cap:50};");
  const before=a.json('state'),h=a.run('historyTimeline(d)');
  assert.match(h,/history-summary history-ticket-link/);assert.match(h,/class="history-ticket-open"/);
- assert.match(h,/<div class="journey-day-note"><small>每日随记<\/small><p>&lt;追剧啦！&gt;\n第二行<\/p>/);
+ assert.match(h,/<div class="journey-day-note"><p>“&lt;追剧啦！&gt;\n第二行”<\/p>/);
  assert.deepEqual(a.json('state'),before);
  a.run("state.rhythm.days[d].journeyNote=''");assert.doesNotMatch(a.run('historyTimeline(d)'),/journey-day-note/);
+ a.run("state.rhythm.days[d].journeyNote='  '");assert.doesNotMatch(a.run('historyTimeline(d)'),/journey-day-note/);assert.doesNotMatch(a.run('journeyTicket(d)'),/journey-ticket-note/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
- assert.match(css,/\.history-summary \.journey-day-note\{display:flex;align-items:baseline;[^}]*background:var\(--light\);border:0/);
+ assert.match(css,/\.history-summary \.journey-day-note\{margin:8px 4px 0;padding:0;border:0;min-width:0\}/);assert.match(css,/\.history-summary \.journey-day-note>p\{[^}]*font-size:13px;font-weight:400;[^}]*text-align:left/);
  assert.match(css,/\.history-summary \.journey-day-note>p\{[^}]*overflow-wrap:anywhere/);
 });
