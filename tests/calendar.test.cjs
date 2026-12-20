@@ -6580,12 +6580,41 @@ test('historical summary opens the original completed journey ticket for the sel
  assert.equal(a.run('journeyClosedModal(d)'),true);
  const ticket=a.run("el('modal').innerHTML");
  assert.match(ticket,/旅程车票/);assert.ok(ticket.includes(a.run('d').replace(/-/g,'.')));assert.match(ticket,/07:10/);assert.match(ticket,/00:10/);assert.match(ticket,/次日/);assert.match(ticket,/17h/);assert.match(ticket,/\+130/);assert.match(ticket,/\+106 XP/);assert.match(ticket,/值得铭记/);
- assert.doesNotMatch(ticket,/重新开启旅程|调整时间 \/ 随记|昨日旅程已结束/);assert.deepEqual(a.json('state'),before);
+ assert.doesNotMatch(ticket,/重新开启旅程|昨日旅程已结束/);assert.match(ticket,/调整时间 \/ 随记/);assert.deepEqual(a.json('state'),before);
  a.run("state.log[0].coins=20;state.log[0].xp=10;journeyClosedModal(d)");assert.match(a.run("el('modal').innerHTML"),/\+20/);assert.match(a.run("el('modal').innerHTML"),/\+10 XP/);
 });
-test('ticket entry only exists for completed journeys and preserves existing boundary editing permissions',()=>{
+test('ticket entry only exists for completed journeys and provides editing for recorded history',()=>{
  const a=app();a.run("var yesterday=addPlanDays(date(),-1),old=addPlanDays(date(),-5),future=addPlanDays(date(),1);state.rhythm.days[yesterday]={wakeTime:'07:00',sleepTime:'22:00'};state.rhythm.days[old]={wakeTime:'07:00'};state.rhythm.days[future]={wakeTime:'07:00',sleepTime:'22:00'}");
  assert.doesNotMatch(a.run('historyTimeline(old)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(old)'),false);assert.equal(a.run('journeyClosedModal(future)'),false);
  assert.match(a.run('historyTimeline(yesterday)'),/history-ticket-open/);assert.equal(a.run('journeyClosedModal(yesterday)'),true);let h=a.run("el('modal').innerHTML");assert.match(h,/昨日旅程已结束/);assert.match(h,/调整时间 \/ 随记/);assert.doesNotMatch(h,/重新开启旅程/);
  a.run("state.rhythm.days[date()]={wakeTime:'07:00',sleepTime:'22:00'};journeyClosedModal()");h=a.run("el('modal').innerHTML");assert.match(h,/今日旅程已结束/);assert.match(h,/重新开启旅程/);
+});
+
+
+test('historical journey dates can be corrected with cross-midnight and adjacent-date validation without touching activity data',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-8),prev=addPlanDays(d,-1),next=addPlanDays(d,1);state.rhythm.days[prev]={initial:30,cap:50,wakeTime:'08:00',sleepTime:'02:00',sleepNextDay:true};state.rhythm.days[d]={initial:25,cap:50,wakeTime:'07:00',sleepTime:'23:00',journeyNote:'旧随记'};state.rhythm.days[next]={initial:30,cap:50,wakeTime:'06:00'};save()");
+ const before=a.json('[state.log,state.coins,state.xp,state.completions,state.rhythm.days[prev],state.rhythm.days[next]]');
+ assert.equal(a.run("setJourneyBoundary(d,'01:30','22:00')"),false);
+ assert.equal(a.run("setJourneyBoundary(d,'07:30','06:10',true)"),false);
+ assert.equal(a.run("setJourneyBoundary(d,'07:30','07:40',true)"),false);
+ assert.equal(a.run("setJourneyBoundary(d,'07:30','01:30',true,'新的随记')"),true);
+ assert.equal(a.run('journeyBoundaryStats(d).minutes'),1080);assert.equal(a.run('dailyJourney(d).next'),true);assert.equal(a.run('dailyJourney(d).note'),'新的随记');assert.equal(a.run('state.rhythm.days[d].initial'),25);
+ assert.deepEqual(a.json('[state.log,state.coins,state.xp,state.completions,state.rhythm.days[prev],state.rhythm.days[next]]'),before);
+ assert.match(a.run('historyTimeline(d)'),/journey-marker-edit/);assert.match(a.run('journeyTicket(d)'),/18h/);
+ assert.equal(a.run("setJourneyBoundary(addPlanDays(date(),1),'08:00','21:00')"),false);
+ assert.equal(a.run("setJourneyBoundary(addPlanDays(d,-10),'08:00','21:00')"),false);
+});
+test('historical incomplete journey opens editing, shows labeled note and omits the redundant historical explanation',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-7);state.rhythm.days[d]={initial:30,cap:50,wakeTime:'07:00',journeyNote:'<我的随记>'};save()");
+ const history=a.run('historyTimeline(d)');assert.match(history,/history-boundary-open/);assert.doesNotMatch(history,/history-ticket-open|agenda-day-note|显示已保存的任务/);
+ assert.match(history,/<div class="journey-day-note"><small>每日随记<\/small><p>&lt;我的随记&gt;<\/p>/);assert.match(history,/journey-marker-edit/);
+ assert.equal(a.run('journeyBoundaryForm(d)'),true);const form=a.run("el('modal').innerHTML");assert.match(form,/journey-boundary-times/);assert.match(form,/次日凌晨入睡/);assert.match(form,/每日随记（选填）/);
+ const raw=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("setJourneyBoundary(d,'08:00','22:00',false,'修改')"),false);assert.equal(a.run('dailyJourney(d).wake'),'07:00');assert.equal(a.run('dailyJourney(d).note'),'<我的随记>');assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),form);
+});
+test('editing daily note from the journal rolls back failed storage instead of reporting success',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-3);state.rhythm.days[d]={initial:30,cap:50,journeyNote:'原随记'};save()");
+ const raw=a.storage.get('lifequest-v1');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("lifeDailyNoteSave(d,'新随记')"),false);assert.equal(a.run('dailyJourney(d).note'),'原随记');assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);assert.equal(a.run("lifeDailyNoteSave(d,'新随记')"),true);assert.equal(a.run('dailyJourney(d).note'),'新随记');
 });
