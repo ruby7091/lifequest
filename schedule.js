@@ -534,23 +534,27 @@ function planSnapshot(t,day=date()){let pd=recurring(t)?day:effectivePlanDay(t)|
 function validActualPlacement(p,day,minutes,now=Date.now()){if(!p||!validPlanDay(day)||!Number.isInteger(minutes)||minutes<0||minutes>1440||!Number.isFinite(p.start)||!Number.isFinite(p.end))return false;let b=LifeCalendar.bounds(new Date(day+'T12:00:00'));return p.start>=b.start&&p.start<b.end&&p.end>=p.start&&p.end<=b.end&&p.end<=now&&p.end-p.start===minutes*60000}
 function recordedActual(l){if(!l)return null;let p=l.actualPlacement===undefined&&l.agendaPlacement?.kind==='backfill'?l.agendaPlacement:l.actualPlacement;return validActualPlacement(p,l.date,l.minutes)?p:null}
 function anyPendingActual(t){let day=t.actualDraft?.day||t.backfillPlacement?.day;return validPlanDay(day)&&day<=date()?pendingActual(t,day):null}
-function pendingCompletionDay(t){return anyPendingActual(t)?.day||date()}
+// Imported calendar instances retain their original planned day unless explicitly rescheduled.
+function calendarCompletionDay(t){if(!t?.calendarKey)return null;const day=effectivePlanDay(t)||t.scheduledDay;return validPlanDay(day)&&day<=date()?day:null}
+function pendingCompletionDay(t){return anyPendingActual(t)?.day||calendarCompletionDay(t)||date()}
 // A completion belongs to one local calendar date, independently of when it is entered.
 function taskCompletionAllowed(t,day=date()){
  if(!t||isTaskGroup(t)||!validPlanDay(day)||day>date())return false;
  const pending=anyPendingActual(t),historical=day<date();
  if(pending&&pending.day!==day)return false;
- if(historical&&!pending&&(t.calendarKey||t.reminderKey||focusLocked()&&state.timer.task===t.id))return false;
+ const calendarDay=calendarCompletionDay(t);
+ if(!pending&&t.calendarKey&&(calendarDay?day!==calendarDay:historical))return false;
+ if(historical&&!pending&&(t.reminderKey||focusLocked()&&state.timer.task===t.id))return false;
  if(t.calendarKey&&state.log.some(l=>l.calendarKey===t.calendarKey))return false;
  if(!scheduledToday(t,day))return false;
  if(recurring(t))return t.done!==day&&!state.log.some(l=>l.type==='task'&&l.taskId===t.id&&l.date===day);
  return !t.done&&!state.log.some(l=>l.type==='task'&&l.taskId===t.id&&validPlanDay(l.date));
 }
 function taskCompletionDayDraft(t,day){return recurring(t)&&day!==date()?{}:correctionDraft(t)}
-function historyBackfillTasks(day){return day<date()&&validPlanDay(day)?state.tasks.filter(t=>!anyPendingActual(t)&&taskCompletionAllowed(t,day)):[]}
+function historyBackfillTasks(day){return day<date()&&validPlanDay(day)?state.tasks.filter(t=>!anyPendingActual(t)&&taskCompletionAllowed(t,day)).sort((a,b)=>Number(!!b.calendarKey)-Number(!!a.calendarKey)):[]}
 function openHistoryTaskBackfill(day){
  if(!validPlanDay(day)||day>=date())return false;
- const tasks=historyBackfillTasks(day);modal('补录任务','<p>'+esc(day)+'</p>'+(tasks.length?'<form id="history-task-backfill"><label class="field">选择已有任务<select name="task" required><option value="">请选择任务</option>'+tasks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+(recurring(t)?' · '+esc(repeatLabel(t)):'')+'</option>').join('')+'</select></label><button type="submit" class="primary full">填写完成记录</button></form>':'<p class="muted">这一天没有可补录的未完成任务。</p>'));
+ const tasks=historyBackfillTasks(day);modal('补录任务','<p>'+esc(day)+'</p>'+(tasks.length?'<form id="history-task-backfill"><label class="field">选择已有任务<select name="task" required><option value="">请选择任务</option>'+tasks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+(t.calendarKey?' · '+esc(calendarSourceLabel(t)):recurring(t)?' · '+esc(repeatLabel(t)):'')+'</option>').join('')+'</select></label><button type="submit" class="primary full">填写完成记录</button></form>':'<p class="muted">这一天没有可补录的未完成任务。</p>'));
  if(tasks.length)el('history-task-backfill').onsubmit=e=>{e.preventDefault();const id=e.target.elements.task.value;if(!historyBackfillTasks(day).some(t=>t.id===id)){toast('此任务已变化，请重新选择。');return}taskCompletionForm(id,false,day)};return true;
 }
 function changeTaskCompletionDate(id,input){const f=input.form,day=input.value,old=f.dataset.completionDay,t=state.tasks.find(x=>x.id===id);if(!taskCompletionAllowed(t,day)){input.value=old;toast('该日期不可补录，任务可能已完成或不在重复计划内。');return false}if(day===old)return true;return taskCompletionForm(id,false,day)}
