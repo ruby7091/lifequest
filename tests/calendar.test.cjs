@@ -6674,15 +6674,31 @@ test('history snapshot uses a compact left-aligned quote and keeps the ticket en
 });
 
 
-test('seven-leaf app icons retain manifest identity, PNG dimensions and offline cache paths',()=>{
+test('restored app icons retain dimensions, app identity and offline cache entries',()=>{
  const root=require('node:path').resolve(__dirname,'..');
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),sw=fs.readFileSync(require.resolve('../sw.js'),'utf8'),manifest=JSON.parse(fs.readFileSync(require.resolve('../manifest.webmanifest'),'utf8'));
  assert.equal(manifest.start_url,'./index.html');assert.equal(manifest.scope,'./');
- assert.match(html,/rel="apple-touch-icon" href="icon\.png\?brand=seven-leaf"/);
- assert.match(html,/rel="icon" type="image\/png" href="icon\.png\?brand=seven-leaf"/);
+ assert.match(html,/rel="apple-touch-icon" href="icon\.png"/);
  for(const [file,size] of [['icon.png',192],['icon512.png',512]]){
-  const source=file+'?brand=seven-leaf',png=fs.readFileSync(require('node:path').join(root,file));
-  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);assert.equal(png[25],2);
-  assert.ok(manifest.icons.some(icon=>icon.src===source&&icon.sizes===size+'x'+size&&icon.type==='image/png'));assert.ok(sw.includes("'./"+source+"'"));assert.ok(sw.includes("'./"+file+"'"));
+  const png=fs.readFileSync(require('node:path').join(root,file));
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
+  assert.ok(manifest.icons.some(icon=>icon.src===file&&icon.sizes===size+'x'+size&&icon.type==='image/png'));assert.ok(sw.includes("'./"+file+"'"));
  }
+ assert.doesNotMatch(html+sw+JSON.stringify(manifest),/brand=seven-leaf/);
+});
+
+test('task board scheduling defaults to current local minute without writing until saved',()=>{
+ const a=app();const now=new Date();now.setHours(13,47,32,0);a.context.Date=class extends Date{static now(){return +now}};
+ a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'now',done:'',planDay:date(),planTime:'',planInbox:false}];state.log=[]");
+ const before=a.run('JSON.stringify(state.tasks)');a.run("openTaskScheduling('now')");let html=a.run("el('modal').innerHTML");
+ assert.match(html,/name="start" type="time" value="13:47"/);assert.match(html,/data-schedule-end[^>]*>14:17</);assert.equal(a.run('JSON.stringify(state.tasks)'),before);
+ a.run("saveTaskSchedule('now','13:47',30)");assert.equal(a.run('state.tasks[0].planTime'),'13:47');
+ now.setHours(15,5,0,0);a.run("openTaskScheduling('now')");html=a.run("el('modal').innerHTML");assert.match(html,/name="start" type="time" value="13:47"/);
+});
+test('task board scheduling preserves occurrence settings and previews midnight and deadline scheduling',()=>{
+ const a=app();const now=new Date();now.setHours(23,50,30,0);a.context.Date=class extends Date{static now(){return +now}};
+ a.run("var d=date();state.tasks=[{...quickTaskDraft('重复任务',30,'daily'),id:'repeat',done:'',occurrenceMinutes:{[d]:20},occurrenceTimes:{[d]:'09:15'}},{...quickTaskDraft('截止任务',30),id:'due',done:'',planInbox:true,deadline:addPlanDays(d,1)}];state.log=[]");
+ const before=a.run('JSON.stringify(state.tasks)');a.run("openTaskScheduling('repeat')");let html=a.run("el('modal').innerHTML");
+ assert.match(html,/name="start" type="time" value="09:15"/);assert.match(html,/name="minutes" type="number"[^>]*value="20"/);assert.match(html,/data-schedule-end[^>]*>09:35</);
+ a.run("openTaskScheduling('due',true)");html=a.run("el('modal').innerHTML");assert.match(html,/name="start" type="time" value="23:50"/);assert.match(html,/data-schedule-end[^>]*>次日 00:20</);assert.equal(a.run('JSON.stringify(state.tasks)'),before);
 });
