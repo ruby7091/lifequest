@@ -2789,7 +2789,7 @@ test('primary page descriptions share the reward introduction typography without
 test('historical overview keeps four centered metrics and removes duplicate completed count',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1);state.log=[{id:'abc',type:'task',text:'阅读',date:d,coins:130,xp:106,cat:1,minutes:30}]");
  const html=a.run('historyTimeline(d)');
- assert.match(html,/历史回顾<\/h2><\/div>/);assert.doesNotMatch(html,/1 项完成/);
+ assert.match(html,/历史回顾<\/h2><button[^>]*>＋ 补录任务<\/button><\/div>/);assert.doesNotMatch(html,/1 项完成/);
  assert.match(html,/<div class="journey-day-summary"><div><small>完成任务<\/small><strong>1 项<\/strong>/);
  assert.match(html,/<small>剩余能量<\/small>/);assert.match(html,/<small>获得金币<\/small><strong>\+130<\/strong>/);assert.match(html,/<small>获得经验<\/small><strong>\+106 XP<\/strong>/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
@@ -6701,4 +6701,29 @@ test('task board scheduling preserves occurrence settings and previews midnight 
  const before=a.run('JSON.stringify(state.tasks)');a.run("openTaskScheduling('repeat')");let html=a.run("el('modal').innerHTML");
  assert.match(html,/name="start" type="time" value="09:15"/);assert.match(html,/name="minutes" type="number"[^>]*value="20"/);assert.match(html,/data-schedule-end[^>]*>09:35</);
  a.run("openTaskScheduling('due',true)");html=a.run("el('modal').innerHTML");assert.match(html,/name="start" type="time" value="23:50"/);assert.match(html,/data-schedule-end[^>]*>次日 00:20</);assert.equal(a.run('JSON.stringify(state.tasks)'),before);
+});
+
+test('historical task completion is selectable from history and settles only on actual date',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),s=+new Date(d+'T09:00:00');state.tasks=[{...quickTaskDraft('昨天备课',30),id:'pastwork',done:'',planDay:d,planTime:'',energyMode:'manual',energy:-2}];state.log=[]");
+ assert.match(a.run('historyTimeline(d)'),/openHistoryTaskBackfill/);a.run('openHistoryTaskBackfill(d)');assert.match(a.run("el('modal').innerHTML"),/昨天备课/);
+ a.run("taskCompletionForm('pastwork',false,d)");const html=a.run("el('modal').innerHTML");assert.match(html,/name="completionDate"/);assert.match(html,/name="timeMode" value="custom" checked/);assert.equal(a.run('state.log.length'),0);
+ const before=a.run('state.completions');assert.equal(a.run("complete('pastwork',{completionDay:d,historicalCompletion:true,minutes:30,actualPlacement:{start:s,end:s+1800000,kind:'actual'}})"),true);
+ assert.equal(a.run('state.log[0].date'),a.run('d'));assert.equal(a.run('state.tasks[0].done'),a.run('d'));assert.equal(a.run('state.log[0].actualPlacement.kind'),'backfill');assert.equal(a.run('state.completions'),before+1);assert.match(a.run('historyTimeline(d)'),/昨天备课/);assert.equal(a.run('historyTaskRecords(date()).length'),0);
+ assert.equal(a.run("complete('pastwork',{completionDay:d,historicalCompletion:true,minutes:30})"),undefined);assert.equal(a.run('state.completions'),before+1);
+ const b=app(a.json('state'));assert.equal(b.run('historyTaskRecords(addPlanDays(date(),-1)).length'),1);
+});
+test('historical repeat completion preserves today and rejects duplicate, future and ineligible dates',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),tomorrow=addPlanDays(date(),1);state.log=[];state.tasks=[{...quickTaskDraft('每日阅读',20,'daily'),id:'repeat',done:''},{...quickTaskDraft('每周',20,'weekly'),id:'weekly',done:'',weekdays:[localWeekday(date())]},{...quickTaskDraft('次数',20,'weeklyCount'),id:'count',done:'',weeklyTarget:1}];complete('repeat',{minutes:20,energy:-1})");
+ assert.equal(a.run("taskCompletionAllowed(state.tasks[0],d)"),true);assert.equal(a.run("taskCompletionAllowed(state.tasks[1],d)"),false);assert.equal(a.run("taskCompletionAllowed(state.tasks[0],tomorrow)"),false);
+ assert.equal(a.run("complete('repeat',{completionDay:d,historicalCompletion:true,minutes:20,energy:-1})"),true);assert.equal(a.run('state.tasks[0].done'),a.run('date()'));assert.equal(a.run("state.log.filter(l=>l.taskId==='repeat').length"),2);assert.equal(a.run("complete('repeat',{completionDay:d,historicalCompletion:true,minutes:20})"),undefined);
+ a.run("var mon=addPlanDays(date(),-(localWeekday(date())+6)%7);var other=addPlanDays(mon,1);state.tasks[2].done=mon;state.log.push({type:'task',taskId:'count',date:mon})");assert.equal(a.run('taskCompletionAllowed(state.tasks[2],other)'),false);
+});
+test('historical completion refuses mismatched pending date and imported calendar task',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),s=+new Date(d+'T08:00:00');state.tasks=[{...quickTaskDraft('待确认',30),id:'pending',done:'',actualDraft:{day:d,start:s,end:s+1800000,minutes:30,kind:'backfill'}},{...quickTaskDraft('日历',30),id:'calendar',done:'',calendarKey:'key'}];state.log=[]");assert.equal(a.run('taskCompletionAllowed(state.tasks[0],date())'),false);assert.equal(a.run('taskCompletionAllowed(state.tasks[1],d)'),false);assert.equal(a.run("complete('pending',{completionDay:date(),historicalCompletion:true,minutes:30})"),undefined);assert.equal(a.run('state.log.length'),0);
+});
+
+test('historical completion projects its associations onto the chosen day and undo removes them',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),s=+new Date(d+'T10:00:00');state.log=[];state.behaviors=[{...bdefault(),id:'read',name:'阅读'}];state.journeys=[{...journeyDefault('教材'),id:'book',start:addPlanDays(d,-7),goalSince:addPlanDays(d,-7),total:10}];state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',behaviorIds:['read'],linkedJourneyId:'book'}];var b=state.behaviors[0],p=state.journeys[0]");
+ assert.equal(a.run("complete('readtask',{completionDay:d,historicalCompletion:true,minutes:30,energy:-2,actualPlacement:{start:s,end:s+1800000},linkedJourneyQuantity:2})"),true);assert.equal(a.run("behaviorSum(b,d,d,'count')"),1);assert.equal(a.run("behaviorSum(b,date(),date(),'count')"),0);assert.equal(a.run('state.log[0].time'),a.run('s+1800000'));assert.equal(a.run('journeyRecords(p)[0].day'),a.run('d'));assert.equal(a.run('jdone(p)'),2);
+ a.run('var record=state.log[0].id');assert.equal(a.run("undoCompletion('readtask',record)"),true);assert.equal(a.run("behaviorSum(b,d,d,'count')"),0);assert.equal(a.run('jdone(p)'),0);assert.equal(a.run('anyPendingActual(state.tasks[0]).day'),a.run('d'));
 });
