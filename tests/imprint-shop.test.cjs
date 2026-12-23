@@ -1,0 +1,81 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+function app(initial) {
+  const storage=new Map(initial?[['lifequest-v1',JSON.stringify(initial)]]:[]),elements=new Map();
+  const context={console,URL,URLSearchParams,Blob,Date,Intl,Math,JSON,Map,Set,Promise,
+    localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
+    document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',setAttribute:()=>{}});return elements.get(id);},addEventListener:()=>{}},
+    navigator:{},location:{protocol:'http:'},setInterval:()=>{},setTimeout:()=>0,clearTimeout:()=>{},confirm:()=>true};
+  context.window=context;context.globalThis=context;context.scrollTo=()=>{};
+  vm.createContext(context);
+  for(const file of ['calendar-core.js','calendar.js','journey.js','daily-smart.js','rewards.js','completion.js','schedule.js','smart-rules.js','random-rewards.js','season-theme.js','tag-library.js','journal-layout.js','journey-garden.js','manual-focus.js','behavior.js','behavior-links.js','patterns.js','reflection.js','reminders.js','reminder-rules.js','drive-sync.js','drive-auto.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  let source=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  vm.runInContext(source,context);
+  return {context,storage,run:code=>vm.runInContext(code,context),json:code=>JSON.parse(vm.runInContext('JSON.stringify('+code+')',context))};
+}
+test('edited personal note invalidates previously confirmed keywords, including legacy and reload',()=>{
+ const a=app();
+ a.run("lifeSaveNote('',{day:date(),note:'今天很焦虑',title:'随笔',tags:[],cat:null});var id=state.lifeNotes[0].id;imprintSaveRecord(recordTraceRef('personal',id),['焦虑','自定义主题'])");
+ const b=app(a.json('state'));
+ b.run("var id=state.lifeNotes[0].id;lifeSaveNote(id,{day:date(),note:'今天很焦虑',title:'新标题',tags:[],cat:null})");
+ assert.equal(b.run("imprintData('month').current.byTerm.has('自定义主题')"),true);
+ b.run("lifeSaveNote(id,{day:date(),note:'今天很开心',title:'新标题',tags:[],cat:null})");
+ assert.equal(b.run("imprintData('month').current.byTerm.has('焦虑')"),false);
+ b.run("imprintAfterSave('personal',id)");
+ assert.ok(b.json('imprintReviewDraft.words').includes('开心'));
+ assert.ok(!b.json('imprintReviewDraft.words').includes('焦虑'));
+ b.run("imprintReviewFinish(true)");
+ const c=app(b.json('state'));
+ assert.equal(c.run("imprintData('month').current.byTerm.has('开心')"),true);
+ assert.equal(c.run("imprintData('month').current.byTerm.has('焦虑')"),false);
+});
+test('editing energy note clears old overrides before review, while unchanged notes retain explicit empty',()=>{
+ const a=app();
+ a.run("energyEventPut('meal',date(),'午饭',3,'custom',null,null,'焦虑');imprintSaveRecord(recordTraceRef('energy_event','meal'),['焦虑']);state.log.find(l=>l.id==='meal').energyNote='开心';save();imprintAfterSave('energy_event','meal')");
+ assert.deepEqual(a.json('imprintReviewDraft.words'),['开心']);
+ a.run("closeModal();imprintSaveRecord(recordTraceRef('energy_event','meal'),[]);state.log.find(l=>l.id==='meal').text='晚饭';save();imprintAfterSave('energy_event','meal')");
+ assert.deepEqual(a.json('imprintReviewDraft.words'),[]);
+ a.run("closeModal();state.log.find(l=>l.id==='meal').energyNote='';save()");
+ assert.equal(a.run('Object.keys(state.imprintRecordKeywords).length'),0);
+});
+test('shop images render safely in shop and inventory, survive reload and preserve redeemed snapshot',()=>{
+ const a=app(), image='data:image/png;base64,iVBORw0KGgo=';
+ a.run("state.coins=100;state.shop=[{id:'gift',name:'心愿',icon:'🎁',image:"+JSON.stringify(image)+",price:10,desc:'说明'}];save();shopForm('gift')");
+ assert.match(a.run("el('modal').innerHTML"),/type="file"[^>]*accept="image\/\*"/);
+ assert.match(a.run("el('modal').innerHTML"),/更换图片/);
+ assert.match(a.run('shopView()'),/class="shop-icon-image"/);
+ assert.equal(a.run("buy('gift')"),true);
+ assert.equal(a.run('state.coins'),90);
+ a.run("delete state.shop[0].image;save()");
+ assert.doesNotMatch(a.run('shopView()'),/shop-icon-image/);
+ assert.match(a.run('bagView()'),/shop-icon-image/);
+ const b=app(a.json('state'));
+ assert.equal(b.run('valid(state)'),true);
+ assert.equal(b.run("state.inventory[0].image"),image);
+ assert.match(b.run("shopIconMarkup({image:'data:image/svg+xml;base64,abcd',icon:'🎁'})"),/^🎁$/u);
+ assert.match(b.run("shopIconMarkup({image:'https://example.com/p.png',icon:'🎁'})"),/^🎁$/u);
+});
+test('image upload compresses to bounded icon and rejects unsupported files',async()=>{
+ const a=app();let canvas,drawn,revoked=false;
+ a.context.URL={createObjectURL:()=> 'blob:test',revokeObjectURL:()=>{revoked=true}};
+ a.context.Image=class {naturalWidth=400;naturalHeight=300;set src(value){this.onload()}};
+ a.context.document.createElement=()=>canvas={getContext:()=>({drawImage:(...args)=>{drawn=args}}),toDataURL:()=> 'data:image/webp;base64,AAAA'};
+ const result=await a.run("shopImageFromFile({size:1000,type:'image/jpeg'})");
+ assert.equal(result,'data:image/webp;base64,AAAA');assert.equal(canvas.width,128);assert.equal(canvas.height,128);assert.deepEqual(drawn.slice(1),[50,0,300,300,0,0,128,128]);assert.equal(revoked,true);
+ await assert.rejects(a.run("shopImageFromFile({size:1000,type:'image/svg+xml'})"));
+ await assert.rejects(a.run("shopImageFromFile({size:16000000,type:'image/png'})"));
+});
+test('task, focus, daily, rhythm, journey and behavior notes invalidate independently',()=>{
+ const a=app();
+ a.run("var d=date();state.log=[{id:'task1',type:'task',text:'阅读',date:d,note:'焦虑',coins:0,xp:0},{id:'focus1',type:'focus',text:'专注',date:d,note:'焦虑',coins:0,xp:0,minutes:10}];state.rhythm.days[d]={...dayRecord(),notes:'焦虑',journeyNote:'焦虑'};state.journeys=[{...journeyDefault('积累'),id:'j1',records:[{id:'r1',day:d,minutes:10,quantity:1,note:'焦虑',focusId:'focus1'},{id:'r2',day:d,minutes:10,quantity:1,note:'焦虑',focusId:''}]}];state.behaviors=[{...bdefault(),id:'b1',name:'运动',entries:[{id:'e1',day:d,note:'焦虑',count:1,minutes:10,quantity:0,energy:null}]}]");
+ for(const [type,id,parent] of [['task','task1',''],['focus','focus1',''],['rhythm',a.run('d'),''],['daily',a.run('d'),''],['journey','r2','j1'],['behavior','e1','b1']]){
+  assert.equal(a.run("imprintSaveRecord("+JSON.stringify({type,id,parent})+",['旧主题'])"),true);
+ }
+ a.run("state.log[0].note='开心';state.journeys[0].records[0].note='开心';state.rhythm.days[d].notes='开心';state.rhythm.days[d].journeyNote='开心';state.journeys[0].records[1].note='开心';state.behaviors[0].entries[0].note='开心';save()");
+ assert.equal(a.run('Object.keys(state.imprintRecordKeywords).length'),0);
+ assert.equal(a.run("imprintData('month').current.byTerm.has('旧主题')"),false);
+});

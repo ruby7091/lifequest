@@ -475,7 +475,31 @@ function imprintManualTerm(v){return typeof v==='string'?imprintNormalize(v.trim
 function imprintManualValid(v){return !!v&&v.length<=30&&/[\p{L}\p{N}]/u.test(v)&&!/[\u0000-\u001f\u007f]/.test(v)}
 function imprintCleanTerms(v){return Array.isArray(v)?[...new Set(v.map(imprintManualTerm).filter(imprintManualValid))]:[]}
 function imprintRecordOverrides(value=state.imprintRecordKeywords){const out={};if(!value||typeof value!=='object'||Array.isArray(value))return out;for(const [key,terms] of Object.entries(value)){try{const r=JSON.parse(key),clean=recordTraceRef(r.type,r.id,r.parent);if(clean&&imprintRecordKey(clean)===key&&Array.isArray(terms))out[key]=imprintCleanTerms(terms)}catch{}}return out}
-function imprintPruneRecordKeywords(){if(state.imprintRecordKeywords===undefined)return;const out=imprintRecordOverrides();for(const key of Object.keys(out))if(!recordTraceExists(JSON.parse(key)))delete out[key];state.imprintRecordKeywords=out}
+// Compare the original note against the last durable save, including legacy confirmed words.
+function imprintRecordNote(s,ref){
+ const {type,id,parent}=ref;
+ if(type==='personal')return s.lifeNotes?.find(n=>n.id===id)?.note||'';
+ if(type==='daily'||type==='rhythm')return s.rhythm?.days?.[id]?.[type==='daily'?'journeyNote':'notes']||'';
+ if(type==='journey')return s.journeys?.find(p=>p.id===parent)?.records?.find(r=>r.id===id)?.note||'';
+ if(type==='behavior')return s.behaviors?.find(b=>b.id===parent)?.entries?.find(e=>e.id===id)?.note||'';
+ const l=s.log?.find(l=>l.id===id&&l.type===type);
+ if(type==='energy_event')return energyEventNote(l?.energyNote);
+ if(type==='focus'){
+  let linked;for(const p of s.journeys||[])for(const r of p.records||[])if(r.focusId===id)linked=r.note;
+  return [...new Set([l?.note,linked].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n');
+ }
+ return l?.note||'';
+}
+function imprintPruneRecordKeywords(){
+ if(state.imprintRecordKeywords===undefined)return;
+ const out=imprintRecordOverrides(),keys=Object.keys(out);let previous=null;
+ if(keys.length&&typeof persistedRaw==='string'){try{previous=JSON.parse(persistedRaw)}catch{}}
+ for(const key of keys){
+  const ref=JSON.parse(key),note=imprintRecordNote(state,ref),old=previous?.imprintRecordKeywords?.[key];
+  if(!recordTraceExists(ref)||!String(note).trim()||Array.isArray(old)&&JSON.stringify(imprintCleanTerms(old))===JSON.stringify(out[key])&&imprintRecordNote(previous,ref)!==note)delete out[key];
+ }
+ state.imprintRecordKeywords=out;
+}
 function imprintEntryTerms(e){const key=imprintRecordKey(imprintSource(e)),v=state.imprintRecordKeywords;if(key&&Array.isArray(v?.[key]))return new Set(imprintCleanTerms(v[key]));return imprintTerms(e.note)}
 function imprintRecordEntry(ref){const key=imprintRecordKey(ref);return key?lifeEntries().find(e=>imprintRecordKey(imprintSource(e))===key):null}
 function imprintSuggestedTerms(e){
