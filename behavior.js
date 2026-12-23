@@ -257,7 +257,7 @@ function behaviorRecordForm(id,eid=''){
   if(!behaviorSaveEntry(id,eid,{day:f.day.value,count:f.count.value,minutes:f.minutes.value,quantity:f.quantity.value,energy:f.energy.value,note:f.note.value,linkedJourneyId:f.linkedJourneyId?.value,linkedJourneyQuantity:f.linkedJourneyQuantity?.value})){
    toast('无法保存。请检查数值、旅程所需的时长或完成量，以及该周是否已结算。');return
   }
-  closeModal();render();toast(old?'活动已更新。':'活动已记录。');
+  imprintAfterSave('behavior',eid||behaviorById(id).entries.at(-1).id,()=>{closeModal();render();toast(old?'活动已更新。':'活动已记录。')},id);
  };
 }
 function behaviorReviewForm(id){let b=behaviorById(id),r=b&&behaviorPreview(b);if(!r||b.archived||behaviorReview(b,r.week))return;modal('确认上周记录','<p>'+esc(b.name)+' · '+esc(r.week)+' 至 '+jfrom(jord(r.week)+6)+'</p><div class="card"><small>上一完整周</small><h2>'+behaviorValue(b,r.value,r.metric)+'</h2><p>前一周基准：'+(r.previous===null?'无已确认基准':behaviorValue(b,r.previous,r.metric))+'</p><strong>'+esc(behaviorStatus[r.status])+'</strong><p>金币 '+epText(r.coins)+' · XP +'+r.xp+' · EP 不变</p></div><p>请确认该周的记录完整（包括确实没有发生的日子）。如果忘记记录，请跳过，不产生任何奖惩。确认后该周锁定，避免重复或反复结算。</p><button class="primary full" onclick="behaviorConfirm(\''+id+'\',\''+r.week+'\',true)">确认完整并结算</button><button class="ghost full" onclick="behaviorConfirm(\''+id+'\',\''+r.week+'\',false)">记录不完整，跳过</button>')}
