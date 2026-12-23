@@ -334,17 +334,18 @@ const quickAddIcons={
 };
 function quickAddIcon(key){const [color,shape]=quickAddIcons[key];return '<svg class="add-menu-icon" data-add-icon="'+key+'" style="color:'+color+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+shape+'</svg>'}
 // Quick energy actions reuse the normal point-event save path.
+// Lucide 0.456.0 original SVG paths (license: assets/lucide-LICENSE.txt); broom is the confirmed custom preview.
 const quickEnergyIcons={
- energy:['通用','<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>'],
- transit:['通勤','<rect x="4" y="3" width="16" height="17" rx="3"/><path d="M4 11h16M8 20v2m8-2v2M8 15h.01M16 15h.01M9 3v4h6V3"/>'],
- meal:['吃饭','<path d="M3 2v7a4 4 0 0 0 8 0V2M7 2v20M21 2c-4 2-5 6-5 11h5m0-11v20"/>'],
- cup:['休息','<path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm13 1h2a3 3 0 0 1 0 6h-2M3 22h17M7 2v3m5-3v3"/>'],
- walk:['散步','<path d="M5 16c-1.5 0-3-1-3-3 0-3 2-6 4-6 2 0 3 2 2 4l-1 3c-.3 1-1 2-2 2Zm-1 2 3 1-.3 1.4a1.5 1.5 0 0 1-3-.4L4 18Zm15-9c-1.5 0-3-1-3-3 0-3 2-5 4-5 2 0 3 2 2 4l-1 2c-.3 1-1 2-2 2Zm-1 2 3 1-.3 1.4a1.5 1.5 0 0 1-3-.4L18 11Z"/>'],
+ energy:['通用','<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />'],
+ transit:['通勤','<path d="M4 6 2 7" /><path d="M10 6h4" /><path d="m22 7-2-1" /><rect width="16" height="16" x="4" y="3" rx="2" /><path d="M4 11h16" /><path d="M8 15h.01" /><path d="M16 15h.01" /><path d="M6 19v2" /><path d="M18 21v-2" />'],
+ meal:['吃饭','<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /><path d="M7 2v20" /><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />'],
+ cup:['休息','<path d="M10 2v2" /><path d="M14 2v2" /><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" /><path d="M6 2v2" />'],
+ walk:['散步','<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z" /><path d="M16 17h4" /><path d="M4 13h4" />'],
  clean:['家务','<path d="M19 2L11 13 M8 11L15 15L11 22L2 17Z M6 15L12 19 M4 17L10 21"/>'],
- sleep:['睡眠','<path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/>'],
- music:['娱乐','<path d="M9 18V5l12-2v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0Zm12-2a3 2 0 1 1-6 0 3 2 0 0 1 6 0Z"/>'],
- heart:['社交','<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/>'],
- leaf:['放松','<path d="M20 3c-3 3-6 2-10 3a7 7 0 0 0-5 10c2 4 8 4 12 0 4-4 4-8 3-13ZM3 21c3-4 7-7 12-10"/>']
+ sleep:['睡眠','<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />'],
+ music:['娱乐','<path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />'],
+ heart:['社交','<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />'],
+ leaf:['放松','<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />']
 };
 const quickEnergyPickerKeys=Object.keys(quickEnergyIcons);
 const quickEnergyRetiredKeys=['water','book','work','sport','sun'];
@@ -361,7 +362,7 @@ function quickEnergyMigrate(s){s.quickEnergyPresets=Array.isArray(s.quickEnergyP
 function quickEnergyPresets(){return quickEnergyNormalize(Array.isArray(state.quickEnergyPresets)?state.quickEnergyPresets:[])}
 function quickEnergyIcon(key){
  const path=(Object.hasOwn(quickEnergyIcons,key)?quickEnergyIcons[key]:quickEnergyIcons.energy)[1];
- return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
 }
 function quickEnergyMarkup(){
  const rows=quickEnergyPresets();

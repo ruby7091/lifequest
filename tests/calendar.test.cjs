@@ -6796,3 +6796,12 @@ test('ten quick energy icons show visible labels and migrate retired saved icons
  assert.deepEqual(a.json("quickEnergyNormalize([{name:'日光',energy:2,icon:'sun'}])"),[{name:'日光',energy:2,icon:'energy'}]);
  assert.equal(a.run('Object.keys(quickEnergyIcons).length'),10);
 });
+
+
+test('quick energy uses unmodified Lucide 0.456.0 geometry and original preview broom',()=>{
+ const a=app(undefined,true);
+ const raw=a.json("['energy','transit','meal','cup','walk','sleep','music','heart','leaf'].map(key=>quickEnergyIcons[key][1])");
+ assert.equal(require('node:crypto').createHash('sha256').update(raw.join('\n')).digest('hex'),'faa9fc7e4acb290d589586ea066951740faa6ec55370b763a7c42cb1b8568c63');
+ assert.match(a.run("quickEnergyIcon('clean')"),/M19 2L11 13 M8 11L15 15L11 22L2 17Z M6 15L12 19 M4 17L10 21/);
+ assert.match(a.run("quickEnergyIcon('energy')"),/stroke-width="2"/);
+});
