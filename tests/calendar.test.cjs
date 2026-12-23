@@ -6740,13 +6740,14 @@ test('calendar backfill respects manual rescheduling and rejects arbitrary histo
  const a=app();a.run("var d=addPlanDays(date(),-2),later=addPlanDays(d,1);state.log=[];state.tasks=[{...quickTaskDraft('重排日程',30),id:'moved',done:'',calendarKey:'move',scheduledDay:d,planDay:later,planTime:'10:00',planInbox:false}]");assert.equal(a.run('pendingCompletionDay(state.tasks[0])'),a.run('later'));assert.equal(a.run('taskCompletionAllowed(state.tasks[0],d)'),false);assert.equal(a.run('taskCompletionAllowed(state.tasks[0],later)'),true);assert.equal(a.run("complete('moved',{completionDay:d,historicalCompletion:true,minutes:30})"),undefined);assert.equal(a.run('state.log.length'),0);
 });
 
-test('quick energy migrates recent point records once, keeps fixed order and retains existing menu',()=>{
+test('quick energy never fills from history, keeps fixed order and retains existing menu',()=>{
  const a=app(undefined,true);
  a.run("state.log=[];var d=date(),t=Date.now();state.log=[{id:'a1',type:'energy_event',text:'通勤',energy:-3,date:d,time:t},{id:'a2',type:'energy_event',text:'吃饭',energy:2,date:d,time:t-1000},{id:'a3',type:'energy_event',text:'通勤',energy:-1,date:d,time:t-2000},{id:'a4',type:'energy_event',text:'运动',energy:-5,date:d,time:t,energyStartedAt:t-3600000}]");
  assert.deepEqual(a.json('quickEnergyPresets()'),[]);
  a.run("delete state.quickEnergyPresets;quickEnergyMigrate(state)");
  const pinned=[{name:'通勤',energy:-3,icon:'transit'},{name:'吃饭',energy:2,icon:'meal'}];
- assert.deepEqual(a.json('quickEnergyPresets()'),pinned);
+ assert.deepEqual(a.json('quickEnergyPresets()'),[]);assert.equal(a.run('state.log.length'),4);
+ a.run("state.quickEnergyPresets=[{name:'通勤',energy:-3,icon:'transit'},{name:'吃饭',energy:2,icon:'meal'}]");
  a.run("state.log.unshift({id:'a5',type:'energy_event',text:'读书',energy:4,date:d,time:t+1000});quickEnergyMigrate(state)");
  assert.deepEqual(a.json('quickEnergyPresets()'),pinned);
  a.run("quickAddMenu()");assert.match(a.run("el('modal').innerHTML"),/quickEnergyRecord\(0\)/);
@@ -6768,12 +6769,12 @@ test('quick energy saves one point through the ledger and undo removes only that
  a.run("state.log[0].text='edited'");assert.equal(a.run('quickEnergyUndoRecord(state.log[0].id)'),false);
 });
 
-test('quick energy icon selection persists, history fill is draft-only and preserves nonempty inputs',()=>{
+test('quick energy icon selection persists and only manually entered shortcuts are saved',()=>{
  const a=app(undefined,true);a.run("state.quickEnergyPresets=[{name:'通勤',energy:-2,icon:'leaf'}];state.log=[{id:'x1',type:'energy_event',text:'喝水',energy:2,date:date(),time:Date.now()}];quickEnergySettings()");
- const markup=a.run("el('modal').innerHTML");assert.match(markup,/name="icon0" value="leaf"/);assert.match(markup,/从近期记录填充空位/);assert.doesNotMatch(markup,/使用近期记录/);
- a.run("var form=el('quick-energy-settings');form.elements={};for(let i=0;i<4;i++){for(const key of ['name','ep','icon'])form.elements[key+i]={value:''};el('qe-icons-'+i).querySelectorAll=()=>[]};form.elements.name0.value='通勤';form.elements.ep0.value='-2';form.elements.icon0.value='leaf';quickEnergyFillRecent()");
- assert.equal(a.run("form.elements.name0.value"),'通勤');assert.equal(a.run("form.elements.name1.value"),'喝水');assert.equal(a.run("form.elements.icon1.value"),'energy');assert.equal(a.run('state.quickEnergyPresets.length'),1);
- a.run("quickEnergyChooseIcon(0,'transit');form.onsubmit({preventDefault(){},target:form})");
+ const markup=a.run("el('modal').innerHTML");assert.match(markup,/name="icon0" value="leaf"/);assert.doesNotMatch(markup,/近期记录/);
+ a.run("var form=el('quick-energy-settings');form.elements={};for(let i=0;i<4;i++){for(const key of ['name','ep','icon'])form.elements[key+i]={value:''};el('qe-icons-'+i).querySelectorAll=()=>[]};form.elements.name0.value='通勤';form.elements.ep0.value='-2';form.elements.icon0.value='leaf'");
+ assert.equal(a.run("form.elements.name0.value"),'通勤');assert.equal(a.run("form.elements.name1.value"),'');assert.equal(a.run('state.quickEnergyPresets.length'),1);
+ a.run("quickEnergyChooseIcon(0,'transit');form.elements.name1.value='喝水';form.elements.ep1.value='2';quickEnergyChooseIcon(1,'energy');form.onsubmit({preventDefault(){},target:form})");
  const expected=[{name:'通勤',energy:-2,icon:'transit'},{name:'喝水',energy:2,icon:'energy'}];
  assert.deepEqual(a.json('quickEnergyPresets()'),expected);assert.deepEqual(app(a.json('state')).json('quickEnergyPresets()'),expected);
  a.run("quickEnergyRecord(1)");assert.deepEqual(a.json('quickEnergyPresets()'),expected);
@@ -6804,4 +6805,30 @@ test('quick energy uses unmodified Lucide 0.456.0 geometry and original preview 
  assert.equal(require('node:crypto').createHash('sha256').update(raw.join('\n')).digest('hex'),'faa9fc7e4acb290d589586ea066951740faa6ec55370b763a7c42cb1b8568c63');
  assert.match(a.run("quickEnergyIcon('clean')"),/M19 2L11 13 M8 11L15 15L11 22L2 17Z M6 15L12 19 M4 17L10 21/);
  assert.match(a.run("quickEnergyIcon('energy')"),/stroke-width="2"/);
+});
+
+
+test('cancel time arrangement returns a task to today flexible board without changing other data',()=>{
+ const a=app(undefined,true);
+ a.run("state.tasks=[{...quickTaskDraft('阅读',30),id:'readtask',done:'',planDay:date(),planTime:'09:00',planInbox:false,deadline:addPlanDays(date(),2),tags:['学习']}];state.log=[{id:'focus1',type:'focus',text:'阅读',taskId:'readtask',minutes:10,date:date(),time:Date.now()}];var old=JSON.stringify(state.tasks[0]),oldLog=JSON.stringify(state.log)");
+ assert.equal(a.run("canUnscheduleTask(state.tasks[0])"),true);
+ assert.match(a.run("planningFields(state.tasks[0],'edit')"),/取消安排/);
+ assert.equal(a.run("unscheduleTask('readtask')"),true);
+ assert.deepEqual(a.json('state.tasks[0]'),{...a.json('JSON.parse(old)'),planTime:''});
+ assert.equal(a.run('JSON.stringify(state.log)'),a.run('oldLog'));
+ assert.equal(a.run('localPlanStart(state.tasks[0])'),null);
+ assert.equal(a.run('agendaDayData(date()).flex.some(t=>t.id==="readtask")'),true);
+ assert.equal(a.run('todayPendingDay'),a.run('date()'));
+ assert.equal(a.run("canUnscheduleTask(state.tasks[0])"),false);
+ assert.equal(app(a.json('state')).run('state.tasks[0].planTime'),'');
+});
+test('cancel time arrangement protects fixed calendar, repeats, completed and pending or active tasks',()=>{
+ const a=app(undefined,true);
+ a.run("var base={...quickTaskDraft('阅读',30),id:'test',done:'',planDay:date(),planTime:'09:00',planInbox:false};state.tasks=[base]");
+ for(const patch of ["{calendarKey:'key'}","{repeat:'daily'}","{done:date()}","{completionDraft:{}}","{planInbox:true}"]){
+  assert.equal(a.run("canUnscheduleTask({...base,..."+patch+"})"),false);
+ }
+ a.run("state.timer.task='test';state.timer.remaining=state.timer.duration*60-1");
+ assert.equal(a.run("unscheduleTask('test')"),false);
+ assert.equal(a.run('base.planTime'),'09:00');
 });
