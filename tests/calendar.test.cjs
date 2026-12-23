@@ -6832,3 +6832,46 @@ test('cancel time arrangement protects fixed calendar, repeats, completed and pe
  assert.equal(a.run("unscheduleTask('test')"),false);
  assert.equal(a.run('base.planTime'),'09:00');
 });
+
+test('cancel repeating task occurrence keeps its date flexible and retains rule, duration and focus history',()=>{
+ const a=app(undefined,true);a.run("var d=date(),n=addPlanDays(d,1);state.tasks=[{...quickTaskDraft('百词斩',30,'daily'),id:'daily',done:'',planTime:'08:00',occurrenceTimes:{[d]:'10:06',[n]:'09:00'},occurrenceMinutes:{[d]:20}}];state.log=[{id:'focus1',type:'focus',text:'百词斩',taskId:'daily',minutes:10,coins:0,xp:0,date:d,time:Date.now()}];var oldLog=JSON.stringify(state.log)");
+ assert.match(a.run("planningFields(state.tasks[0],'edit')"),/取消本次安排/);
+ assert.equal(a.run("unscheduleOccurrence('daily',d)"),true);
+ assert.equal(a.run("state.tasks[0].repeat"),'daily');
+ assert.equal(a.run("state.tasks[0].planTime"),'08:00');
+ assert.equal(a.run("localPlanStart(state.tasks[0],d)"),null);
+ assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],n))"),'09:00');
+ assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],addPlanDays(n,1)))"),'08:00');
+ assert.equal(a.run("plannedMinutes(state.tasks[0],d)"),20);
+ assert.equal(a.run("JSON.stringify(state.log)"),a.run('oldLog'));
+ assert.equal(a.run("agendaDayData(d).flex.some(t=>t.id==='daily')"),true);
+ assert.equal(a.run("todayPendingDay"),a.run('d'));
+ assert.doesNotMatch(a.run("planningFields(state.tasks[0],'edit')"),/取消本次安排/);
+ const b=app(a.json('state'));assert.equal(b.run('valid(state)'),true);assert.equal(b.run('localPlanStart(state.tasks[0])'),null);
+ assert.equal(b.run("saveTaskSchedule('daily','11:00',20)"),true);
+ assert.equal(b.run("clockLabel(localPlanStart(state.tasks[0]))"),'11:00');
+ assert.equal(b.run("occurrenceIsFlexible(state.tasks[0],date())"),false);
+});
+
+test('cancel default repeating time or future single occurrence without changing other dates, and protect actual records',()=>{
+ const a=app(undefined,true);a.run("var d=date(),n=addPlanDays(d,1);state.tasks=[{...quickTaskDraft('散步',20,'daily'),id:'daily',done:'',planTime:'07:30'}];state.log=[];setPlanningDay(n)");
+ assert.match(a.run("planningFields(state.tasks[0],'edit')"),/取消本次安排/);
+ assert.equal(a.run("unscheduleOccurrence('daily',n)"),true);
+ assert.equal(a.run("localPlanStart(state.tasks[0],n)"),null);
+ assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],d))"),'07:30');
+ assert.equal(a.run("agendaGapTasks(n).some(t=>t.id==='daily')"),true);
+ a.run("openOccurrenceScheduling('daily',n);el('occurrence-schedule').onsubmit({preventDefault(){},target:{elements:{start:{value:'09:10'}}}})");
+ assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],n))"),'09:10');
+ assert.equal(a.run("occurrenceIsFlexible(state.tasks[0],n)"),false);
+ a.run("state.tasks[0].done=d");assert.equal(a.run("unscheduleOccurrence('daily',d)"),false);
+ a.run("state.tasks[0].done='';state.timer.task='daily';state.timer.remaining=state.timer.duration*60-1");assert.equal(a.run("unscheduleOccurrence('daily',d)"),false);
+});
+
+test('weekly count occurrence cancellation retains quota and only affects selected date',()=>{
+ const a=app(undefined,true);a.run("var d=date(),n=addPlanDays(d,1);state.tasks=[{...quickTaskDraft('运动',20,'weeklyCount'),id:'quota',weeklyTarget:3,done:'',occurrenceTimes:{[d]:'09:00',[n]:'09:00'}}];state.log=[]");
+ assert.equal(a.run("unscheduleOccurrence('quota',d)"),true);
+ assert.equal(a.run("state.tasks[0].weeklyTarget"),3);
+ assert.equal(a.run("localPlanStart(state.tasks[0],d)"),null);
+ assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],n))"),'09:00');
+ assert.equal(a.run("valid(state)"),true);
+});
