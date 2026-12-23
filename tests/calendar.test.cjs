@@ -4381,7 +4381,7 @@ test('focus result opens existing task confirmation without silently completing 
  const before=a.json('[state.coins,state.xp,state.completions,energyToday().raw]');
  a.context.FormData=class{get(k){return k==='note'?'阅读感受':k==='mood'?'心流':null}};
  a.run("tagEditorValue=()=>[];el('fnform').onsubmit({preventDefault(){},target:el('fnform'),submitter:{name:'completeTask'}})");
- h=a.run("el('modal').innerHTML");assert.match(h,/完成任务/);assert.match(h,/已采用关联专注 55 分钟/);assert.match(h,/data-energy-choice="unselected"/);assert.match(h,/id="completeReward" disabled/);
+ assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');h=a.run("el('modal').innerHTML");assert.match(h,/完成任务/);assert.match(h,/已采用关联专注 55 分钟/);assert.match(h,/data-energy-choice="unselected"/);assert.match(h,/id="completeReward" disabled/);
  assert.equal(a.run('l.note'),'阅读感受');assert.equal(a.run('l.focusMood'),'心流');assert.equal(a.run('l.notePending'),false);assert.equal(a.run('done(t)'),false);assert.deepEqual(a.json('[state.coins,state.xp,state.completions,energyToday().raw]'),before);
  a.run("closeModal()");assert.equal(a.run('done(t)'),false);assert.equal(a.run("state.log.filter(x=>x.type==='task').length"),0);
  const restored=app(a.json('state'));assert.equal(restored.run("state.log.find(x=>x.id==='focusread').note"),'阅读感受');
@@ -4545,7 +4545,7 @@ test('imprint original save returns to a historical term with updated matches',(
  html=a.run("el('modal').innerHTML");const daily=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);
  assert.equal(a.run('recordTraceInvoke('+daily+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑旅程随记/);
  a.run("el('life-daily-note').onsubmit({preventDefault(){},target:{elements:{note:{value:'继续独处。'}}}})");
- assert.match(a.run("el('modal').innerHTML"),/返回印记/);assert.match(a.run("el('modal').innerHTML"),/继续<mark class="imprint-marker">独处/);
+ assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');assert.match(a.run("el('modal').innerHTML"),/返回印记/);assert.match(a.run("el('modal').innerHTML"),/继续<mark class="imprint-marker">独处/);
 });
 
 test('journey weekly summary uses original linked quantities and durations once, excluding last week and future records',()=>{
@@ -5814,7 +5814,7 @@ test('normal focus confirmation preserves paused timer and form after primary wr
  assert.equal(a.run('state.tomatoHalfUnits'),before.tomatoHalfUnits+2);
  assert.equal(vibrations,1);
  assert.match(a.run("el('toast').innerHTML"),/专注完成/);
- assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('state.log[0].notePending'),false);
+ assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');assert.equal(a.run("el('modal').innerHTML"),'');assert.equal(a.run('state.log[0].notePending'),false);
  const persisted=JSON.parse(a.storage.get('lifequest-v1'));assert.equal(persisted.log.length,1);assert.equal(persisted.log[0].id,a.run('state.log[0].id'));assert.equal(persisted.focusMinutes,before.focusMinutes+25);
 });
 test('corrected journey focus rolls back all rewards, EP and growth on failed save and reuses confirmation input',()=>{
@@ -6174,7 +6174,7 @@ test('failed completion edit rolls back all statistics, retains modal and retrie
  a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run(submit);
  assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.run("form.elements.note.value"),'第一次修改');assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),total);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
  a.run("form.elements.energyChoice.value='keep';form.elements.note.value='重试修改'");a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);
- assert.equal(a.run('correctionRecord(id).minutes'),45);assert.equal(a.run('correctionRecord(id).energy'),-2);assert.equal(a.run('correctionRecord(id).note'),'重试修改');assert.equal(a.run('state.completions'),before.completions);assert.equal(a.run('state.log.length'),before.log.length);assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),45);assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(JSON.parse(a.storage.get('lifequest-v1')).log,a.json('state.log'));
+ assert.equal(a.run('correctionRecord(id).minutes'),45);assert.equal(a.run('correctionRecord(id).energy'),-2);assert.equal(a.run('correctionRecord(id).note'),'重试修改');assert.equal(a.run('state.completions'),before.completions);assert.equal(a.run('state.log.length'),before.log.length);assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),45);assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');assert.equal(a.run("el('modal').innerHTML"),'');assert.deepEqual(JSON.parse(a.storage.get('lifequest-v1')).log,a.json('state.log'));
 });
 test('failed completion undo preserves original project closure, task record and confirmation before successful retry',()=>{
  const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['c']},{id:'c',...quickTaskDraft('备课',30),done:'',planInbox:false}];state.log=[];complete('c',{minutes:30,energy:-2,note:'保留'});taskGroupClose('p',true);var id=state.log[0].id;undoCompletionForm('c')");
@@ -6212,7 +6212,7 @@ test('first completion write failure preserves task, already-settled focus and a
  const submit="el('taskcompletion').onsubmit({preventDefault(){},target:form})";
  a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};a.run(submit);
  assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.run("form.elements.note.value"),'保留输入');assert.equal(a.run('taskGroupProgress(state.tasks[0]).minutes'),15);assert.match(a.run("el('toast').innerHTML"),/尚未保存/);
- a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run("state.log.filter(l=>l.type==='task').length"),1);assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),1);assert.equal(a.run("state.log.find(l=>l.type==='task').note"),'保留输入');assert.equal(a.run('state.completions'),before.completions+1);assert.match(a.run("el('modal').innerHTML"),/项目任务已全部完成/);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);assert.equal(a.run("state.log.filter(l=>l.type==='task').length"),1);assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),1);assert.equal(a.run("state.log.find(l=>l.type==='task').note"),'保留输入');assert.equal(a.run('state.completions'),before.completions+1);assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');assert.match(a.run("el('modal').innerHTML"),/项目任务已全部完成/);
 });
 test('project add sort close and reopen preserve previous order and state when persistence fails',()=>{
  const a=app();a.run("state.tasks=[{id:'p',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['a','b']},{id:'a',...quickTaskDraft('第一项',15),done:date(),planInbox:false},{id:'b',...quickTaskDraft('第二项',20),done:date(),planInbox:false}];save();taskGroupForm('p',true)");
@@ -6473,7 +6473,7 @@ test('single focus settlement saves mood note and optional journey quantity atom
  const submit="el('focusend').onsubmit({preventDefault(){},target:{elements:{mood:{value:'专注'},note:{value:'改写的随记'},quantity:{value:'2'}}}})";
  a.context.localStorage.setItem=()=>{throw Error('quota')};a.run(submit);assert.deepEqual(a.json('state'),before);assert.equal(a.run("el('modal').innerHTML"),modal);assert.equal(a.storage.get('lifequest-v1'),raw);
  a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run(submit);a.run(submit);
- assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].focusMood'),'专注');assert.equal(a.run('state.log[0].note'),'改写的随记');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.journeys[0].records.at(-1).quantity'),2);assert.equal(a.run("el('modal').innerHTML"),'');
+ assert.equal(a.run('state.log.length'),1);assert.equal(a.run('state.log[0].focusMood'),'专注');assert.equal(a.run('state.log[0].note'),'改写的随记');assert.equal(a.run('state.log[0].notePending'),false);assert.equal(a.run('state.journeys[0].records.at(-1).quantity'),2);assert.match(a.run("el('modal').innerHTML"),/关键词确认/);a.run('imprintReviewFinish(true)');assert.equal(a.run("el('modal').innerHTML"),'');
  a.run('focusNoteForm(state.log[0].id)');assert.match(a.run("el('modal').innerHTML"),/改写的随记/);assert.match(a.run("el('modal').innerHTML"),/name="mood" value="专注"/);
 });
 
@@ -6874,4 +6874,44 @@ test('weekly count occurrence cancellation retains quota and only affects select
  assert.equal(a.run("localPlanStart(state.tasks[0],d)"),null);
  assert.equal(a.run("clockLabel(localPlanStart(state.tasks[0],n))"),'09:00');
  assert.equal(a.run("valid(state)"),true);
+});
+
+test('record keyword confirmation stores custom absent terms, preserves body, and isolates entries across reload',()=>{
+ const a=app(undefined,true);
+ a.run("lifeSaveNote('',{day:date(),note:'今天阅读，心情平静',title:'随笔甲',tags:[],cat:null});lifeSaveNote('',{day:date(),note:'阅读，平静',title:'随笔乙',tags:[],cat:null});var id=state.lifeNotes[0].id,called=0;imprintAfterSave('personal',id,()=>{called++;closeModal()})");
+ assert.match(a.run("el('modal').innerHTML"),/关键词确认/);
+ assert.equal(a.run("JSON.parse(localStorage.getItem('lifequest-v1')).lifeNotes[0].note"),'今天阅读，心情平静');
+ a.run("imprintReviewDraft.words=[];el('imprint-review-input').value='自我接纳';imprintReviewAdd();imprintReviewFinish(true)");
+ assert.equal(a.run('called'),1);
+ assert.deepEqual(a.json("imprintData('month').current.ranked.filter(x=>['自我接纳','阅读'].includes(x.term))"),[{term:'阅读',count:1},{term:'自我接纳',count:1}].sort((a,b)=>a.term.localeCompare(b.term,'zh-CN')));
+ assert.equal(a.run("imprintData('month').current.byTerm.get('自我接纳')[0].title"),'随笔甲');
+ a.run("lifeQuery='自我接纳';lifeFilter='all'");assert.equal(a.run('lifeFiltered().length'),1);
+ const b=app(a.json('state'));assert.equal(b.run("imprintData('month').current.byTerm.get('自我接纳').length"),1);
+ b.run("imprintKeywordSave('自我接纳','','hide')");assert.equal(b.run("imprintData('month').current.byTerm.get('自我接纳').length"),1);
+});
+
+test('energy review only suggests written feelings, dismiss retains initial terms, and blank notes skip confirmation',()=>{
+ const a=app(undefined,true);a.run("state.log=[];energyEventPut('meal',date(),'午饭',3,'custom',null,null,'没有焦虑，内心平静，很幸福。');var called=0;imprintAfterSave('energy_event','meal',()=>{called++;closeModal()})");
+ assert.ok(a.json('imprintReviewDraft.original').includes('平静'));
+ assert.ok(!a.json('imprintReviewDraft.original').includes('焦虑'));
+ assert.ok(!a.json('imprintReviewDraft.original').includes('午饭'));
+ assert.ok(a.json('imprintReviewDraft.original').length<=3);
+ const initial=a.json('imprintReviewDraft.original');
+ a.run("imprintReviewDraft.words=['不应保留'];closeModal()");
+ assert.equal(a.run('called'),1);assert.deepEqual(a.json("Array.from(imprintEntryTerms(lifeEntries()[0]))"),initial);
+ a.run("energyEventPut('walk',date(),'散步',2);imprintAfterSave('energy_event','walk',()=>called++)");
+ assert.equal(a.run("imprintReviewDraft"),null);assert.equal(a.run('called'),2);
+ a.run("state.log=state.log.filter(l=>l.id!=='meal');save()");assert.equal(a.run('Object.keys(state.imprintRecordKeywords).length'),0);
+});
+
+test('manual keyword storage supports all written source kinds, explicit empty, and deduplicated linked focus',()=>{
+ const a=app(undefined,true);a.run("var d=date();state.log=[{id:'task1',type:'task',text:'阅读',date:d,note:'平静',coins:0,xp:0},{id:'focus1',type:'focus',text:'专注',date:d,note:'平静',coins:0,xp:0,minutes:10},{id:'energy1',type:'energy_event',text:'休息',date:d,energyNote:'平静',energy:2,coins:0,xp:0}];state.rhythm.days[d]={...dayRecord(),notes:'平静',journeyNote:'平静'};state.journeys=[{...journeyDefault('积累'),id:'j1',records:[{id:'r1',day:d,minutes:10,quantity:1,note:'平静',focusId:'focus1'},{id:'r2',day:d,minutes:10,quantity:1,note:'平静',focusId:''}]}];state.behaviors=[{...bdefault(),id:'b1',name:'运动',entries:[{id:'e1',day:d,note:'平静',count:1,minutes:10,quantity:0,energy:null}]}]");
+ assert.equal(a.run("lifeEntries().length"),7);
+ for(const [type,id,parent] of [['task','task1',''],['focus','focus1',''],['energy_event','energy1',''],['rhythm',a.run('d'),''],['daily',a.run('d'),''],['journey','r2','j1'],['behavior','e1','b1']]){
+  const ref={type,id,parent};assert.equal(a.run("imprintSaveRecord("+JSON.stringify(ref)+",['主题','主题'])"),true);
+ }
+ assert.equal(a.run("imprintData('month').current.byTerm.get('主题').length"),7);
+ assert.equal(a.run("imprintSaveRecord(recordTraceRef('task','task1'),[])"),true);
+ assert.equal(a.run("imprintData('month').current.byTerm.get('主题').length"),6);
+ assert.equal(a.run("imprintData('month').current.byTerm.has('平静')"),false);
 });

@@ -9,7 +9,7 @@ test('manual focus form keeps input and rolls back all effects when storage fail
   const form={elements:{name:{value:'阅读'},minutes:{value:'25'},cat:{value:'1'},subject:{value:'journey:j1'},note:{value:'保留这段文字'},reward:{checked:true}}};
   const c={state:{timer:{cat:1},log:[],focusMinutes:0,coins:0,xp:0,tagLibrary:[],tomatoHalfUnits:0,gardenCollection:[],rhythm:{days:{}},tasks:[],journeys:[{id:'j1',name:'阅读旅程',cat:1,records:[]}]},storageIssue:'',date:()=>day,focusLocked:()=>false,journeyCanRecord:()=>true,journeyTimeGoal:()=>true,journeyRecords:p=>p.records,normalizeTaskName:x=>x,focusRecordTitle:l=>l.focusTitle,esc:x=>x,opts:()=>'',tagEditor:()=>'',tagEditorValue:()=>['阅读'],modal:()=>{},el:()=>form,canonicalTags:x=>x,jtxt:x=>x,
     timerSettlement:()=>({coins:2,xp:3,receipt:{id:1}}),journeyEnergyFields:()=>({energy:-1}),dayRecord:()=>({initial:30}),rewardType:()=>['read'],timerRewardTask:()=>({}),cleanTags:()=>[],uid:()=> 'record',confirm:()=>{throw Error('retry must not see a phantom duplicate')},
-    toast:x=>messages.push(x),closeModal:()=>{c.closed=true},render:()=>{},
+    imprintAfterSave:(type,id,next)=>{assert.equal(type,'focus');assert.equal(id,'focus1');next()},toast:x=>messages.push(x),closeModal:()=>{c.closed=true},render:()=>{},
     rememberTags:tags=>{c.state.tagLibrary.push(...tags)},gain:(coins,xp)=>{c.state.coins+=coins;c.state.xp+=xp},log:(name,coins,xp,type)=>c.state.log.unshift({id:'focus1',name,coins,xp,type,date:day}),tomatoAward:()=>{c.state.tomatoHalfUnits+=2},
     save:()=>{c.state.gardenCollection.push('plant');if(c.fail){c.storageIssue='浏览器存储空间不足';c.toast(c.storageIssue);return false}c.storageIssue='';c.persisted=structuredClone(c.state);return true}};
   vm.createContext(c);
