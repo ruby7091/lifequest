@@ -6740,13 +6740,18 @@ test('calendar backfill respects manual rescheduling and rejects arbitrary histo
  const a=app();a.run("var d=addPlanDays(date(),-2),later=addPlanDays(d,1);state.log=[];state.tasks=[{...quickTaskDraft('重排日程',30),id:'moved',done:'',calendarKey:'move',scheduledDay:d,planDay:later,planTime:'10:00',planInbox:false}]");assert.equal(a.run('pendingCompletionDay(state.tasks[0])'),a.run('later'));assert.equal(a.run('taskCompletionAllowed(state.tasks[0],d)'),false);assert.equal(a.run('taskCompletionAllowed(state.tasks[0],later)'),true);assert.equal(a.run("complete('moved',{completionDay:d,historicalCompletion:true,minutes:30})"),undefined);assert.equal(a.run('state.log.length'),0);
 });
 
-test('quick energy presets use recent unique point records, allow pinned values, and retain existing menu',()=>{
+test('quick energy migrates recent point records once, keeps fixed order and retains existing menu',()=>{
  const a=app(undefined,true);
  a.run("state.log=[];var d=date(),t=Date.now();state.log=[{id:'a1',type:'energy_event',text:'通勤',energy:-3,date:d,time:t},{id:'a2',type:'energy_event',text:'吃饭',energy:2,date:d,time:t-1000},{id:'a3',type:'energy_event',text:'通勤',energy:-1,date:d,time:t-2000},{id:'a4',type:'energy_event',text:'运动',energy:-5,date:d,time:t,energyStartedAt:t-3600000}]");
- assert.deepEqual(a.json('quickEnergyPresets()'),[{name:'通勤',energy:-3},{name:'吃饭',energy:2}]);
+ assert.deepEqual(a.json('quickEnergyPresets()'),[]);
+ a.run("delete state.quickEnergyPresets;quickEnergyMigrate(state)");
+ const pinned=[{name:'通勤',energy:-3,icon:'transit'},{name:'吃饭',energy:2,icon:'meal'}];
+ assert.deepEqual(a.json('quickEnergyPresets()'),pinned);
+ a.run("state.log.unshift({id:'a5',type:'energy_event',text:'读书',energy:4,date:d,time:t+1000});quickEnergyMigrate(state)");
+ assert.deepEqual(a.json('quickEnergyPresets()'),pinned);
  a.run("quickAddMenu()");assert.match(a.run("el('modal').innerHTML"),/quickEnergyRecord\(0\)/);
  a.run("state.quickEnergyPresets=[{name:'早餐',energy:3},{name:'休息',energy:0}];save()");
- assert.deepEqual(app(a.json('state')).json('quickEnergyPresets()'),[{name:'早餐',energy:3},{name:'休息',energy:0}]);
+ assert.deepEqual(app(a.json('state')).json('quickEnergyPresets()'),[{name:'早餐',energy:3,icon:'meal'},{name:'休息',energy:0,icon:'cup'}]);
  a.run("state.quickEnergyPresets=[]");assert.deepEqual(a.json('quickEnergyPresets()'),[]);
 });
 test('quick energy saves one point through the ledger and undo removes only that record',()=>{
@@ -6761,4 +6766,15 @@ test('quick energy saves one point through the ledger and undo removes only that
  assert.equal(a.run('state.log.length'),0);assert.equal(a.run('energyToday().raw'),a.run('before'));
  assert.equal(a.run('quickEnergyRecord(1)'),true);assert.equal(a.run('state.log[0].energy'),0);
  a.run("state.log[0].text='edited'");assert.equal(a.run('quickEnergyUndoRecord(state.log[0].id)'),false);
+});
+
+test('quick energy icon selection persists, history fill is draft-only and preserves nonempty inputs',()=>{
+ const a=app(undefined,true);a.run("state.quickEnergyPresets=[{name:'通勤',energy:-2,icon:'leaf'}];state.log=[{id:'x1',type:'energy_event',text:'喝水',energy:2,date:date(),time:Date.now()}];quickEnergySettings()");
+ const markup=a.run("el('modal').innerHTML");assert.match(markup,/name="icon0" value="leaf"/);assert.match(markup,/从近期记录填充空位/);assert.doesNotMatch(markup,/使用近期记录/);
+ a.run("var form=el('quick-energy-settings');form.elements={};for(let i=0;i<4;i++){for(const key of ['name','ep','icon'])form.elements[key+i]={value:''};el('qe-icons-'+i).querySelectorAll=()=>[]};form.elements.name0.value='通勤';form.elements.ep0.value='-2';form.elements.icon0.value='leaf';quickEnergyFillRecent()");
+ assert.equal(a.run("form.elements.name0.value"),'通勤');assert.equal(a.run("form.elements.name1.value"),'喝水');assert.equal(a.run("form.elements.icon1.value"),'water');assert.equal(a.run('state.quickEnergyPresets.length'),1);
+ a.run("quickEnergyChooseIcon(0,'work');form.onsubmit({preventDefault(){},target:form})");
+ const expected=[{name:'通勤',energy:-2,icon:'work'},{name:'喝水',energy:2,icon:'water'}];
+ assert.deepEqual(a.json('quickEnergyPresets()'),expected);assert.deepEqual(app(a.json('state')).json('quickEnergyPresets()'),expected);
+ a.run("quickEnergyRecord(1)");assert.deepEqual(a.json('quickEnergyPresets()'),expected);
 });
