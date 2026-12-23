@@ -50,12 +50,12 @@ test('shop images render safely in shop and inventory, survive reload and preser
  assert.match(a.run('shopView()'),/class="shop-icon-image"/);
  assert.equal(a.run("buy('gift')"),true);
  assert.equal(a.run('state.coins'),90);
- a.run("delete state.shop[0].image;save()");
+ a.run("delete state.shop[0].image;delete state.shop[0].imageRef;shopCompactImages();save()");
  assert.doesNotMatch(a.run('shopView()'),/shop-icon-image/);
  assert.match(a.run('bagView()'),/shop-icon-image/);
  const b=app(a.json('state'));
  assert.equal(b.run('valid(state)'),true);
- assert.equal(b.run("state.inventory[0].image"),image);
+ assert.equal(b.run("shopImageData(state.inventory[0])"),image);
  assert.match(b.run("shopIconMarkup({image:'data:image/svg+xml;base64,abcd',icon:'🎁'})"),/^🎁$/u);
  assert.match(b.run("shopIconMarkup({image:'https://example.com/p.png',icon:'🎁'})"),/^🎁$/u);
 });
@@ -78,4 +78,43 @@ test('task, focus, daily, rhythm, journey and behavior notes invalidate independ
  a.run("state.log[0].note='开心';state.journeys[0].records[0].note='开心';state.rhythm.days[d].notes='开心';state.rhythm.days[d].journeyNote='开心';state.journeys[0].records[1].note='开心';state.behaviors[0].entries[0].note='开心';save()");
  assert.equal(a.run('Object.keys(state.imprintRecordKeywords).length'),0);
  assert.equal(a.run("imprintData('month').current.byTerm.has('旧主题')"),false);
+});
+
+test('image pool reuses identical redemptions and protects historical snapshots during replacement and deletion',()=>{
+ const a=app(),first='data:image/png;base64,AAAA',second='data:image/png;base64,BBBB';
+ a.run("state.coins=100;state.shop=[{id:'gift',name:'心愿',icon:'🎁',image:"+JSON.stringify(first)+",price:10,desc:''}];buy('gift');buy('gift')");
+ assert.equal(a.run('Object.keys(state.shopImages).length'),1);
+ assert.equal(a.run('state.shop[0].imageRef===state.inventory[0].imageRef&&state.inventory[0].imageRef===state.inventory[1].imageRef'),true);
+ assert.equal(a.run('state.inventory.some(i=>i.image!==undefined)'),false);
+ a.run("delete state.shop[0].imageRef;state.shop[0].image="+JSON.stringify(second)+";shopCompactImages();save()");
+ assert.equal(a.run('Object.keys(state.shopImages).length'),2);
+ assert.equal(a.run('shopImageData(state.inventory[0])'),first);
+ assert.equal(a.run('shopImageData(state.shop[0])'),second);
+ a.run("deleteShop('gift')");
+ assert.equal(a.run('Object.keys(state.shopImages).length'),1);
+ const b=app(a.json('state'));
+ assert.equal(b.run('valid(state)'),true);
+ assert.equal(b.run('shopImageData(state.inventory[1])'),first);
+ assert.equal(b.run("state.inventory[0].imageRef='missing';valid(state)"),false);
+});
+test('crop geometry is bounded, supports zoom and pan, and encoding enforces a 20 KB encoded limit',()=>{
+ const a=app();
+ assert.deepEqual(a.json('shopCropRect({naturalWidth:400,naturalHeight:300},1,.5,.5)'),[50,0,300,300]);
+ assert.deepEqual(a.json('shopCropRect({naturalWidth:400,naturalHeight:300},2,1,0)'),[250,0,150,150]);
+ let attempts=[];a.context.document.createElement=()=>({getContext:()=>({drawImage(){},fillRect(){}}),toDataURL:(fmt,q)=>{attempts.push([fmt,q]);return 'data:'+fmt+';base64,'+'A'.repeat(q>.5?25000:8000)}});
+ assert.ok(a.run('shopEncodeCrop({naturalWidth:400,naturalHeight:300})').length<=10000);
+ assert.ok(attempts.length>1);
+ a.context.document.createElement=()=>({getContext:()=>({drawImage(){},fillRect(){}}),toDataURL:()=> 'data:image/png;base64,'+'A'.repeat(30000)});
+ assert.throws(()=>a.run('shopEncodeCrop({naturalWidth:400,naturalHeight:300})'),/压缩失败/);
+});
+test('image mode hides emoji input, includes crop controls and uses larger thumbnails only for photos',()=>{
+ const a=app();
+ a.run("state.shop=[{id:'gift',name:'心愿',icon:'🎁',image:'data:image/png;base64,AAAA',price:10,desc:''}];shopForm('gift')");
+ const html=a.run("el('modal').innerHTML");
+ assert.match(html,/id="shop-emoji-fields" hidden/);
+ assert.match(html,/id="shop-mode-image" aria-pressed="true"/);
+ assert.match(html,/id="shop-crop-zoom" type="range"/);
+ assert.match(html,/确认裁切/);
+ const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(src,/\.shopicon:has\(\.shop-icon-image\)\{width:56px;height:56px/);
 });
