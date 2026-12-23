@@ -333,10 +333,43 @@ const quickAddIcons={
  journey:['#A58D61','<circle cx="12" cy="12" r="9"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6L16 8Z"/>']
 };
 function quickAddIcon(key){const [color,shape]=quickAddIcons[key];return '<svg class="add-menu-icon" data-add-icon="'+key+'" style="color:'+color+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+shape+'</svg>'}
+// Quick energy actions reuse the normal point-event save path.
+function quickEnergyPresets(){
+ const normalize=rows=>{const seen=new Set(),out=[];for(const r of rows){const name=String(r?.name||'').trim(),key=nameSuggestionKey(name),energy=r?.energy;if(!name||name.length>100||!key||seen.has(key)||typeof energy!=='number'||!Number.isFinite(energy)||Math.abs(energy)>200)continue;seen.add(key);out.push({name,energy:epRound(energy)});if(out.length===4)break}return out};
+ if(Array.isArray(state.quickEnergyPresets))return normalize(state.quickEnergyPresets);
+ const hidden=new Set(nameSuggestionExclusions('energy'));
+ return normalize(state.log.filter(l=>l.type==='energy_event'&&!l.energyFeedbackOnly&&energyEventStart(l)===null&&!hidden.has(nameSuggestionKey(l.text))).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0)).map(l=>({name:l.text,energy:l.energy})));
+}
+function quickEnergyIcon(name){
+ const path=/通勤|公交|地铁|开车/.test(name)?'<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19v2m8-2v2m-8-5h1m6 0h1"/>':/饭|早餐|午餐|晚餐|用餐/.test(name)?'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 3c-3 4-4 8 0 10v8m0-18v10"/>':/休息|咖啡|喝茶/.test(name)?'<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm13 1h2a3 3 0 0 1 0 6h-2M8 3v2m5-2v2"/>':/散步|走路/.test(name)?'<path d="m13 8-3 5-4 2m4-2 4 3 2 5m-6-8-2 8m5-13 3 4h4"/><circle cx="14" cy="4" r="2"/>':'<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>';
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+}
+function quickEnergyMarkup(){
+ const rows=quickEnergyPresets();
+ return '<section class="quick-energy"><div class="quick-energy-heading"><span>快捷能量记录</span><button type="button" aria-label="设置快捷能量" onclick="quickEnergySettings()">'+(rows.length?'⚙':'设置')+'</button></div>'+(rows.length?'<div class="quick-energy-grid">'+rows.map((r,i)=>'<button class="quick-energy-item '+(r.energy>0?'ep-positive':r.energy<0?'ep-negative':'')+'" type="button" onclick="quickEnergyRecord('+i+')" aria-label="'+esc(r.name+' '+epText(r.energy)+' EP')+'">'+quickEnergyIcon(r.name)+'<span>'+esc(r.name)+'</span><small>'+epText(r.energy)+'</small></button>').join('')+'</div>':'')+'</section>';
+}
+function quickEnergySettings(){
+ const rows=quickEnergyPresets();
+ modal('快捷能量设置','<form id="quick-energy-settings"><p class="muted">最多四项，点击后直接按当前时间记录。留空可移除。</p>'+Array.from({length:4},(_,i)=>'<div class="quick-energy-edit"><label class="field">活动<input name="name'+i+'" maxlength="100" value="'+esc(rows[i]?.name||'')+'" placeholder="活动名称"></label><label class="field">EP<input name="ep'+i+'" type="number" min="-200" max="200" step="0.1" value="'+(rows[i]?.energy??'')+'"></label></div>').join('')+'<button class="primary full" type="submit">保存</button><button class="ghost full" type="button" onclick="quickEnergyReset()">使用近期记录</button></form>');
+ el('quick-energy-settings').onsubmit=e=>{e.preventDefault();const f=e.target.elements,items=[],seen=new Set();for(let i=0;i<4;i++){const name=f['name'+i].value.trim(),raw=f['ep'+i].value;if(!name&&!raw)continue;const energy=Number(raw),key=nameSuggestionKey(name);if(!name||!raw.trim()||!Number.isFinite(energy)||Math.abs(energy)>200||seen.has(key)){toast('请填写不重复的活动名称和有效 EP。');return}seen.add(key);items.push({name,energy:epRound(energy)})}const before=JSON.stringify(state);state.quickEnergyPresets=items;if(saveStateOrRollback(before))quickAddMenu()};
+}
+function quickEnergyReset(){const before=JSON.stringify(state);delete state.quickEnergyPresets;if(saveStateOrRollback(before))quickAddMenu()}
+let quickEnergyUndo=null;
+function quickEnergyRecord(index){
+ const r=quickEnergyPresets()[index];if(!r)return false;
+ const id=uid(),day=date(),feeling=r.energy===0?'neutral':'custom',journeyId=journeyEventDefault(r.name,day);
+ if(!energyEventPut(id,day,r.name,r.energy,feeling,null,null,undefined,energyEventBehaviorDefaults(r.name,day),journeyId)){if(!storageIssue)toast('未能记录能量，请使用完整记录入口。');return false}
+ quickEnergyUndo={id,snapshot:JSON.stringify(state.log.find(l=>l.id===id))};
+ closeModal();if(homeMode==='timeline'&&previewDay()!==day)setPlanningDay(day);else render();toast('已记录 · '+r.name,'',id);return true;
+}
+function quickEnergyUndoRecord(id){
+ const l=state.log.find(l=>l.id===id&&l.type==='energy_event');if(!l||quickEnergyUndo?.id!==id||quickEnergyUndo.snapshot!==JSON.stringify(l)){toast('记录已变化，请在时间线中修改或删除。');return false}
+ const before=JSON.stringify(state);state.log=state.log.filter(x=>x!==l);if(!saveStateOrRollback(before))return false;quickEnergyUndo=null;render();toast('已撤销能量记录');return true;
+}
 function quickAddMenu(){
  const entries=[['task','新建任务','quickTaskForm()'],['energy','记录能量','energyEventForm()'],['behavior','记录行为',"closeModal();switchPage('behavior')"],['journey','新建旅程','journeyForm()']];
  const buttons=entries.map(([key,label,action])=>'<button type="button" onclick="'+esc(action)+'">'+quickAddIcon(key)+'<span>'+label+'</span></button>').join('');
- el('modal').innerHTML='<div class="quick-add-overlay" onclick="if(event.target===this)closeModal()" onkeydown="if(event.key===\'Escape\'){event.preventDefault();closeModal();el(\'taskDock\').querySelector(\'button\')?.focus()}"><div class="quick-add-popover" role="dialog" aria-label="添加记录"><div class="add-menu">'+buttons+'</div></div></div>';
+ el('modal').innerHTML='<div class="quick-add-overlay" onclick="if(event.target===this)closeModal()" onkeydown="if(event.key===\'Escape\'){event.preventDefault();closeModal();el(\'taskDock\').querySelector(\'button\')?.focus()}"><div class="quick-add-popover" role="dialog" aria-label="添加记录"><div class="add-menu">'+quickEnergyMarkup()+buttons+'</div></div></div>';
  el('modal').querySelector?.('.quick-add-popover button')?.focus({preventScroll:true});
 }
 

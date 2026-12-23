@@ -6739,3 +6739,26 @@ test('forgotten imported Google and Apple calendar tasks can be completed on the
 test('calendar backfill respects manual rescheduling and rejects arbitrary historical dates',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-2),later=addPlanDays(d,1);state.log=[];state.tasks=[{...quickTaskDraft('重排日程',30),id:'moved',done:'',calendarKey:'move',scheduledDay:d,planDay:later,planTime:'10:00',planInbox:false}]");assert.equal(a.run('pendingCompletionDay(state.tasks[0])'),a.run('later'));assert.equal(a.run('taskCompletionAllowed(state.tasks[0],d)'),false);assert.equal(a.run('taskCompletionAllowed(state.tasks[0],later)'),true);assert.equal(a.run("complete('moved',{completionDay:d,historicalCompletion:true,minutes:30})"),undefined);assert.equal(a.run('state.log.length'),0);
 });
+
+test('quick energy presets use recent unique point records, allow pinned values, and retain existing menu',()=>{
+ const a=app(undefined,true);
+ a.run("state.log=[];var d=date(),t=Date.now();state.log=[{id:'a1',type:'energy_event',text:'通勤',energy:-3,date:d,time:t},{id:'a2',type:'energy_event',text:'吃饭',energy:2,date:d,time:t-1000},{id:'a3',type:'energy_event',text:'通勤',energy:-1,date:d,time:t-2000},{id:'a4',type:'energy_event',text:'运动',energy:-5,date:d,time:t,energyStartedAt:t-3600000}]");
+ assert.deepEqual(a.json('quickEnergyPresets()'),[{name:'通勤',energy:-3},{name:'吃饭',energy:2}]);
+ a.run("quickAddMenu()");assert.match(a.run("el('modal').innerHTML"),/quickEnergyRecord\(0\)/);
+ a.run("state.quickEnergyPresets=[{name:'早餐',energy:3},{name:'休息',energy:0}];save()");
+ assert.deepEqual(app(a.json('state')).json('quickEnergyPresets()'),[{name:'早餐',energy:3},{name:'休息',energy:0}]);
+ a.run("state.quickEnergyPresets=[]");assert.deepEqual(a.json('quickEnergyPresets()'),[]);
+});
+test('quick energy saves one point through the ledger and undo removes only that record',()=>{
+ const a=app(undefined,true);a.run("state.log=[];state.quickEnergyPresets=[{name:'通勤',energy:-3},{name:'休息',energy:0}];state.rhythm.days[date()]={...dayRecord()};var before=energyToday().raw");
+ assert.equal(a.run('quickEnergyRecord(0)'),true);
+ assert.equal(a.run('state.log.length'),1);
+ assert.equal(a.run('state.log[0].energy'),-3);
+ assert.equal(a.run('state.log[0].energyStartedAt'),null);
+ assert.equal(a.run('energyToday().raw'),a.run('before')-3);
+ assert.match(a.run("el('toast').innerHTML"),/quickEnergyUndoRecord/);
+ assert.equal(a.run('quickEnergyUndoRecord(state.log[0].id)'),true);
+ assert.equal(a.run('state.log.length'),0);assert.equal(a.run('energyToday().raw'),a.run('before'));
+ assert.equal(a.run('quickEnergyRecord(1)'),true);assert.equal(a.run('state.log[0].energy'),0);
+ a.run("state.log[0].text='edited'");assert.equal(a.run('quickEnergyUndoRecord(state.log[0].id)'),false);
+});
