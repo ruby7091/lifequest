@@ -6779,7 +6779,7 @@ test('quick energy icon selection persists, history fill is draft-only and prese
  a.run("quickEnergyRecord(1)");assert.deepEqual(a.json('quickEnergyPresets()'),expected);
 });
 
-test('ten quick energy icons show visible labels and preserve retired saved icons',()=>{
+test('ten quick energy icons show visible labels and migrate retired saved icons',()=>{
  const a=app(undefined,true);
  a.run("state.quickEnergyPresets=[{name:'吸尘',energy:-1,icon:'clean'},{name:'旧阅读',energy:1,icon:'book'}];quickEnergySettings()");
  const markup=a.run("el('modal').innerHTML");
@@ -6787,9 +6787,12 @@ test('ten quick energy icons show visible labels and preserve retired saved icon
  const expected=['通用','通勤','吃饭','休息','散步','家务','睡眠','娱乐','社交','放松'];
  assert.deepEqual(labels,[...expected,...expected,...expected,...expected]);
  assert.match(markup,/data-icon="clean" aria-pressed="true"/);
- assert.match(a.run("quickEnergyIcon('clean')"),/M19 2 11 13/);
+ assert.match(a.run("quickEnergyIcon('clean')"),/M19 2L11 13/);
  assert.equal(a.run('state.quickEnergyPresets[0].icon'),'clean');
  assert.doesNotMatch(markup,/data-icon="(?:book|water|work|sport|sun)"/);
- assert.match(markup,/name="icon1" value="book"/);
- assert.equal(app(a.json('state')).run('quickEnergyPresets()[1].icon'),'book');
+ assert.match(markup,/name="icon1" value="energy"/);
+ assert.equal(app(a.json('state')).run('quickEnergyPresets()[1].icon'),'energy');
+ assert.deepEqual(a.json("quickEnergyNormalize(['water','book','work','sport','sun'].slice(0,4).map((icon,i)=>({name:'旧'+i,energy:i,icon})))"),[0,1,2,3].map(i=>({name:'旧'+i,energy:i,icon:'energy'})));
+ assert.deepEqual(a.json("quickEnergyNormalize([{name:'日光',energy:2,icon:'sun'}])"),[{name:'日光',energy:2,icon:'energy'}]);
+ assert.equal(a.run('Object.keys(quickEnergyIcons).length'),10);
 });

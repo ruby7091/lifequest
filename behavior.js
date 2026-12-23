@@ -335,27 +335,22 @@ const quickAddIcons={
 function quickAddIcon(key){const [color,shape]=quickAddIcons[key];return '<svg class="add-menu-icon" data-add-icon="'+key+'" style="color:'+color+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+shape+'</svg>'}
 // Quick energy actions reuse the normal point-event save path.
 const quickEnergyIcons={
- energy:['通用','<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>'],
- transit:['通勤','<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 12h14M8 19v2m8-2v2m-8-5h1m6 0h1"/>'],
- meal:['吃饭','<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 3c-3 4-4 8 0 10v8m0-18v10"/>'],
- cup:['休息','<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm13 1h2a3 3 0 0 1 0 6h-2M8 3v2m5-2v2"/>'],
- walk:['散步','<path d="m13 8-3 5-4 2m4-2 4 3 2 5m-6-8-2 8m5-13 3 4h4"/><circle cx="14" cy="4" r="2"/>'],
- clean:['家务','<path d="M19 2 11 13M8 11l7 4-4 7-9-5 6-6Zm-2 4 7 4m-5-3-2 3m5-1-2 3" />'],
- water:['饮水','<path d="M12 3c2 4 7 9 7 13a7 7 0 0 1-14 0c0-4 5-9 7-13Z"/>'],
- sleep:['睡眠','<path d="M20 15a8 8 0 0 1-11-11 9 9 0 1 0 11 11Z"/>'],
- book:['阅读','<path d="M12 5v15M3 4c4 0 6 0 9 2 3-2 5-2 9-2v14c-4 0-6 0-9 2-3-2-5-2-9-2Z"/>'],
- work:['工作','<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 13h18m-11 0v2h4v-2"/>'],
- sport:['运动','<path d="M6 6v12M18 6v12M3 9v6m18-6v6M6 12h12"/>'],
- music:['娱乐','<path d="M9 18V5l11-2v13M6 18a3 3 0 1 0 3 0M17 16a3 3 0 1 0 3 0"/>'],
- heart:['社交','<path d="M12 20 4 12C-1 6 7 1 12 7c5-6 13-1 8 5Z"/>'],
- sun:['日光','<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>'],
- leaf:['放松','<path d="M20 4C9 3 3 8 5 16c8 5 15-2 15-12ZM4 21 15 10"/>']
+ energy:['通用','<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>'],
+ transit:['通勤','<rect x="4" y="3" width="16" height="17" rx="3"/><path d="M4 11h16M8 20v2m8-2v2M8 15h.01M16 15h.01M9 3v4h6V3"/>'],
+ meal:['吃饭','<path d="M3 2v7a4 4 0 0 0 8 0V2M7 2v20M21 2c-4 2-5 6-5 11h5m0-11v20"/>'],
+ cup:['休息','<path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Zm13 1h2a3 3 0 0 1 0 6h-2M3 22h17M7 2v3m5-3v3"/>'],
+ walk:['散步','<path d="M5 16c-1.5 0-3-1-3-3 0-3 2-6 4-6 2 0 3 2 2 4l-1 3c-.3 1-1 2-2 2Zm-1 2 3 1-.3 1.4a1.5 1.5 0 0 1-3-.4L4 18Zm15-9c-1.5 0-3-1-3-3 0-3 2-5 4-5 2 0 3 2 2 4l-1 2c-.3 1-1 2-2 2Zm-1 2 3 1-.3 1.4a1.5 1.5 0 0 1-3-.4L18 11Z"/>'],
+ clean:['家务','<path d="M19 2L11 13 M8 11L15 15L11 22L2 17Z M6 15L12 19 M4 17L10 21"/>'],
+ sleep:['睡眠','<path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/>'],
+ music:['娱乐','<path d="M9 18V5l12-2v13M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0Zm12-2a3 2 0 1 1-6 0 3 2 0 0 1 6 0Z"/>'],
+ heart:['社交','<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8Z"/>'],
+ leaf:['放松','<path d="M20 3c-3 3-6 2-10 3a7 7 0 0 0-5 10c2 4 8 4 12 0 4-4 4-8 3-13ZM3 21c3-4 7-7 12-10"/>']
 };
-// Retired icons remain renderable for previously saved templates only.
-const quickEnergyPickerKeys=['energy','transit','meal','cup','walk','clean','sleep','music','heart','leaf'];
+const quickEnergyPickerKeys=Object.keys(quickEnergyIcons);
+const quickEnergyRetiredKeys=['water','book','work','sport','sun'];
 function quickEnergyGuessIcon(name){return /通勤|公交|地铁|开车/.test(name)?'transit':/饭|早餐|午餐|晚餐|用餐/.test(name)?'meal':/休息|咖啡|喝茶/.test(name)?'cup':/散步|走路/.test(name)?'walk':/家务|吸尘|打扫|清洁|拖地/.test(name)?'clean':/睡眠|睡觉|午睡/.test(name)?'sleep':'energy'}
 function quickEnergyNormalize(rows){
- const seen=new Set(),out=[];for(const r of rows){const name=String(r?.name||'').trim(),key=nameSuggestionKey(name),energy=r?.energy;if(!name||name.length>100||!key||seen.has(key)||typeof energy!=='number'||!Number.isFinite(energy)||Math.abs(energy)>200)continue;seen.add(key);out.push({name,energy:Math.round(energy*10)/10,icon:Object.hasOwn(quickEnergyIcons,r?.icon)?r.icon:quickEnergyGuessIcon(name)});if(out.length===4)break}return out;
+ const seen=new Set(),out=[];for(const r of rows){const name=String(r?.name||'').trim(),key=nameSuggestionKey(name),energy=r?.energy;if(!name||name.length>100||!key||seen.has(key)||typeof energy!=='number'||!Number.isFinite(energy)||Math.abs(energy)>200)continue;seen.add(key);out.push({name,energy:Math.round(energy*10)/10,icon:Object.hasOwn(quickEnergyIcons,r?.icon)?r.icon:quickEnergyRetiredKeys.includes(r?.icon)?'energy':quickEnergyGuessIcon(name)});if(out.length===4)break}return out;
 }
 function quickEnergyRecent(s=state){
  const hidden=new Set(nameSuggestionExclusions('energy',s));
