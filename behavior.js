@@ -353,12 +353,8 @@ function quickEnergyGuessIcon(name){return /通勤|公交|地铁|开车/.test(na
 function quickEnergyNormalize(rows){
  const seen=new Set(),out=[];for(const r of rows){const name=String(r?.name||'').trim(),key=nameSuggestionKey(name),energy=r?.energy;if(!name||name.length>100||!key||seen.has(key)||typeof energy!=='number'||!Number.isFinite(energy)||Math.abs(energy)>200)continue;seen.add(key);out.push({name,energy:Math.round(energy*10)/10,icon:Object.hasOwn(quickEnergyIcons,r?.icon)?r.icon:quickEnergyRetiredKeys.includes(r?.icon)?'energy':quickEnergyGuessIcon(name)});if(out.length===4)break}return out;
 }
-function quickEnergyRecent(s=state){
- const hidden=new Set(nameSuggestionExclusions('energy',s));
- return quickEnergyNormalize(s.log.filter(l=>l.type==='energy_event'&&!l.energyFeedbackOnly&&energyEventStart(l)===null&&!hidden.has(nameSuggestionKey(l.text))).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0)).map(l=>({name:l.text,energy:l.energy})));
-}
-// Convert the former dynamic mode once; subsequent reads never consult history.
-function quickEnergyMigrate(s){s.quickEnergyPresets=Array.isArray(s.quickEnergyPresets)?quickEnergyNormalize(s.quickEnergyPresets):quickEnergyRecent(s);return s}
+// Keep manually configured shortcuts; never derive them from recent activity.
+function quickEnergyMigrate(s){s.quickEnergyPresets=Array.isArray(s.quickEnergyPresets)?quickEnergyNormalize(s.quickEnergyPresets):[];return s}
 function quickEnergyPresets(){return quickEnergyNormalize(Array.isArray(state.quickEnergyPresets)?state.quickEnergyPresets:[])}
 function quickEnergyIcon(key){
  const path=(Object.hasOwn(quickEnergyIcons,key)?quickEnergyIcons[key]:quickEnergyIcons.energy)[1];
@@ -377,13 +373,8 @@ function quickEnergyToggleIcons(i,button){const panel=el('qe-icons-'+i);panel.hi
 function quickEnergyChooseIcon(i,key){if(!Object.hasOwn(quickEnergyIcons,key))return;const form=el('quick-energy-settings');form.elements['icon'+i].value=key;const button=el('qe-icon-'+i),panel=el('qe-icons-'+i);button.innerHTML=quickEnergyIcon(key);button.setAttribute('aria-expanded','false');panel.hidden=true;panel.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.icon===key)))}
 function quickEnergySettings(){
  const rows=quickEnergyPresets();
- modal('快捷能量设置','<form id="quick-energy-settings"><p class="muted">固定最多四项，留空可移除。点击左侧图标可更换。</p>'+Array.from({length:4},(_,i)=>quickEnergyEditRow(rows[i],i)).join('')+'<button class="primary full" type="submit">保存</button><button class="ghost full" type="button" onclick="quickEnergyFillRecent()">从近期记录填充空位</button></form>');
+ modal('快捷能量设置','<form id="quick-energy-settings"><p class="muted">固定最多四项，留空可移除。点击左侧图标可更换。</p>'+Array.from({length:4},(_,i)=>quickEnergyEditRow(rows[i],i)).join('')+'<button class="primary full" type="submit">保存</button></form>');
  el('quick-energy-settings').onsubmit=e=>{e.preventDefault();const f=e.target.elements,items=[],seen=new Set();for(let i=0;i<4;i++){const name=f['name'+i].value.trim(),raw=f['ep'+i].value;if(!name&&!raw)continue;const energy=Number(raw),key=nameSuggestionKey(name);if(!name||!raw.trim()||!Number.isFinite(energy)||Math.abs(energy)>200||seen.has(key)){toast('请填写不重复的活动名称和有效 EP。');return}seen.add(key);items.push({name,energy:epRound(energy),icon:f['icon'+i].value})}const before=JSON.stringify(state);state.quickEnergyPresets=quickEnergyNormalize(items);if(saveStateOrRollback(before))quickAddMenu()};
-}
-function quickEnergyFillRecent(){
- const form=el('quick-energy-settings'),f=form.elements,seen=new Set(Array.from({length:4},(_,i)=>nameSuggestionKey(f['name'+i].value)).filter(Boolean)),rows=quickEnergyRecent().filter(r=>!seen.has(nameSuggestionKey(r.name)));let filled=0;
- for(let i=0;i<4&&rows.length;i++){if(f['name'+i].value.trim()||f['ep'+i].value.trim())continue;const r=rows.shift();f['name'+i].value=r.name;f['ep'+i].value=String(r.energy);quickEnergyChooseIcon(i,r.icon);filled++}
- if(!filled)toast('没有可填充的空位或近期记录。');
 }
 let quickEnergyUndo=null;
 function quickEnergyRecord(index){
