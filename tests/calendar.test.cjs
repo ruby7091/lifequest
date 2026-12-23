@@ -853,7 +853,7 @@ test('life journal uses top-right icon actions without changing shared archives'
  assert.match(html,/\.life-card-edit\{position:absolute;top:1px;right:2px;[^}]*width:44px;height:44px/);
  assert.match(html,/\.life-card-edit \.journal-icon\{width:18px;height:18px/);
  a.run("var e={kind:'personal',id:'sample',title:'随笔',note:'示例',day:date(),tags:[]}");
- assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
+ assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3><div class="life-note-controls"><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
  assert.doesNotMatch(a.run('lifeCard(e)'),/journal-actions/);
  assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-card-edit/);
  assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-card-edit/);
