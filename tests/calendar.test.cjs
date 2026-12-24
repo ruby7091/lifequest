@@ -6703,6 +6703,22 @@ test('task board scheduling preserves occurrence settings and previews midnight 
  a.run("openTaskScheduling('due',true)");html=a.run("el('modal').innerHTML");assert.match(html,/name="start" type="time" value="23:50"/);assert.match(html,/data-schedule-end[^>]*>次日 00:20</);assert.equal(a.run('JSON.stringify(state.tasks)'),before);
 });
 
+test('completion date control stays compact and keeps native date selection and validation',()=>{
+ const a=app();
+ a.run("var d=addPlanDays(date(),-1);state.tasks=[{...quickTaskDraft('健身房',30,'daily'),id:'gym',done:'',energyMode:'manual',energy:-2}];state.log=[];taskCompletionForm('gym')");
+ let html=a.run("el('modal').innerHTML");
+ assert.match(html,/class="completion-date-control"/);
+ assert.match(html,/type="date" name="completionDate" aria-label="完成日期" value="[^"]+" max="[^"]+" required onchange="changeTaskCompletionDate/);
+ assert.ok(html.includes(a.run("date().replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/,'$1年$2月$3日')")));
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/#taskcompletion \.completion-date-control\{[^}]*height:44px;min-height:44px/);
+ assert.match(css,/#taskcompletion \.completion-date-control input\[type=date\]\{[^}]*position:absolute!important[^}]*opacity:0[^}]*height:100%!important/);
+ assert.equal(a.run("changeTaskCompletionDate('gym',{form:{dataset:{completionDay:date()}},value:d})"),true);
+ html=a.run("el('modal').innerHTML");
+ assert.ok(html.includes(a.run("d.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/,'$1年$2月$3日')")));
+ assert.equal(a.run("var dateInput={form:{dataset:{completionDay:d}},value:addPlanDays(date(),1)};changeTaskCompletionDate('gym',dateInput)"),false);
+ assert.equal(a.run('dateInput.value'),a.run('d'));assert.equal(a.run('state.log.length'),0);
+});
 test('historical task completion is selectable from history and settles only on actual date',()=>{
  const a=app();a.run("var d=addPlanDays(date(),-1),s=+new Date(d+'T09:00:00');state.tasks=[{...quickTaskDraft('昨天备课',30),id:'pastwork',done:'',planDay:d,planTime:'',energyMode:'manual',energy:-2}];state.log=[]");
  assert.match(a.run('historyTimeline(d)'),/openHistoryTaskBackfill/);a.run('openHistoryTaskBackfill(d)');assert.match(a.run("el('modal').innerHTML"),/昨天备课/);
