@@ -248,7 +248,7 @@ function journeyOngoingCard(p,defaultId){
 const journeyTypeFilters=[['all','全部'],['complete','完成型'],['cumulative','累计型'],['ongoing','持续型']];
 let journeyTypeFilter='all';
 const journeyViewKey='lifequest-journey-view-v1';
-let journeyViewPreference=null,journeyNourishOnly=false,journeyFootprintSelected='';
+let journeyViewPreference=null,journeyNourishOnly=false,journeyFootprintSelected='',journeyFootprintWeekStart='',journeyFootprintExpanded=false;
 function journeyDisplayMode(){
  if(journeyViewPreference===null){try{journeyViewPreference=localStorage.getItem(journeyViewKey)==='progress'?'progress':'growth'}catch{journeyViewPreference='growth'}}
  return journeyViewPreference;
@@ -267,30 +267,78 @@ function journeySmallIcon(kind){
  const path={growth:'M12 20v-8m0 4C5 16 3 12 3 6c6 0 9 3 9 8m0-2c0-5 4-8 9-8 0 6-3 10-9 10',progress:'M4 5h16M4 12h11M4 19h7',drop:'M12 3C9 8 5 12 5 15a7 7 0 0 0 14 0c0-3-4-7-7-12Z'}[kind];
  return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
 }
-function journeyFootprints(today=date(),projects=state.journeys){
- const start=jord(bweek(today)),end=jord(today),days=Array.from({length:7},(_,i)=>({day:jfrom(start+i),future:start+i>end,projects:[]}));
- for(const p of projects){
+function journeyFootprintSources(today=date(),projects=state.journeys){
+ return projects.map(p=>({p,records:journeyRecords(p).filter(r=>Number.isFinite(jord(r.day))&&r.day>=p.start&&r.day<=today&&(r.minutes>0||r.quantity>0))}));
+}
+function journeyFootprintBounds(today=date(),sources=journeyFootprintSources(today)){
+ const current=bweek(today);let earliest=current;
+ for(const {records} of sources)for(const r of records)if(r.day<earliest)earliest=r.day;
+ return {first:bweek(earliest),current};
+}
+function journeyFootprintWeek(today=date(),bounds=journeyFootprintBounds(today)){
+ const requested=journeyFootprintWeekStart;
+ return requested&&requested<bounds.current?(requested<bounds.first?bounds.first:requested):bounds.current;
+}
+function journeyFootprintStatus(p,row,day,weekMinutes,quantityToDay,today){
+ const amount=row.quantity>0?'+'+jf(row.quantity)+' '+p.unit:'+'+journeyWeekDuration(row.minutes);
+ if(journeyOngoing(p)){
+  if(jord(day)<journeyGoalSince(p))return {status:'advance',value:amount,detail:'有所推进 · 当时目标未保存',historical:'unknown'};
+  const weekly=journeyGoalPeriod(p)==='week',target=journeyGoalMinutes(p),actual=weekly?weekMinutes:row.minutes,met=actual>=target;
+  return {status:met?'done':'partial',value:(weekly?'+'+jf(row.minutes)+' · 周':'')+jf(actual)+' / '+jf(target)+' min',detail:(weekly?'截至当日周目标：':'当日目标：')+jf(actual)+' / '+jf(target)+' 分钟'+(met?' · 已达标':' · 部分达成')};
+ }
+ if(!p.total)return {status:'advance',value:amount,detail:'有所推进 · 尚未设定总量'};
+ // Total and baseline can be edited; old configurations were never stored.
+ const achieved=jround(p.baseline+quantityToDay),currentGoal=jf(achieved)+' / '+jf(p.total)+' '+p.unit;
+ return {status:day===today&&achieved>=p.total?'done':'advance',value:row.quantity>0?'+'+jf(row.quantity)+' · '+currentGoal:amount+' · '+currentGoal,detail:(day===today?'累计进度：':'按当前设置回算：')+currentGoal+(day===today&&achieved>=p.total?' · 已达标':' · 有所推进'),historical:day===today?'':'recalculated'};
+}
+function journeyFootprints(today=date(),projects=state.journeys,week=bweek(today),sources=journeyFootprintSources(today,projects)){
+ const start=jord(bweek(week)),end=jord(today),days=Array.from({length:7},(_,i)=>({day:jfrom(start+i),future:start+i>end,projects:[]}));
+ for(const {p,records} of sources){
   const daily=new Map();
-  for(const r of journeyRecords(p)){
-   const n=jord(r.day);
-   if(!(n>=start&&n<=end)||r.day<p.start||!(r.minutes>0||r.quantity>0))continue;
+  for(const r of records){
    const row=daily.get(r.day)||{id:p.id,name:p.name,unit:p.unit,minutes:0,quantity:0,timeGoal:journeyTimeGoal(p)};
    row.minutes+=Math.max(0,jnum(r.minutes));row.quantity+=Math.max(0,jnum(r.quantity));daily.set(r.day,row);
   }
-  for(const [day,row] of daily)days[jord(day)-start].projects.push(row);
+  let quantityToDay=0,weekMinutes=0;
+  for(const [day,row] of [...daily].sort(([a],[b])=>a.localeCompare(b))){
+   const n=jord(day);if(n>start+6)break;
+   quantityToDay+=row.quantity;
+   if(n<start)continue;
+   if(n>=journeyGoalSince(p))weekMinutes+=row.minutes;
+   days[n-start].projects.push({...row,...journeyFootprintStatus(p,row,day,weekMinutes,quantityToDay,today)});
+  }
  }
  return days;
 }
+function journeyShiftFootprint(direction){
+ if(![-1,0,1].includes(direction))return;
+ const today=date(),bounds=journeyFootprintBounds(today),current=journeyFootprintWeek(today,bounds),target=direction===0?bounds.current:jfrom(jclamp(jord(current)+direction*7,jord(bounds.first),jord(bounds.current)));
+ journeyFootprintWeekStart=target===bounds.current?'':target;journeyFootprintSelected='';journeyFootprintExpanded=false;render();
+}
 function journeySelectFootprint(day){
- if(day===journeyFootprintSelected)journeyFootprintSelected='';
- else if(jord(day)>=jord(bweek(date()))&&day<=date())journeyFootprintSelected=day;
- render();
+ const today=date(),week=journeyFootprintWeek(today),n=jord(day);
+ if(!Number.isFinite(n)||n<jord(week)||n>jord(week)+6||day>today)return;
+ journeyFootprintSelected=day===journeyFootprintSelected?'':day;journeyFootprintExpanded=false;render();
+}
+function journeyToggleFootprintDetails(){journeyFootprintExpanded=!journeyFootprintExpanded;render()}
+function journeyFootprintStatusIcon(status){
+ const mark=status==='done'?'<path d="M8 12l3 3 5-6" stroke-width="1.6"/>':status==='partial'?'<path d="M12 6a6 6 0 0 1 0 12Z" fill="currentColor" stroke="none" opacity=".65"/>':'<path d="M7.5 12H16m-3.5-3.5L16 12l-3.5 3.5"/>';
+ const label={done:'已达标',partial:'部分达成',advance:'有所推进'}[status];
+ return '<svg class="footprint-status-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+label+'"><circle cx="12" cy="12" r="9"/>'+mark+'</svg>';
+}
+function journeyFootprintHistory(id,day){
+ const p=jproject(id);if(!p||!validPlanDay(day)||day>date())return;
+ const rows=journeyRecords(p).filter(r=>r.day===day&&(r.minutes>0||r.quantity>0));
+ modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');
 }
 function journeyFootprintMarkup(){
- const days=journeyFootprints(),selected=days.find(d=>d.day===journeyFootprintSelected&&!d.future);
- const cells=days.map((d,i)=>'<button type="button" class="journey-footprint-day'+(d.projects.length?' has-trace':'')+'" '+(d.future?'disabled ':'')+'aria-pressed="'+(selected===d)+'" '+(d.day===date()?'aria-current="date" ':'')+'aria-label="'+esc(d.day+' · '+(d.future?'尚未到来':d.projects.length?d.projects.length+' 个项目有记录':'暂无旅程记录'))+'" onclick="journeySelectFootprint(\''+d.day+'\')"><small>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]+'</small><span class="journey-footprint-mark">'+(d.projects.length?journeySmallIcon('growth'):'<span aria-hidden="true">·</span>')+'</span></button>').join('');
- const details=selected?'<div class="journey-footprint-detail"><div class="journey-footprint-head"><small>'+esc(selected.day.slice(5).replace('-','月')+'日')+'</small><button type="button" class="ghost" onclick="journeySelectFootprint(\''+selected.day+'\')" aria-label="收起足迹">收起</button></div>'+(selected.projects.length?selected.projects.map(r=>'<div class="journey-footprint-record"><button type="button" class="ghost" onclick="journeyHistory(\''+esc(r.id)+'\',\'week\')">'+esc(r.name)+' <span aria-hidden="true">›</span></button><strong>'+esc(!r.timeGoal&&r.quantity>0?'+'+jf(r.quantity)+' '+r.unit+(r.minutes>0?' · '+journeyWeekDuration(r.minutes):''):'+'+journeyWeekDuration(r.minutes))+'</strong></div>').join(''):'<small class="muted">这一天没有旅程记录</small>')+'</div>':'';
- return '<section class="journey-footprints"><div class="journey-footprint-head"><h2>旅程足迹</h2><small>'+days[0].day.slice(5).replace('-','.')+' — '+days[6].day.slice(5).replace('-','.')+'</small></div><div class="journey-footprint-week">'+cells+'</div>'+details+'</section>';
+ const today=date(),sources=journeyFootprintSources(today),bounds=journeyFootprintBounds(today,sources),week=journeyFootprintWeek(today,bounds);
+ const days=journeyFootprints(today,state.journeys,week,sources),selected=days.find(d=>d.day===journeyFootprintSelected&&!d.future);
+ const cells=days.map((d,i)=>'<button type="button" class="journey-footprint-day'+(d.projects.length?' has-trace':'')+'" '+(d.future?'disabled ':'')+'aria-pressed="'+(selected===d)+'" '+(d.day===today?'aria-current="date" ':'')+'aria-label="'+esc(d.day+' · '+(d.future?'尚未到来':d.projects.length?d.projects.length+' 个项目有记录':'暂无旅程记录'))+'" onclick="journeySelectFootprint(\''+d.day+'\')"><small>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]+'</small><span class="journey-footprint-mark">'+(d.projects.length?journeySmallIcon('growth'):'<span aria-hidden="true">·</span>')+'</span></button>').join('');
+ const details=selected?'<div class="journey-footprint-detail"><div class="journey-footprint-head"><small>'+esc(reportDateText(selected.day))+'</small><small>'+selected.projects.length+' 项推进 · '+selected.projects.filter(r=>r.status==='done').length+' 项达标</small><button type="button" class="ghost footprint-close" onclick="journeySelectFootprint(\''+selected.day+'\')" aria-label="收起足迹">×</button></div>'+(selected.projects.length?selected.projects.slice(0,journeyFootprintExpanded?undefined:3).map(r=>'<button type="button" class="ghost journey-footprint-record footprint-'+r.status+'" onclick="journeyFootprintHistory(\''+esc(r.id)+'\',\''+selected.day+'\')" title="'+esc(r.name+' · '+r.detail)+'" aria-label="'+esc(r.name+' · '+r.detail+' · 查看当日记录')+'">'+journeyFootprintStatusIcon(r.status)+'<span class="footprint-project-name">'+esc(r.name)+'</span><strong>'+esc(r.value)+'</strong></button>').join(''):'<small class="muted">这一天没有旅程记录</small>')+(selected.projects.length>3?'<button type="button" class="ghost footprint-more" aria-expanded="'+journeyFootprintExpanded+'" onclick="journeyToggleFootprintDetails()">'+(journeyFootprintExpanded?'收起':'查看全部 '+selected.projects.length+' 项')+'</button>':'')+(selected.projects.some(r=>r.historical)?'<small class="footprint-history-note">'+(selected.projects.some(r=>r.historical==='unknown')?'旧周期目标未保存，仅显示推进。':'')+(selected.projects.some(r=>r.historical==='recalculated')?'累计进度按当前设置回算。':'')+'</small>':'')+'</div>':'';
+ const label=week===bounds.current?'本周足迹':jord(bounds.current)-jord(week)===7?'上周足迹':'旅程足迹';
+ const fmt=day=>day.slice(5).replace('-','.'),end=days[6].day,range=week.slice(0,4)!==today.slice(0,4)||end.slice(0,4)!==today.slice(0,4)?week+' — '+end:fmt(week)+' — '+fmt(end);
+ return '<section class="journey-footprints" aria-label="旅程足迹"><div class="journey-footprint-head"><h2>'+label+'</h2><div class="footprint-week-nav"><button type="button" class="ghost footprint-week-arrow" aria-label="上一周" '+(week===bounds.first?'disabled ':'')+'onclick="journeyShiftFootprint(-1)">‹</button><button type="button" class="ghost footprint-week-range" aria-label="'+esc(range+' · 返回本周')+'" onclick="journeyShiftFootprint(0)">'+esc(range)+'</button><button type="button" class="ghost footprint-week-arrow" aria-label="下一周" '+(week===bounds.current?'disabled ':'')+'onclick="journeyShiftFootprint(1)">›</button></div></div><div class="journey-footprint-week">'+cells+'</div>'+details+'</section>';
 }
 function journeyProgressData(p){
  if(journeyOngoing(p)){

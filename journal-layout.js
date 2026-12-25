@@ -47,7 +47,7 @@ function focusJournalCard(l){
  const label=has?'编辑想法':'写下想法',edit=typeof l.id==='string'&&/^[a-z0-9]+$/i.test(l.id)?'<button type="button" class="life-card-edit focus-compact-edit" aria-label="'+label+'" title="'+label+'" onclick="focusNoteForm(\''+l.id+'\')">'+journalIcon('pencil')+'</button>':'';
  return journalInlineCard(focusRecordTitle(l),edit,meta,metrics,journalFocusDetail(l),journalInlineTags(l.tags),l.note);
 }
-function journeyWeekRecordCard(p,r,back){
+function journeyWeekRecordCard(p,r,back,backLabel='返回本周记录'){
  const logType=r.sourceType==='task'||r.sourceType==='energy_event'?r.sourceType:r.focusId?'focus':'';
  const logId=r.sourceId||r.focusId;
  const log=logType?state.log.find(l=>l.type===logType&&l.id===logId&&l.date===r.day):null;
@@ -62,7 +62,7 @@ function journeyWeekRecordCard(p,r,back){
  const available=recordTraceExists(ref);
  const summary='<span class="journey-week-record-name"><strong>'+esc(title)+'</strong><small>'+source+(available?'':' · 原记录不可定位')+'</small></span>'+
   '<span class="journey-week-record-values"><strong>'+esc(quantity||duration)+'</strong>'+(quantity&&duration?'<small>'+esc(duration)+'</small>':'')+'</span>';
- const row=available?'<button class="ghost journey-week-record" type="button" aria-label="'+esc('查看原记录 · '+title)+'" onclick="recordTraceInvoke('+recordTraceRegister(()=>recordTraceView(ref),back,'返回本周记录')+')">'+summary+'<span aria-hidden="true">›</span></button>':
+ const row=available?'<button class="ghost journey-week-record" type="button" aria-label="'+esc('查看原记录 · '+title)+'" onclick="recordTraceInvoke('+recordTraceRegister(()=>recordTraceView(ref),back,backLabel)+')">'+summary+'<span aria-hidden="true">›</span></button>':
   '<div class="journey-week-record">'+summary+'</div>';
  return '<article class="journey-week-entry">'+row+journalNote(log?.note||r.note)+'</article>';
 }

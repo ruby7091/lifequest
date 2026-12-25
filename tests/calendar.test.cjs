@@ -6972,7 +6972,7 @@ test('journey footprints group effective live records by local week, without cou
  assert.equal(days.flatMap(x=>x.projects).filter(x=>x.id==='book').length,1);
  assert.ok(days.filter(x=>x.future).every(x=>!x.projects.length));
  assert.doesNotMatch(a.run('journeyView()'),/旅程投入|本月投入/);
- a.run('journeySelectFootprint(m)');assert.match(a.run('journeyView()'),/journey-footprint-detail/);assert.match(a.run('journeyView()'),/\+1 小节 · 20 分钟/);
+ a.run('journeySelectFootprint(m)');assert.match(a.run('journeyView()'),/journey-footprint-detail/);assert.match(a.run('journeyView()'),/\+1 · 3 \/ 10 小节/);
  a.run('journeySelectFootprint(m)');assert.doesNotMatch(a.run('journeyView()'),/journey-footprint-detail/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -6989,4 +6989,22 @@ test('journey progress view uses original goal units, period targets and existin
  a.run("journeyOpenGrowth('book')");html=a.run('journeyView()');assert.match(html,/data-journey-fold="book" data-fold-open="true" open/);
  a.run("journeySetTypeFilter('ongoing')");assert.equal(a.run('journeyNourishOnly'),false);assert.equal((a.run('journeyView()').match(/data-journey-fold="/g)||[]).length,3);
  assert.deepEqual(a.json('state'),before);
+});
+
+test('footprint historical week uses dated totals, distinguishes unknown old targets and leaves future records out',()=>{
+ const a=app();
+ a.run("var d=date(),m=bweek(d),last=jfrom(jord(m)-7),tue=jfrom(jord(last)+1),wed=jfrom(jord(last)+2);state.log=[];state.journeys=[{...journeyDefault('运动'),id:'sport',start:last,goalSince:last,goalType:'ongoing',goalPeriod:'week',goalMinutes:100,records:[{id:'r1',day:last,minutes:35},{id:'r2',day:tue,minutes:30},{id:'r3',day:wed,minutes:40},{id:'r4',day:d,minutes:200}]},{...journeyDefault('日目标'),id:'daily',start:last,goalSince:last,goalType:'ongoing',goalPeriod:'day',goalMinutes:30,records:[{id:'r5',day:last,minutes:20},{id:'r6',day:last,minutes:10},{id:'r7',day:tue,minutes:8}]},{...journeyDefault('旧目标'),id:'old',start:last,goalSince:tue,goalType:'ongoing',goalPeriod:'week',goalMinutes:20,records:[{id:'r8',day:last,minutes:90},{id:'r9',day:tue,minutes:12}]},{...journeyDefault('书'),id:'book',start:last,total:4,baseline:1,records:[{id:'r10',day:last,minutes:30,quantity:1},{id:'r11',day:tue,minutes:20,quantity:1},{id:'r12',day:d,minutes:20,quantity:1}]},{...journeyDefault('累计'),id:'cum',start:last,goalType:'cumulative',unit:'小时',total:2,records:[{id:'r13',day:last,minutes:60},{id:'r14',day:d,minutes:60}]}]");
+ const before=a.json('state'),rows=a.json('journeyFootprints(d,state.journeys,last)');
+ const row=(i,id)=>rows[i].projects.find(r=>r.id===id);
+ assert.equal(row(0,'sport').status,'partial');assert.equal(row(1,'sport').value,'+30 · 周65 / 100 min');assert.equal(row(2,'sport').status,'done');
+ assert.equal(row(0,'daily').status,'done');assert.equal(row(0,'daily').minutes,30);assert.equal(row(1,'daily').status,'partial');
+ assert.equal(row(0,'old').status,'advance');assert.equal(row(0,'old').historical,'unknown');assert.equal(row(1,'old').value,'+12 · 周12 / 20 min');
+ assert.equal(row(0,'book').value,'+1 · 2 / 4 小节');assert.equal(row(0,'book').historical,'recalculated');assert.equal(row(0,'cum').value,'+1 · 1 / 2 小时');
+ assert.ok(rows.every(r=>!r.future));assert.equal(a.run('journeyFootprintBounds(d).first'),a.run('last'));
+ a.run('journeyShiftFootprint(-1);journeySelectFootprint(last)');let html=a.run('journeyView()');
+ assert.match(html,/上周足迹/);assert.equal((html.match(/class="ghost journey-footprint-record footprint-/g)||[]).length,3);assert.match(html,/查看全部 5 项/);assert.match(html,/旧周期目标未保存/);
+ a.run('journeyToggleFootprintDetails()');html=a.run('journeyView()');assert.equal((html.match(/class="ghost journey-footprint-record footprint-/g)||[]).length,5);
+ a.run("journeyFootprintHistory('sport',last)");html=a.run("el('modal').innerHTML");assert.match(html,/35 分钟/);assert.doesNotMatch(html,/200 分钟|40 分钟/);
+ a.run('journeyShiftFootprint(-1)');assert.equal(a.run('journeyFootprintWeek()'),a.run('last'));assert.equal(a.run('journeyFootprintSelected'),'');assert.equal(a.run('journeyFootprintExpanded'),false);
+ a.run('journeyShiftFootprint(0)');assert.equal(a.run('journeyFootprintWeek()'),a.run('m'));assert.match(a.run('journeyView()'),/本周足迹/);assert.deepEqual(a.json('state'),before);
 });
