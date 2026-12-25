@@ -5418,7 +5418,7 @@ test('journey type tabs filter cards without changing aggregate counts, history,
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.journey-fold-all:after\{[^}]*box-shadow:none/);assert.match(css,/\.journey-type-tabs>button\[aria-pressed=true\]/);
 });
 
-test('behavior direction tabs reuse journey styling and filter only the full observation page',()=>{
+test('behavior direction tabs reuse journey styling and filter both observation entry points',()=>{
  const a=app();
  a.run("state.behaviors=[{...bdefault(),id:'observation',name:'观察记录',rules:[brule({from:bweek(),direction:'observe'})]},{...bdefault(),id:'increase',name:'增加行为',rules:[brule({from:bweek(),direction:'increase'})]},{...bdefault(),id:'decrease',name:'减少行为',rules:[brule({from:bweek(),direction:'reduce'}),brule({from:bnext(date()),direction:'increase'})]},{...bdefault(),id:'archived',name:'归档历史',archived:true}];behaviorExpandedId='increase'");
  const before=a.json('state'),ids=html=>[...html.matchAll(/data-behavior-id="([^"]+)"/g)].map(m=>m[1]);
@@ -5428,11 +5428,25 @@ test('behavior direction tabs reuse journey styling and filter only the full obs
  assert.deepEqual(a.json('behaviorTypeFilters'),[['all','全部'],['observe','仅观察'],['increase','希望增加'],['reduce','希望减少']]);
  for(const [type,id] of [['observe','observation'],['increase','increase'],['reduce','decrease']]){
   a.run("behaviorSetTypeFilter('"+type+"')");html=a.run('behaviorView()');assert.deepEqual(ids(html),[id]);assert.match(html,/已归档行为 · 1/);
-  assert.deepEqual(ids(a.run('behaviorCompactList(true)')),['observation','increase','decrease']);assert.doesNotMatch(a.run('behaviorCompactList(true)'),/行为类型筛选/);
+  const embedded=a.run('behaviorCompactList(true)');assert.deepEqual(ids(embedded),[id]);assert.match(embedded,/行为类型筛选/);assert.equal((embedded.match(/行为类型筛选/g)||[]).length,1);
  }
  a.run("behaviorSetTypeFilter('unknown')");assert.equal(a.run('behaviorTypeFilter'),'reduce');
  a.run("behaviorSetTypeFilter('all')");html=a.run('behaviorView()');assert.deepEqual(ids(html),['observation','increase','decrease']);assert.match(html,/data-behavior-id="increase"[^]*?aria-expanded="true"/);assert.deepEqual(a.json('state'),before);
- a.run("state.behaviors=state.behaviors.filter(x=>x.id!=='decrease');behaviorSetTypeFilter('reduce')");html=a.run('behaviorView()');assert.deepEqual(ids(html),[]);assert.match(html,/暂无希望减少的行为/);assert.match(html,/已归档行为 · 1/);
+ a.run("state.behaviors=state.behaviors.filter(x=>x.id!=='decrease');behaviorSetTypeFilter('reduce')");html=a.run('behaviorView()');assert.deepEqual(ids(html),[]);assert.match(html,/暂无希望减少的行为/);assert.match(html,/已归档行为 · 1/);assert.match(a.run('rhythmBehaviorSummary()'),/暂无希望减少的行为/);
+});
+
+test('behavior filters follow actual rhythm and profile navigation, quick entry, archive and restore',()=>{
+ const a=app();a.run("state.behaviors=[{...bdefault(),id:'water',name:'饮水',rules:[brule({from:bweek(),direction:'increase'})]},{...bdefault(),id:'phone',name:'使用手机',rules:[brule({from:bweek(),direction:'reduce'})]},{...bdefault(),id:'note',name:'一般观察',rules:[brule({from:bweek(),direction:'observe'})]}];switchPage('rhythm');rhythmSelectTab('behavior');behaviorSetTypeFilter('increase')");
+ const ids=html=>[...html.matchAll(/data-behavior-id="([^"]+)"/g)].map(m=>m[1]),main=()=>a.run("el('main').innerHTML");
+ assert.match(main(),/id="rhythm-panel-behavior"[^>]*>[^]*?behavior-type-tabs/);assert.deepEqual(ids(main()),['water']);assert.match(main(),/aria-pressed="true" onclick="behaviorSetTypeFilter\('increase'\)"/);
+ a.run("behaviorQuick('water')");assert.deepEqual(ids(main()),['water']);assert.equal(a.run("behaviorById('water').entries.length"),1);
+ a.run("switchPage('profile');openBehaviorFrom('profile')");assert.equal(a.run('page'),'behavior');assert.deepEqual(ids(main()),['water']);assert.match(main(),/返回角色/);
+ a.run("behaviorSetTypeFilter('reduce')");assert.deepEqual(ids(main()),['phone']);
+ const history=a.json("behaviorById('water').entries");a.run("behaviorToggleArchive('phone')");assert.deepEqual(ids(main()),[]);assert.match(main(),/暂无希望减少的行为/);assert.match(main(),/已归档行为 · 1/);
+ a.run("switchPage(behaviorReturnPage);switchPage('rhythm');rhythmSelectTab('behavior');render()");assert.deepEqual(ids(main()),[]);assert.match(main(),/已归档行为 · 1/);assert.match(main(),/aria-pressed="true" onclick="behaviorSetTypeFilter\('reduce'\)"/);
+ a.run("behaviorArchive()");assert.match(a.run("el('modal').innerHTML"),/使用手机/);a.run("behaviorToggleArchive('phone')");assert.deepEqual(ids(main()),['phone']);assert.doesNotMatch(main(),/已归档行为 · 1/);
+ a.run("behaviorSetTypeFilter('all')");assert.deepEqual(ids(main()),['water','phone','note']);assert.deepEqual(a.json("behaviorById('water').entries"),history);
+ a.run("switchPage('profile');openBehaviorFrom('profile')");assert.deepEqual(ids(main()),['water','phone','note']);assert.equal((main().match(/行为类型筛选/g)||[]).length,1);
 });
 
 test('primary page heading cleanup keeps only relevant balances and preserves tools and centered calendar',()=>{
