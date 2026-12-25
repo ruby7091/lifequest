@@ -247,16 +247,81 @@ function journeyOngoingCard(p,defaultId){
 
 const journeyTypeFilters=[['all','全部'],['complete','完成型'],['cumulative','累计型'],['ongoing','持续型']];
 let journeyTypeFilter='all';
+const journeyViewKey='lifequest-journey-view-v1';
+let journeyViewPreference=null,journeyNourishOnly=false,journeyFootprintSelected='';
+function journeyDisplayMode(){
+ if(journeyViewPreference===null){try{journeyViewPreference=localStorage.getItem(journeyViewKey)==='progress'?'progress':'growth'}catch{journeyViewPreference='growth'}}
+ return journeyViewPreference;
+}
+function journeySetDisplayMode(mode){
+ if(!['growth','progress'].includes(mode))return;
+ journeyViewPreference=mode;try{localStorage.setItem(journeyViewKey,mode)}catch{}render();
+}
+function journeyNeedsNourish(p){return !p.paused&&['dry','wilted','dormant'].includes(gardenState(p).health)}
+function journeyToggleNourish(){journeyNourishOnly=!journeyNourishOnly;if(journeyNourishOnly)journeyTypeFilter='all';render()}
+function journeyOpenGrowth(id){
+ const p=jproject(id);if(!p||p.paused||gardenComplete(p))return;
+ journeyFoldPreferences().set(id,true);journeySaveFolds();journeySetDisplayMode('growth');
+}
+function journeySmallIcon(kind){
+ const path={growth:'M12 20v-8m0 4C5 16 3 12 3 6c6 0 9 3 9 8m0-2c0-5 4-8 9-8 0 6-3 10-9 10',progress:'M4 5h16M4 12h11M4 19h7',drop:'M12 3C9 8 5 12 5 15a7 7 0 0 0 14 0c0-3-4-7-7-12Z'}[kind];
+ return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+}
+function journeyFootprints(today=date(),projects=state.journeys){
+ const start=jord(bweek(today)),end=jord(today),days=Array.from({length:7},(_,i)=>({day:jfrom(start+i),future:start+i>end,projects:[]}));
+ for(const p of projects){
+  const daily=new Map();
+  for(const r of journeyRecords(p)){
+   const n=jord(r.day);
+   if(!(n>=start&&n<=end)||r.day<p.start||!(r.minutes>0||r.quantity>0))continue;
+   const row=daily.get(r.day)||{id:p.id,name:p.name,unit:p.unit,minutes:0,quantity:0,timeGoal:journeyTimeGoal(p)};
+   row.minutes+=Math.max(0,jnum(r.minutes));row.quantity+=Math.max(0,jnum(r.quantity));daily.set(r.day,row);
+  }
+  for(const [day,row] of daily)days[jord(day)-start].projects.push(row);
+ }
+ return days;
+}
+function journeySelectFootprint(day){
+ if(day===journeyFootprintSelected)journeyFootprintSelected='';
+ else if(jord(day)>=jord(bweek(date()))&&day<=date())journeyFootprintSelected=day;
+ render();
+}
+function journeyFootprintMarkup(){
+ const days=journeyFootprints(),selected=days.find(d=>d.day===journeyFootprintSelected&&!d.future);
+ const cells=days.map((d,i)=>'<button type="button" class="journey-footprint-day'+(d.projects.length?' has-trace':'')+'" '+(d.future?'disabled ':'')+'aria-pressed="'+(selected===d)+'" '+(d.day===date()?'aria-current="date" ':'')+'aria-label="'+esc(d.day+' · '+(d.future?'尚未到来':d.projects.length?d.projects.length+' 个项目有记录':'暂无旅程记录'))+'" onclick="journeySelectFootprint(\''+d.day+'\')"><small>'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]+'</small><span class="journey-footprint-mark">'+(d.projects.length?journeySmallIcon('growth'):'<span aria-hidden="true">·</span>')+'</span></button>').join('');
+ const details=selected?'<div class="journey-footprint-detail"><div class="journey-footprint-head"><small>'+esc(selected.day.slice(5).replace('-','月')+'日')+'</small><button type="button" class="ghost" onclick="journeySelectFootprint(\''+selected.day+'\')" aria-label="收起足迹">收起</button></div>'+(selected.projects.length?selected.projects.map(r=>'<div class="journey-footprint-record"><button type="button" class="ghost" onclick="journeyHistory(\''+esc(r.id)+'\',\'week\')">'+esc(r.name)+' <span aria-hidden="true">›</span></button><strong>'+esc(!r.timeGoal&&r.quantity>0?'+'+jf(r.quantity)+' '+r.unit+(r.minutes>0?' · '+journeyWeekDuration(r.minutes):''):'+'+journeyWeekDuration(r.minutes))+'</strong></div>').join(''):'<small class="muted">这一天没有旅程记录</small>')+'</div>':'';
+ return '<section class="journey-footprints"><div class="journey-footprint-head"><h2>旅程足迹</h2><small>'+days[0].day.slice(5).replace('-','.')+' — '+days[6].day.slice(5).replace('-','.')+'</small></div><div class="journey-footprint-week">'+cells+'</div>'+details+'</section>';
+}
+function journeyProgressData(p){
+ if(journeyOngoing(p)){
+  const s=journeyPeriodStats(p),remaining=Math.max(0,jround(s.target-s.current.minutes)),label=s.period==='week'?'本周':'今日';
+  return {percent:Math.min(100,s.current.minutes/s.target*100),remaining:remaining?'距离'+label+'目标还差 '+jf(remaining)+' 分钟':label+'目标已达成'};
+ }
+ if(!p.total)return {percent:0,remaining:'等待设置目标总量'};
+ const f=jforecast(p);
+ return {percent:jclamp(f.done/p.total*100,0,100),remaining:f.remaining>0?(journeyGoalType(p)==='cumulative'?'距离累计目标还差 ':'距离结项还剩 ')+jf(f.remaining)+' '+p.unit:'目标已达成'};
+}
+function journeyProgressRow(p){
+ const d=journeyProgressData(p),g=gardenState(p),needs=journeyNeedsNourish(p);
+ return '<button type="button" class="journey-progress-row" data-element="'+p.cat+'" onclick="journeyOpenGrowth(\''+esc(p.id)+'\')" aria-label="'+esc(p.name+' · '+d.remaining+(needs?' · '+g.label:'')+' · 查看成长详情')+'"><span class="journey-progress-row-head"><strong>'+esc(p.name)+'</strong><span>'+jf(d.percent)+'%</span></span><span class="journey-progress-track" role="progressbar" aria-label="项目进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+d.percent+'"><i style="width:'+d.percent+'%"></i></span><span class="journey-progress-meta"><span>'+esc(d.remaining)+'</span>'+(needs?'<span class="journey-attention">'+journeySmallIcon('drop')+esc(g.label)+'</span>':'')+'</span></button>';
+}
+function journeyViewControls(mode,nourishCount,showFold,hasOpen){
+ return '<div class="journey-view-controls"><div class="journey-view-switch" role="group" aria-label="旅程展示视图">'+[['growth','成长'],['progress','进度']].map(([id,label])=>'<button class="ghost" type="button" aria-pressed="'+(id===mode)+'" onclick="journeySetDisplayMode(\''+id+'\')" aria-label="'+label+'视图">'+journeySmallIcon(id)+label+'</button>').join('')+'</div>'+(nourishCount?'<button class="ghost journey-nourish-filter journey-attention" type="button" aria-pressed="'+journeyNourishOnly+'" onclick="journeyToggleNourish()">'+journeySmallIcon('drop')+nourishCount+' 待滋养</button>':'')+(showFold?'<button type="button" class="ghost journey-fold-all" data-journey-fold-all aria-label="'+(hasOpen?'全部折叠':'全部展开')+'" title="'+(hasOpen?'全部折叠':'全部展开')+'" onclick="journeyFoldAll(this)">'+(hasOpen?'全部折叠':'全部展开')+'</button>':'')+'</div>';
+}
+
 function journeySetTypeFilter(type){
- if(!journeyTypeFilters.some(([id])=>id===type)||type===journeyTypeFilter)return;
- journeyTypeFilter=type;render();
+ if(!journeyTypeFilters.some(([id])=>id===type)||type===journeyTypeFilter&&!journeyNourishOnly)return;
+ journeyTypeFilter=type;journeyNourishOnly=false;render();
 }
 function journeyTypeFilterMarkup(){
  return '<div class="journey-type-tabs" role="group" aria-label="旅程类型筛选">'+journeyTypeFilters.map(([id,label])=>'<button type="button" aria-pressed="'+(journeyTypeFilter===id)+'" onclick="journeySetTypeFilter(\''+id+'\')">'+label+'</button>').join('')+'</div>';
 }
 function journeyView(){
- const all=state.journeys,active=all.filter(p=>!p.paused&&!gardenComplete(p)),items=all.filter(p=>journeyTypeFilter==='all'||journeyGoalType(p)===journeyTypeFilter),visibleActive=items.filter(p=>!p.paused&&!gardenComplete(p)),defaultId=journeyDefaultOpen(active),hasOpen=visibleActive.some(p=>journeyFoldOpen(p,defaultId));
- return '<section class="journey-page">'+primaryPageHeading('JOURNEY','我的旅程','<div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex()">生物图鉴 <span>'+state.gardenCollection.length+'/'+gardenVisibleSpecies().length+'</span></button><button type="button" onclick="gardenShop()">种子商店</button></div>','journey-title-row')+journeyReview()+'<div class="journey-heading journey-list-heading"><h2>长期项目</h2><small>'+active.length+' 个进行中</small>'+(active.length>1&&visibleActive.length?'<button type="button" class="ghost journey-fold-all" data-journey-fold-all aria-label="'+(hasOpen?'全部折叠':'全部展开')+'" title="'+(hasOpen?'全部折叠':'全部展开')+'" onclick="journeyFoldAll(this)">'+(hasOpen?'全部折叠':'全部展开')+'</button>':'')+'<button type="button" class="ghost journey-add" onclick="journeyForm()" aria-label="新建旅程" title="新建旅程"><span aria-hidden="true">＋</span></button></div>'+journeyTypeFilterMarkup()+(journeyTypeFilter!=='all'&&!items.length?'<div class="empty journey-type-empty">暂无'+journeyTypeFilters.find(([id])=>id===journeyTypeFilter)[1]+'旅程</div>':gardenSection(items,p=>{
+ const all=state.journeys,active=all.filter(p=>!p.paused&&!gardenComplete(p)),nourishCount=active.filter(journeyNeedsNourish).length,mode=journeyDisplayMode();
+ if(!nourishCount)journeyNourishOnly=false;
+ const items=all.filter(p=>(journeyTypeFilter==='all'||journeyGoalType(p)===journeyTypeFilter)&&(!journeyNourishOnly||journeyNeedsNourish(p))),visibleActive=items.filter(p=>!p.paused&&!gardenComplete(p)),defaultId=journeyDefaultOpen(active),hasOpen=visibleActive.some(p=>journeyFoldOpen(p,defaultId));
+ return '<section class="journey-page">'+primaryPageHeading('JOURNEY','我的旅程','<div class="reward-header-tabs journey-header-tabs"><button type="button" onclick="gardenDex()">生物图鉴 <span>'+state.gardenCollection.length+'/'+gardenVisibleSpecies().length+'</span></button><button type="button" onclick="gardenShop()">种子商店</button></div>','journey-title-row')+journeyFootprintMarkup()+'<div class="journey-heading journey-list-heading"><h2>长期项目</h2><small>'+active.length+' 个进行中</small><button type="button" class="ghost journey-add" onclick="journeyForm()" aria-label="新建旅程" title="新建旅程"><span aria-hidden="true">＋</span></button></div>'+journeyViewControls(mode,nourishCount,mode==='growth'&&active.length>1&&visibleActive.length,hasOpen)+journeyTypeFilterMarkup()+(journeyTypeFilter!=='all'&&!items.length?'<div class="empty journey-type-empty">暂无'+journeyTypeFilters.find(([id])=>id===journeyTypeFilter)[1]+'旅程</div>':gardenSection(items,p=>{
+ if(mode==='progress'&&!p.paused&&!gardenComplete(p))return journeyProgressRow(p);
  if(journeyOngoing(p))return journeyOngoingCard(p,defaultId);
  if(journeyGoalType(p)==='cumulative')return journeyCumulativeCard(p,defaultId);
  let f=jforecast(p),percent=p.total?Math.min(100,f.done/p.total*100):0;
@@ -364,7 +429,6 @@ function journeyHistory(id,scope='all'){
 }
 function journeyEditRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId)return;modal('编辑手动记录','<form id="jedit">'+field('实际分钟','minutes',r.minutes,'number','min="1" max="1440" step="1"')+(journeyTimeGoal(p)?'':field('实际完成量','quantity',r.quantity,'number','min="0" max="'+jround(p.total-jdone(p)+r.quantity)+'" step="0.01"'))+'<label class="field">想法<textarea name="note" rows="5" maxlength="10000" style="width:100%">'+esc(r.note)+'</textarea></label><button class="primary full">保存</button><button class="danger full" type="button" onclick="journeyDeleteRecord(\''+id+'\',\''+rid+'\')">删除手动记录</button></form>');el('jedit').onsubmit=e=>{e.preventDefault();const current=jproject(id),record=current?.records.find(x=>x.id===rid);if(!record||record.focusId)return;let f=new FormData(e.target),q=journeyTimeGoal(current)?0:+f.get('quantity'),minutes=+f.get('minutes');if(!Number.isFinite(q)||q<0||!journeyTimeGoal(current)&&q>current.total-jdone(current)+record.quantity+1e-8||!Number.isInteger(minutes)||minutes<1||minutes>1440)return;const before=JSON.stringify(state);Object.assign(record,{minutes,quantity:q,note:jtxt(f.get('note'),10000)});if(!saveStateOrRollback(before))return;imprintAfterSave('journey',rid,()=>{closeModal();render()},id)}}
 function journeyDeleteRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId||!confirm('删除此手动记录？'))return false;const before=JSON.stringify(state);p.records=p.records.filter(x=>x!==r);if(!saveStateOrRollback(before))return false;closeModal();render();return true}
-function journeyReview(){let n=jord(date()),mon=n-(new Date(n*JDAY).getUTCDay()+6)%7,month=jord(date().slice(0,7)+'-01');function sum(from){let rs=state.journeys.flatMap(p=>journeyRecords(p)).filter(r=>jord(r.day)>=from&&jord(r.day)<=n);return {m:rs.reduce((a,r)=>a+r.minutes,0),n:rs.length}}let w=sum(mon),m=sum(month);return '<div class="journey-heading"><h2>旅程投入</h2></div><div class="journey-review-summary"><div><small>本周投入</small><strong>'+jf(w.m/60)+' <span>h</span></strong><small>'+w.n+' 次记录</small></div><div><small>本月投入</small><strong>'+jf(m.m/60)+' <span>h</span></strong><small>'+m.n+' 次记录</small></div></div>'}
 function journeyFocusPanel(){let t=state.timer,draft=t.noteDraft||'';return '<div class="focus-notes"><details class="focus-note-fold"><summary><span>'+journalIcon('pencil')+' 专注随手记</span><small><span data-focus-note-status>'+(draft?'已有草稿':'选填')+'</span><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg></small></summary><textarea aria-label="专注随手记" rows="3" maxlength="10000" oninput="focusDraft(this.value);this.closest('+"\'details\'"+').querySelector('+"\'[data-focus-note-status]\'"+').textContent=this.value.trim()?'+"\'已有草稿\'"+':'+"\'选填\'"+'" placeholder="记录想法、灵感或下一步行动">'+esc(draft)+'</textarea><small class="focus-note-autosave">自动保存</small></details></div>'}
 function journeyFocusPending(){let pending=state.log.filter(l=>l.type==='focus'&&l.notePending);return (pending.length?'<button class="focus-pending" onclick="focusNoteForm(\''+pending[0].id+'\')">补充最近的专注记录 <span>'+pending.length+' 待填写 ›</span></button>':'')}
 function focusDraft(v){state.timer.noteDraft=jtxt(v,10000);save()}
