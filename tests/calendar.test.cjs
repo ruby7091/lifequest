@@ -3121,11 +3121,11 @@ test('focus studio places collapsible draft below rewards and keeps pending reco
  a.run("focusDraft('保留灵感')");assert.match(a.run('focusView()'),/focus-note-fold">[\s\S]*已有草稿/);assert.match(a.run('focusView()'),/保留灵感/);
 });
 
-test('journey review precedes collapsible active projects; seed summary follows real garden state without revealing mature form',()=>{
+test('journey footprints precede collapsible active projects; seed summary follows real garden state without revealing mature form',()=>{
  const a=app();
  a.run("state.journeys=[{...journeyDefault('First'),id:'first',total:12,baseline:3},{...journeyDefault('Recent'),id:'recent',plant:'phoenix',total:10,baseline:5,records:[{day:date(),minutes:30,quantity:1}]},{...journeyDefault('Rest'),id:'rest',paused:true,total:10},{...journeyDefault('Done'),id:'done',total:10,baseline:10}]");
  const before=a.json('state'),view=a.run('journeyView()');
- for(const [x,y] of [['class="reward-header-tabs journey-header-tabs"','旅程投入'],['旅程投入','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
+ for(const [x,y] of [['class="reward-header-tabs journey-header-tabs"','旅程足迹'],['旅程足迹','长期项目'],['长期项目','data-journey-fold="first"'],['data-journey-fold="recent"','休养中的旅程']])assert.ok(view.indexOf(x)>=0&&view.indexOf(x)<view.indexOf(y));
  assert.match(view,/2 个进行中/);assert.match(view,/data-journey-fold="first" data-fold-open="false"/);assert.match(view,/data-journey-fold="recent" data-fold-open="true" open/);
  const summaries=[...view.matchAll(/<summary class="journey-fold-summary">[\s\S]*?<\/summary>/g)].map(x=>x[0]);assert.equal(summaries.length,2);
  assert.match(summaries[0],/向日葵 · <strong>展叶<\/strong>/);assert.match(summaries[1],/不死鸟 · <strong>成形<\/strong>/);assert.doesNotMatch(summaries[1],/生机盎然|状态稳定/);assert.doesNotMatch(summaries.join(''),/🌻|🐦‍🔥/);
@@ -6961,4 +6961,32 @@ test('manual keyword storage supports all written source kinds, explicit empty, 
  assert.equal(a.run("imprintSaveRecord(recordTraceRef('task','task1'),[])"),true);
  assert.equal(a.run("imprintData('month').current.byTerm.get('主题').length"),6);
  assert.equal(a.run("imprintData('month').current.byTerm.has('平静')"),false);
+});
+
+test('journey footprints group effective live records by local week, without counting baseline, zero or future records',()=>{
+ const a=app();
+ a.run("var d=date(),m=bweek(d),future=jfrom(jord(d)+1);state.journeys=[{...journeyDefault('教材'),id:'book',start:m,total:10,baseline:2,records:[{id:'r1',day:m,minutes:0,quantity:1},{id:'r2',day:m,minutes:20,quantity:0},{id:'r3',day:d,minutes:0,quantity:0},{id:'r4',day:future,minutes:99,quantity:2}]},{...journeyDefault('运动'),id:'sport',start:m,goalType:'ongoing',goalPeriod:'week',goalMinutes:150}];state.log=[{id:'sportrecord',date:d,type:'task',minutes:41,linkedJourneyId:'sport',linkedJourneyMode:'minute'}]");
+ const before=a.json('state'),days=a.json('journeyFootprints()');
+ assert.equal(days.length,7);assert.equal(days[0].projects[0].quantity,1);assert.equal(days[0].projects[0].minutes,20);
+ assert.equal(days.flatMap(x=>x.projects).find(x=>x.id==='sport').minutes,41);
+ assert.equal(days.flatMap(x=>x.projects).filter(x=>x.id==='book').length,1);
+ assert.ok(days.filter(x=>x.future).every(x=>!x.projects.length));
+ assert.doesNotMatch(a.run('journeyView()'),/旅程投入|本月投入/);
+ a.run('journeySelectFootprint(m)');assert.match(a.run('journeyView()'),/journey-footprint-detail/);assert.match(a.run('journeyView()'),/\+1 小节 · 20 分钟/);
+ a.run('journeySelectFootprint(m)');assert.doesNotMatch(a.run('journeyView()'),/journey-footprint-detail/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('journey progress view uses original goal units, period targets and existing nurture state without updating project data',()=>{
+ const a=app();
+ a.run("var d=date(),start=jfrom(jord(d)-30);state.journeys=[{...journeyDefault('教材'),id:'book',start,gardenSince:start,total:8,baseline:6.1},{...journeyDefault('累计阅读'),id:'read',start,goalType:'cumulative',unit:'小时',total:10,records:[{id:'r1',day:d,minutes:120,quantity:0}]},{...journeyDefault('运动'),id:'sport',start,goalType:'ongoing',goalPeriod:'week',goalMinutes:150,records:[{id:'r2',day:d,minutes:109,quantity:0}]},{...journeyDefault('积累'),id:'daily',start,goalType:'ongoing',goalPeriod:'day',goalMinutes:30,records:[{id:'r3',day:d,minutes:23,quantity:0}]},{...journeyDefault('达成'),id:'met',start,goalType:'ongoing',goalPeriod:'day',goalMinutes:30,records:[{id:'r4',day:d,minutes:31,quantity:0}]},{...journeyDefault('休养'),id:'rest',start,gardenSince:start,total:10,paused:true}];state.log=[]");
+ const before=a.json('state');assert.equal(a.run('journeyDisplayMode()'),'growth');
+ a.run("journeySetDisplayMode('progress')");let html=a.run('journeyView()');
+ for(const label of ['距离结项还剩 1.9 小节','距离累计目标还差 8 小时','距离本周目标还差 41 分钟','距离今日目标还差 7 分钟','今日目标已达成','1 待滋养'])assert.ok(html.includes(label),label);
+ assert.equal((html.match(/class="journey-progress-row"/g)||[]).length,5);
+ a.run('journeyViewPreference=null');assert.equal(a.run('journeyDisplayMode()'),'progress');
+ a.run('journeyToggleNourish()');html=a.run('journeyView()');assert.equal((html.match(/class="journey-progress-row"/g)||[]).length,1);assert.match(html,/教材/);assert.doesNotMatch(html,/休养中的旅程/);
+ a.run("journeyOpenGrowth('book')");html=a.run('journeyView()');assert.match(html,/data-journey-fold="book" data-fold-open="true" open/);
+ a.run("journeySetTypeFilter('ongoing')");assert.equal(a.run('journeyNourishOnly'),false);assert.equal((a.run('journeyView()').match(/data-journey-fold="/g)||[]).length,3);
+ assert.deepEqual(a.json('state'),before);
 });
