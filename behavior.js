@@ -96,6 +96,15 @@ function behaviorActiveRule(b){return behaviorRule(b)||b.rules[b.rules.length-1]
 
 const behaviorColors={increase:'#527A62',reduce:'#B76B70',observe:'#615D55'};
 let behaviorExpandedId='';
+const behaviorTypeFilters=[['all','全部'],...behaviorDirs];
+let behaviorTypeFilter='all';
+function behaviorSetTypeFilter(type){
+ if(!behaviorTypeFilters.some(([id])=>id===type)||type===behaviorTypeFilter)return;
+ behaviorTypeFilter=type;render();
+}
+function behaviorTypeFilterMarkup(){
+ return '<div class="journey-type-tabs behavior-type-tabs" role="group" aria-label="行为类型筛选">'+behaviorTypeFilters.map(([id,label])=>'<button type="button" aria-pressed="'+(behaviorTypeFilter===id)+'" onclick="behaviorSetTypeFilter(\''+id+'\')">'+label+'</button>').join('')+'</div>';
+}
 function behaviorWeeklySeries(b,today=date(),entries=blEntries(b,undefined,today)){
  let w=jord(bweek(today)),r=behaviorActiveRule(b);
  return [2,1,0].map((offset)=>{let from=jfrom(w-offset*7),to=offset?jfrom(w-offset*7+6):today,rows=entries.filter(e=>e.day>=from&&e.day<=to),review=behaviorReview(b,from),value=behaviorSum(b,from,to,r.metric,rows);return {from,to,value:rows.length||review&&review.status!=='skipped'?value:null,current:offset===0,confirmed:!!review&&review.status!=='skipped'}});
@@ -130,10 +139,11 @@ function behaviorArchive(){
  modal('已归档行为','<div class="behavior-archive-list">'+(rows||'<p class="muted">暂无归档行为。</p>')+'</div><button type="button" class="ghost full" onclick="closeModal()">关闭</button>','journal-sheet');
 }
 function behaviorCompactList(embedded=false,standalone=false){
- const active=state.behaviors.filter(b=>!b.archived),archived=state.behaviors.filter(b=>b.archived),hasDaily=active.some(b=>behaviorDailyReference(b)!==null);
- return (standalone?'':'<div class="behavior-compact-heading"><h2>行为观察</h2><button type="button" class="ghost" onclick="behaviorForm()">新建行为</button></div>')+(embedded?'':'<div class="behavior-compact-label"><small>'+(hasDaily?'记录':'本周记录')+'</small><small>近三周趋势</small><span></span></div>')+'<div class="behavior-compact-list">'+(active.map(b=>behaviorCard(b,embedded||hasDaily)).join('')||'<div class="empty">还没有观察行为。</div>')+'</div><div class="behavior-archive-footer"><button type="button" class="ghost behavior-archive-link" onclick="behaviorArchive()">已归档行为'+(archived.length?' · '+archived.length:'')+' <span aria-hidden="true">›</span></button></div>';
+ const active=state.behaviors.filter(b=>!b.archived),archived=state.behaviors.filter(b=>b.archived),visible=standalone&&behaviorTypeFilter!=='all'?active.filter(b=>behaviorActiveRule(b).direction===behaviorTypeFilter):active,hasDaily=active.some(b=>behaviorDailyReference(b)!==null);
+ const empty=standalone&&behaviorTypeFilter!=='all'&&active.length?'暂无'+behaviorTypeFilters.find(([id])=>id===behaviorTypeFilter)[1]+'的行为。':'还没有观察行为。';
+ return (standalone?'':'<div class="behavior-compact-heading"><h2>行为观察</h2><button type="button" class="ghost" onclick="behaviorForm()">新建行为</button></div>')+(embedded?'':'<div class="behavior-compact-label"><small>'+(hasDaily?'记录':'本周记录')+'</small><small>近三周趋势</small><span></span></div>')+'<div class="behavior-compact-list">'+(visible.map(b=>behaviorCard(b,embedded||hasDaily)).join('')||'<div class="empty">'+empty+'</div>')+'</div><div class="behavior-archive-footer"><button type="button" class="ghost behavior-archive-link" onclick="behaviorArchive()">已归档行为'+(archived.length?' · '+archived.length:'')+' <span aria-hidden="true">›</span></button></div>';
 }
-function behaviorView(){return '<section class="behavior-page"><div class="behavior-page-top"><div class="subtle">BEHAVIOR TRACKER</div><button type="button" class="ghost" onclick="switchPage(behaviorReturnPage)">‹ 返回'+(behaviorReturnPage==='profile'?'角色':'节律')+'</button></div><div class="behavior-page-heading"><h1>行为观察</h1><button type="button" class="ghost" onclick="behaviorForm()">＋ 新建行为</button></div>'+behaviorCompactList(false,true)+'</section>'}
+function behaviorView(){return '<section class="behavior-page"><div class="behavior-page-top"><div class="subtle">BEHAVIOR TRACKER</div><button type="button" class="ghost" onclick="switchPage(behaviorReturnPage)">‹ 返回'+(behaviorReturnPage==='profile'?'角色':'节律')+'</button></div><div class="behavior-page-heading"><h1>行为观察</h1><button type="button" class="ghost" onclick="behaviorForm()">＋ 新建行为</button></div>'+behaviorTypeFilterMarkup()+behaviorCompactList(false,true)+'</section>'}
 function behaviorAnalysisTabs(id,tab,trendDays=7,associationDays=30){
  trendDays=trendDays===30?30:7;associationDays=[30,60,90].includes(associationDays)?associationDays:30;
  const call=(key,target)=>key==='trend'?"behaviorHistory('"+target+"',"+trendDays+",'trend',"+associationDays+")":"behaviorAssociationReport('"+target+"',"+associationDays+","+trendDays+")";
