@@ -7398,6 +7398,8 @@ test('project session secondary action remains available, requires only outstand
  a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),done:'',subtaskIds:['word'],planInbox:true},t={id:'word',...quickTaskDraft('词法',30),energyMode:'auto',done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:30,cat:t.cat,text:'词法',coins:0,xp:0}];save();taskCompletionForm(t.id)");
  const html=a.run("el('modal').innerHTML");
  assert.match(html,/class="full project-session-action" id="endProjectSession"/);
+ assert.match(html,/class="muted project-session-hint">保留本次投入与感受，不结算任务奖励。/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#taskcompletion \.project-session-action\{margin-top:10px;/);assert.match(css,/#taskcompletion \.project-session-hint\{display:block;margin:8px 0 0;text-align:center;/);
  assert.match(html,/onclick="closeModal\(\)">撤销完成/);
  a.run("var f=el('taskcompletion');f.dataset={taskId:t.id,completionDay:d,energyChoice:'unselected'};f.elements={minutes:{value:'30'},note:{value:'本次感受'}};var before=JSON.stringify(state)");
  assert.equal(a.run("projectSessionFeedbackState(t,d,'unselected').ready"),false);
