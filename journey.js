@@ -329,7 +329,7 @@ function journeyFootprintStatusIcon(status){
 function journeyFootprintHistory(id,day){
  const p=jproject(id);if(!p||!validPlanDay(day)||day>date())return;
  const rows=journeyRecords(p).filter(r=>r.day===day&&(r.minutes>0||r.quantity>0));
- modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journey-history-sheet');
+ modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');
 }
 function journeyFootprintMarkup(){
  const today=date(),sources=journeyFootprintSources(today),bounds=journeyFootprintBounds(today,sources),week=journeyFootprintWeek(today,bounds);
@@ -481,9 +481,9 @@ function journeyHistory(id,scope='all'){
  const empty=rows.length?'':'<p class="journal-empty">'+(weekly?'本周暂无记录。':'暂无投入记录。')+'</p>';
  modal(p.name+(weekly?' · 本周记录':' · 投入记录'),
   reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+range+totals+overview+journeyLinkedTaskMarkup(p)+
-  '<div class="journal-list">'+journalGroups(rows,r=>r.day,r=>weekly?journeyWeekRecordCard(p,r,back):journeyJournalCard(p,r))+'</div>'+empty+
+  '<div class="journal-list'+(weekly?' journey-record-week':'')+'">'+journalGroups(rows,r=>r.day,r=>weekly?journeyWeekRecordCard(p,r,back):journeyJournalCard(p,r))+'</div>'+empty+
   (weekly?'':'<p class="journal-empty">历史进度可以修订；修订不会重新结算奖励。</p>')+
-  '<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');
+  '<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journey-history-sheet');
 }
 function journeyEditRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId)return;modal('编辑手动记录','<form id="jedit">'+field('实际分钟','minutes',r.minutes,'number','min="1" max="1440" step="1"')+(journeyTimeGoal(p)?'':field('实际完成量','quantity',r.quantity,'number','min="0" max="'+jround(p.total-jdone(p)+r.quantity)+'" step="0.01"'))+'<label class="field">想法<textarea name="note" rows="5" maxlength="10000" style="width:100%">'+esc(r.note)+'</textarea></label>'+editActionBar('journeyDeleteRecord(\''+id+'\',\''+rid+'\')','删除手动记录')+'</form>');el('jedit').onsubmit=e=>{e.preventDefault();const current=jproject(id),record=current?.records.find(x=>x.id===rid);if(!record||record.focusId)return;let f=new FormData(e.target),q=journeyTimeGoal(current)?0:+f.get('quantity'),minutes=+f.get('minutes');if(!Number.isFinite(q)||q<0||!journeyTimeGoal(current)&&q>current.total-jdone(current)+record.quantity+1e-8||!Number.isInteger(minutes)||minutes<1||minutes>1440)return;const before=JSON.stringify(state);Object.assign(record,{minutes,quantity:q,note:jtxt(f.get('note'),10000)});if(!saveStateOrRollback(before))return;imprintAfterSave('journey',rid,()=>{closeModal();render()},id)}}
 function journeyDeleteRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId||!confirm('删除此手动记录？'))return false;const before=JSON.stringify(state);p.records=p.records.filter(x=>x!==r);if(!saveStateOrRollback(before))return false;closeModal();render();return true}

@@ -1542,18 +1542,28 @@ button.focus-active-tag{display:inline-flex;align-items:center;gap:5px;max-width
 .journey-week-totals small,.journey-week-record small{display:block;color:var(--muted);font-size:12px}
 .journey-week-entry{border-bottom:1px solid var(--line)}
 .journey-week-entry:last-child{border-bottom:0}
-.journey-week-entry .journey-week-record{display:flex;align-items:center;gap:8px;min-height:44px;width:100%;margin:0;padding:5px 2px;font-weight:400;line-height:1.4;background:transparent;border:0;border-radius:0;box-shadow:none;text-align:left;color:var(--ink)}
-.journey-week-record-name{flex:1;min-width:0;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 7px}
-.journey-week-record-values{text-align:right;max-width:48%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.journey-week-record strong{font-weight:500}
-.journey-week-record small{font-weight:400}
-.journey-history-sheet>.flex:first-child{margin-bottom:8px}
-.journey-history-sheet .report-periods{margin-bottom:6px}
-.journey-history-sheet .report-date-range{margin:4px 0 7px}
-.journey-history-sheet .journey-week-totals{margin:5px 0 8px;padding:7px 10px}
-.journey-history-sheet .journey-linked-tasks{padding-top:5px}
-.journey-history-sheet .journal-list{gap:9px}
-.journey-history-sheet .journal-group{gap:3px}
+.journey-week-entry .journey-week-record{display:flex;align-items:center;gap:8px;min-height:52px;width:100%;margin:0;padding:8px 2px;background:transparent;border:0;border-radius:0;box-shadow:none;text-align:left;color:var(--ink)}
+.journey-week-record-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.journey-week-record-values{text-align:right;max-width:48%;overflow-wrap:anywhere}
+.journey-history-sheet .journey-week-record strong{font-weight:500}
+.journey-history-sheet .journey-week-record small{font-weight:400}
+.sheet.journey-history-sheet{padding-top:14px}
+.journey-history-sheet>.flex:first-child{margin-bottom:5px}
+.journey-history-sheet .report-periods{margin:2px 0 5px}
+.journey-history-sheet .report-periods button{min-height:36px;padding:4px 2px}
+.journey-history-sheet .report-date-range{margin:3px 0 5px}
+.journey-history-sheet .journey-week-totals{margin:4px 0 6px;padding:6px 9px}
+.journey-history-sheet .journey-linked-tasks{padding-top:2px}
+.journey-history-sheet .journey-linked-tasks>summary{min-height:32px;line-height:32px}
+.journey-history-sheet .journal-list{gap:8px}
+.journey-history-sheet .journal-group{gap:5px}
+.journey-history-sheet .journey-record-week .journal-group{gap:0}
+.journey-history-sheet .journey-record-week .journal-day{padding:3px 0 2px}
+.journey-history-sheet .journey-week-entry .journey-week-record{min-height:44px;padding:3px 0;gap:6px;font-size:14px;font-weight:400;line-height:1.35}
+.journey-history-sheet .journey-week-record-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 6px}
+.journey-history-sheet .journey-week-record-values{flex:none;white-space:nowrap;max-width:50%;font-variant-numeric:tabular-nums}
+.journey-history-sheet .journey-week-record-values strong,.journey-history-sheet .journey-week-record-values small{white-space:normal}
+.journey-history-sheet .journey-week-entry .journal-note{margin:0 0 5px}
 .journey-history-sheet .journal-card{padding:8px 10px 4px;gap:5px}
 .journey-history-sheet .journal-card h3{font-weight:500}
 .journey-week-record>span[aria-hidden]{color:var(--muted)}
