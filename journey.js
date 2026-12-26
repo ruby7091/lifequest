@@ -329,7 +329,7 @@ function journeyFootprintStatusIcon(status){
 function journeyFootprintHistory(id,day){
  const p=jproject(id);if(!p||!validPlanDay(day)||day>date())return;
  const rows=journeyRecords(p).filter(r=>r.day===day&&(r.minutes>0||r.quantity>0));
- modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');
+ modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journey-history-sheet');
 }
 function journeyFootprintMarkup(){
  const today=date(),sources=journeyFootprintSources(today),bounds=journeyFootprintBounds(today,sources),week=journeyFootprintWeek(today,bounds);
