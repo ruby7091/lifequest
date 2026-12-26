@@ -7392,3 +7392,40 @@ test('journey goal lock note is separate from the three-option picker',()=>{
  assert.equal((html.match(/name="goalType"/g)||[]).length,3);
  assert.doesNotMatch(a.run("journeyGoalChoice({goalType:'ongoing'},false)"),/journey-goal-lock-note/);
 });
+
+test('project session secondary action remains available, requires only outstanding feedback and preserves the cancel action',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),done:'',subtaskIds:['word'],planInbox:true},t={id:'word',...quickTaskDraft('词法',30),energyMode:'auto',done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:30,cat:t.cat,text:'词法',coins:0,xp:0}];save();taskCompletionForm(t.id)");
+ const html=a.run("el('modal').innerHTML");
+ assert.match(html,/class="full project-session-action" id="endProjectSession"/);
+ assert.match(html,/onclick="closeModal\(\)">撤销完成/);
+ a.run("var f=el('taskcompletion');f.dataset={taskId:t.id,completionDay:d,energyChoice:'unselected'};f.elements={minutes:{value:'30'},note:{value:'本次感受'}};var before=JSON.stringify(state)");
+ assert.equal(a.run("projectSessionFeedbackState(t,d,'unselected').ready"),false);
+ a.run("completionUpdate(t.id)");
+ assert.equal(a.run("el('endProjectSession').disabled"),false);
+ assert.equal(a.run("el('endProjectSession').textContent"),'结束本次');
+ assert.equal(a.run("endProjectTaskSessionFromForm(t.id,d)"),false);
+ assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
+ a.run("t.completionDraft={completionDay:d,energy:-3,energyModel:1,energyFeedbackLevel:-2};f.dataset.energyChoice='restored';save()");
+ assert.equal(a.run("projectSessionFeedbackState(t,d,'restored').ready"),true);
+ assert.equal(a.run("projectSessionFeedbackState(t,d,'restored').energy"),a.run("completionFeelingEnergy(-2,30)"));
+ assert.equal(a.run("endProjectTaskSessionFromForm(t.id,d)"),true);
+ assert.equal(a.run("state.log[0].energy"),a.run("completionFeelingEnergy(-2,30)"));
+ assert.equal(a.run("state.log[0].note"),'本次感受');
+ assert.equal(a.run("t.done"),'');
+ assert.equal(a.run("projectTaskSessionCanEnd(t,d)"),false);
+});
+
+test('project session with existing recorded energy needs no repeated feedback and changes no energy or reward',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),done:'',subtaskIds:['word'],planInbox:true},t={id:'word',...quickTaskDraft('词法',30),energyMode:'auto',done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:30,cat:t.cat,text:'词法',coins:2,xp:1,energy:-2,energyModel:1,energyFeedbackLevel:-2,note:'原有感受'}];save();var f=el('taskcompletion');f.dataset={energyChoice:'unselected'};f.elements={note:{value:'补充'}};var before=JSON.stringify([state.xp,state.coins,state.completions])");
+ assert.deepEqual(a.json("projectSessionFeedbackState(t,d,'unselected')"),{minutes:0,mode:null,ready:true,energy:0});
+ assert.equal(a.run("endProjectTaskSessionFromForm(t.id,d)"),true);
+ assert.equal(a.run("state.log[0].energy"),-2);
+ assert.equal(a.run("state.log[0].note"),'原有感受\n\n补充');
+ assert.equal(a.run("JSON.stringify([state.xp,state.coins,state.completions])"),a.run("before"));
+ assert.equal(a.run("state.log[0].taskSessionEnded"),true);
+ assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),30);
+ assert.equal(a.run("taskCompletionEnergyResult(t,30,'unselected',{},d).energySource"),'settled');
+ assert.equal(a.run("endProjectTaskSessionFromForm(t.id,d)"),false);
+});

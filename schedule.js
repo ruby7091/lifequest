@@ -567,12 +567,19 @@ function projectSessionEnergyCredit(id,day){
  return state.log.reduce((n,l)=>n+(l.type==='focus'&&l.taskId===id&&l.date===day&&feedback.has(l.taskSessionFeedbackId)&&Number.isInteger(l.minutes)&&l.minutes>0?l.minutes:0),0);
 }
 function projectHasSessionFeedback(id){return state.log.some(l=>l.type==='focus'&&l.taskId===id&&l.taskSessionFeedbackId===l.id&&Number.isFinite(l.energy))}
+// An already settled visit needs no second feeling; restore explicit feedback levels only.
+function projectSessionFeedbackState(t,day,mode){
+ const minutes=projectSessionFocus(t,day).filter(l=>!Number.isFinite(l.energy)).reduce((n,l)=>n+l.minutes,0),draft=taskCompletionDayDraft(t,day);
+ const explicit=v=>completionFeelings.some(([level])=>String(level)===String(v));
+ const resolved=t.energyMode==='manual'?'fixed':explicit(mode)?String(mode):mode==='restored'&&Number.isFinite(draft.energy)&&draft.energyModel===1&&explicit(draft.energyFeedbackLevel)?String(draft.energyFeedbackLevel):null;
+ return {minutes,mode:resolved,ready:minutes===0||resolved!==null,energy:minutes>0&&resolved!==null?completionEnergyResult(t,minutes,resolved).energy:0};
+}
 function endProjectTaskSessionFromForm(id,day){
  const t=state.tasks.find(x=>x.id===id),f=el('taskcompletion');
  if(!projectTaskSessionCanEnd(t,day)||!f?.elements)return false;
- const mode=f.dataset.energyChoice;
- if(t.energyMode!=='manual'&&!completionFeelings.some(([v])=>String(v)===String(mode))){toast('请选择本次实际能量感受。');return false}
- return endProjectTaskSession(id,day,{mode,note:f.elements.note?.value||''});
+ const feedback=projectSessionFeedbackState(t,day,f.dataset.energyChoice);
+ if(!feedback.ready){toast('请选择本次实际能量感受。');return false}
+ return endProjectTaskSession(id,day,{mode:feedback.mode,note:f.elements.note?.value||''});
 }
 function endProjectTaskSession(id,day=date(),feedback=null){
  const t=state.tasks.find(x=>x.id===id);
@@ -580,13 +587,16 @@ function endProjectTaskSession(id,day=date(),feedback=null){
  const before=JSON.stringify(state),draft=taskCompletionDayDraft(t,day),records=projectSessionFocus(t,day);
  let feedbackRecord=null;
  if(feedback){
-  if(t.energyMode!=='manual'&&!completionFeelings.some(([v])=>String(v)===String(feedback.mode)))return false;
+  const selection=projectSessionFeedbackState(t,day,feedback.mode);
+  if(!selection.ready)return false;
   const unsettled=records.filter(l=>!Number.isFinite(l.energy));
+  // Existing energy on a linked focus visit is settled too; credit it without changing the sample.
+  for(const l of records)if(Number.isFinite(l.energy)&&!l.taskSessionFeedbackId){l.taskSessionFeedbackId=l.id;l.taskSessionFeedbackMinutes=l.minutes}
   const latest=rows=>rows.slice().sort((a,b)=>(b.sessionEndedAt??b.time??0)-(a.sessionEndedAt??a.time??0))[0];
   feedbackRecord=latest(unsettled.length?unsettled:records);
   const minutes=unsettled.reduce((n,l)=>n+l.minutes,0);
   if(minutes>0){
-   const result=completionEnergyResult(t,minutes,feedback.mode);
+   const result=completionEnergyResult(t,minutes,selection.mode);
    Object.assign(feedbackRecord,{energy:result.energy,taskSessionFeedbackId:feedbackRecord.id,taskSessionFeedbackMinutes:minutes,...(result.energyModel===1?{energyModel:1,energyFeedbackLevel:result.energyFeedbackLevel}:{})});
    for(const l of unsettled)l.taskSessionFeedbackId=feedbackRecord.id;
    if(!state.rhythm.days[day])state.rhythm.days[day]=dayRecord();
