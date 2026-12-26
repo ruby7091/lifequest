@@ -4526,12 +4526,14 @@ test('behavior association sources keep the selected ranges and validate linked 
 test('living energy everyday evidence opens the original and returns to the same review metric',()=>{
  const a=app();
  a.run("var day=date();state.log=[1,2,3].map(i=>({id:'event'+i,type:'energy_event',date:day,text:'散步',energy:2+i}));periodReview('month','xp','overview')");
- let h=a.run("el('modal').innerHTML");const action=Number(h.match(/recordTraceInvoke\((\d+)\)">查看依据记录/)[1]);
+ let h=a.run("el('modal').innerHTML");const detail=Number(h.match(/class="living-observation living-observation-visual living-observation-entry" aria-label="能量节律[^"]*" onclick="recordTraceInvoke\((\d+)\)"/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+detail+')'),true);h=a.run("el('modal').innerHTML");assert.match(h,/living-observation-detail/);
+ const action=Number(h.match(/recordTraceInvoke\((\d+)\)">查看依据记录/)[1]);
  assert.equal(a.run('recordTraceInvoke('+action+')'),true);
  h=a.run("el('modal').innerHTML");assert.equal((h.match(/查看原记录/g)||[]).length,3);
  const original=Number(h.match(/recordTraceInvoke\((\d+)\)">查看原记录/)[1]);
  assert.equal(a.run('recordTraceInvoke('+original+')'),true);assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);
- a.run('closeModal();closeModal()');h=a.run("el('modal').innerHTML");assert.match(h,/生活发现/);assert.match(h,/periodReview\('month','xp','effort'\)/);
+ a.run('closeModal();closeModal();closeModal()');h=a.run("el('modal').innerHTML");assert.match(h,/生活发现/);assert.match(h,/periodReview\('month','xp','effort'\)/);
 });
 test('imprint original save returns to a historical term with updated matches',()=>{
  const a=app();
@@ -7066,7 +7068,7 @@ test('journey review shows totals first and visualizes comparable living facts w
  const h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");
  assert.match(h,/living-structure-tile" data-element="0"/);assert.match(h,/−90 <small>min/);assert.match(h,/\+80 <small>min/);
  assert.match(h,/living-frequency-bars/);assert.match(h,/width:14\.285714285714285%/);assert.match(h,/width:28\.57142857142857%/);
- assert.match(h,/<details class="living-observation living-observation-visual"><summary/);assert.match(h,/living-observation-evidence/);assert.match(h,/阅读&lt;随记&gt;/);assert.doesNotMatch(h,/阅读<随记>/);
+ assert.match(h,/<section class="living-observation living-observation-visual living-structure-panel">/);assert.doesNotMatch(h,/living-observation-evidence|<details class="living-observation/);assert.match(h,/<button type="button" class="living-structure-tile"/);assert.match(h,/阅读&lt;随记&gt;/);assert.doesNotMatch(h,/阅读<随记>/);
  a.run("periodReview('week')");const actual=a.run("el('modal').innerHTML");assert.ok(actual.indexOf('review-summary-card')<actual.indexOf('七境投入'));
  assert.deepEqual(a.json('state'),before);
 });
@@ -7096,4 +7098,21 @@ test('all seasonal primary buttons restore the original deep colors with white t
   assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],'#ffffff');
   assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:#ffffff'));
  }
+});
+
+test('living element cards open filtered detail and evidence, preserving selected review period and metric on return',()=>{
+ const a=app();
+ a.run("var r=reviewData('lastweek');state.log=[];state.journeys=[];state.behaviors=[];for(const [i,d,m,c,n] of [[1,r.previous.from,540,0,'小班理'],[2,r.p.from,360,0,'小班理'],[3,r.previous.from,12,3,'八段锦'],[4,r.p.from,93,3,'八段锦'],[5,r.previous.from,47,3,'健身房'],[6,r.p.from,45,3,'健身房']])state.log.push({type:'task',id:'liv'+i,date:d,text:n,minutes:m,cat:c});periodReview('lastweek','xp','overview')");
+ const state=a.json('state');
+ const html=()=>a.run("el('modal').innerHTML");
+ const click=rx=>{const m=html().match(rx);assert.ok(m,rx);assert.equal(a.run('recordTraceInvoke('+Number(m[1])+')'),true)};
+ const gold=/data-element="0" aria-label="[^"]+" onclick="recordTraceInvoke\((\d+)\)"/,fire=/data-element="3" aria-label="[^"]+" onclick="recordTraceInvoke\((\d+)\)"/;
+ assert.match(html(),gold);assert.match(html(),fire);assert.doesNotMatch(html(),/living-observation-evidence|查看依据记录/);
+ click(gold);
+ let h=html();assert.match(h,/living-element-detail" data-element="0"/);assert.match(h,/9h/);assert.match(h,/6h/);assert.match(h,/小班理/);assert.doesNotMatch(h,/八段锦|健身房|trace-record-list/);
+ click(/recordTraceInvoke\((\d+)\)">查看依据记录/);h=html();assert.match(h,/trace-record-list/);assert.equal((h.match(/小班理/g)||[]).length,2);assert.doesNotMatch(h,/八段锦|健身房/);
+ a.run("closeModal();closeModal()");assert.match(html(),/periodReview\('lastweek','xp','effort'\)/);click(fire);
+ h=html();assert.match(h,/living-element-detail" data-element="3"/);assert.match(h,/八段锦/);assert.match(h,/健身房/);assert.doesNotMatch(h,/小班理|trace-record-list/);
+ click(/recordTraceInvoke\((\d+)\)">查看依据记录/);h=html();assert.match(h,/八段锦/);assert.match(h,/健身房/);assert.doesNotMatch(h,/小班理/);
+ a.run("closeModal();closeModal()");assert.match(html(),/periodReview\('lastweek','xp','effort'\)/);assert.deepEqual(a.json('state'),state);
 });
