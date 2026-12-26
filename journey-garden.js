@@ -42,25 +42,35 @@ function gardenSeasonLabel(i){return i===-2?'特殊':i===-1?'常青':gardenSeaso
 function gardenFields(p){let row=gardenSpeciesRow(p.plant);return {plant:row[0],seedSeason:row[3],gardenSince:Number.isFinite(jord(p.gardenSince))?p.gardenSince:date(),paused:p.paused===true,...(p.habitGarden?{habitGarden:gardenHabitFields(p.habitGarden)}:{})}}
 function gardenComplete(p,logs=state?.log||[]){return !journeyOngoing(p)&&p.total>0&&jdone(p,logs)>=p.total}
 const gardenMatureLabels={flower:'亭亭玉立',tree:'枝繁叶茂',herb:'郁郁葱葱',fungus:'茁壮长成',fruit:'硕果累累',waterplant:'清姿绰约',marine:'生机焕发',bird:'羽翼丰满',fantasy:'灵光焕发'};
-const GARDEN_HABIT_CREDITS=120;
-function gardenHabitFields(v={}){const safe=n=>Number.isSafeInteger(n)&&n>=0?n:0;return {bank:safe(v.bank),harvested:safe(v.harvested),since:validPlanDay(v.since)?v.since:''}}
+const GARDEN_HABIT_CREDITS=840;
+function gardenHabitFields(v={}){const safe=n=>Number.isSafeInteger(n)&&n>=0?n:0;return {bank:Math.min(safe(v.bank),Math.floor(Number.MAX_SAFE_INTEGER/(v.version===2?1:7)))*(v.version===2?1:7),harvested:safe(v.harvested),since:validPlanDay(v.since)?v.since:'',planted:validPlanDay(v.planted)?v.planted:'',version:2}}
 function gardenHabitStats(p,day=date(),logs=state?.log||[]){
- const h=gardenHabitFields(p.habitGarden||{}),period=journeyGoalPeriod(p),unit=period==='week'?30:4,threshold=period==='week'?4:30,from=Math.max(journeyGoalSince(p),validPlanDay(h.since)?jord(h.since):-Infinity),buckets=new Map();
+ const h=gardenHabitFields(p.habitGarden||{}),period=journeyGoalPeriod(p),unit=period==='week'?280:40,threshold=period==='week'?3:21,from=Math.max(journeyGoalSince(p),validPlanDay(h.since)?jord(h.since):-Infinity,validPlanDay(h.planted)?jord(h.planted):validPlanDay(p.gardenSince)?jord(p.gardenSince):jord(day)),buckets=new Map();
  for(const r of journeyRecords(p,logs)){const n=jord(r.day);if(n<from||n>jord(day)||!(r.minutes>0))continue;const k=period==='week'?n-(new Date(n*JDAY).getUTCDay()+6)%7:n;buckets.set(k,(buckets.get(k)||0)+r.minutes)}
  const met=[...buckets.values()].filter(m=>m>=journeyGoalMinutes(p)).length,total=h.bank+met*unit,harvested=Math.max(h.harvested,Math.floor(total/GARDEN_HABIT_CREDITS)),progress=Math.max(0,total-harvested*GARDEN_HABIT_CREDITS);
  return {total,harvested,progress,units:progress/unit,threshold,period,percent:progress/GARDEN_HABIT_CREDITS*100};
 }
 function gardenHabitCommit(p,logs=state?.log||[],legacy=false){
  if(!journeyOngoing(p))return;
- let h=gardenHabitFields(p.habitGarden||{}),s=gardenHabitStats(p,date(),logs);
- if(legacy&&!p.habitGarden&&journeyGrowthDays(p,date(),logs)>=28&&s.harvested<1){h.bank+=GARDEN_HABIT_CREDITS-s.total;p.habitGarden=h;s=gardenHabitStats(p,date(),logs)}
+ let h=gardenHabitFields(p.habitGarden||{});
+ if(!h.planted){
+  h.planted=validPlanDay(p.gardenSince)?p.gardenSince:date();
+  // Legacy saves had no independent planting boundary. Preserve their already
+  // counted pre-boundary credit at the OLD rate, never retroactively at the new rate.
+  if(legacy&&p.habitGarden){
+   const planting=jord(h.planted),period=journeyGoalPeriod(p),from=Math.max(journeyGoalSince(p),validPlanDay(h.since)?jord(h.since):-Infinity),oldBuckets=new Map();
+   for(const r of journeyRecords(p,logs)){const n=jord(r.day);if(n<from||n>=planting||!(r.minutes>0))continue;const k=period==='week'?n-(new Date(n*JDAY).getUTCDay()+6)%7:n;if(period==='week'&&k+6>=planting)continue;oldBuckets.set(k,(oldBuckets.get(k)||0)+r.minutes)}
+   h.bank+=Array.from(oldBuckets.values()).filter(m=>m>=journeyGoalMinutes(p)).length*(period==='week'?210:28);
+  }
+ }
+ p.habitGarden=h;let s=gardenHabitStats(p,date(),logs);
  p.habitGarden={...h,harvested:s.harvested};
 }
-function gardenHabitRebase(p){const s=gardenHabitStats(p);p.habitGarden={bank:Math.max(s.total,s.harvested*GARDEN_HABIT_CREDITS),harvested:s.harvested,since:jfrom(jord(date())+1)}}
+function gardenHabitRebase(p){const s=gardenHabitStats(p);p.habitGarden={...gardenHabitFields(p.habitGarden||{}),planted:p.habitGarden?.planted||p.gardenSince||date(),bank:Math.max(s.total,s.harvested*GARDEN_HABIT_CREDITS),harvested:s.harvested,since:jfrom(jord(date())+1)}}
 function gardenMature(p,logs=state?.log||[]){return journeyOngoing(p)?gardenHabitStats(p,date(),logs).harvested>0:gardenComplete(p,logs)}
 function gardenState(p,day=date()){
  let now=jord(day),start=jord(p.start),since=jord(p.gardenSince),species=gardenSpeciesRow(p.plant),percent=journeyOngoing(p)?gardenHabitStats(p,day).percent:p.total?Math.max(0,Math.min(100,jdone(p)/p.total*100)):0;
- let stages=gardenStages[species[6]],stage=percent>=100?5:percent>=80?4:percent>=50?3:percent>=20?2:percent>0?1:0;
+ let stages=gardenStages[species[6]],stage=journeyOngoing(p)?(percent>=100?5:percent>=13/21*100?4:percent>=7/21*100?3:percent>=3/21*100?2:percent>=1/21*100?1:0):(percent>=100?5:percent>=80?4:percent>=50?3:percent>=20?2:percent>0?1:0);
  let last=journeyRecords(p).filter(r=>jord(r.day)<=now&&jord(r.day)>=start&&(r.minutes>0||r.quantity>0)).map(r=>r.day).sort().pop()||'';
  let anchor=Math.max(start-1,Number.isFinite(since)?since-1:start-1,last?jord(last):start-1),missed=jslots(p,anchor+1,now-1);
  if(journeyTimeGoal(p))missed=0;
