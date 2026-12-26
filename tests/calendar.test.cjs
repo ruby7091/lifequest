@@ -7119,3 +7119,10 @@ test('living element cards open filtered detail and evidence, preserving selecte
  click(/recordTraceInvoke\((\d+)\)">查看依据记录/);h=html();assert.match(h,/八段锦/);assert.match(h,/健身房/);assert.doesNotMatch(h,/小班理/);
  a.run("closeModal();closeModal()");assert.match(html(),/periodReview\('lastweek','xp','effort'\)/);assert.deepEqual(a.json('state'),state);
 });
+
+test('seasonal toast uses the primary action palette without changing hero cards or neutral theme fallback',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(html,/\.hero\{background:var\(--hero\)\}/);
+ assert.match(html,/\.toast\{background:var\(--theme-action,var\(--hero\)\);color:var\(--theme-action-ink,white\)\}/);
+ assert.doesNotMatch(html,/\.hero,\.toast\{background:var\(--hero\)\}/);
+});
