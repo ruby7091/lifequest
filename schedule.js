@@ -483,7 +483,7 @@ function agendaBackfillTasks(){let day=date();return state.tasks.filter(t=>!isTa
 // An empty slot is only a shortcut to enter an actual occurrence, not a constraint on it.
 function agendaBackfillConflicts(day,p,excludeId=''){let actual=[],planned=[],seen=new Set(),add=(list,name,q)=>{if(!q||!Number.isFinite(q.start)||!Number.isFinite(q.end))return;let mins=Math.round((Math.min(p.end,q.end)-Math.max(p.start,q.start))/60000);if(mins>0)list.push({name,minutes:mins})};for(const l of historyTaskRecords(day)){if(excludeId&&l.taskId===excludeId)continue;let q=recordedActual(l);if(q)add(actual,l.text,q);else add(planned,l.text,historyPlanPlacement(l,LifeCalendar.bounds(new Date(day+'T12:00:00'))));if(l.taskId)seen.add(l.taskId)}for(const t of state.tasks){if(t.id===excludeId||seen.has(t.id)||!taskToday(t))continue;let q=pendingActual(t,day);if(q)add(actual,t.name,q);else add(planned,t.name,displayedPlacement(t,day))}let keys=new Set(state.tasks.map(t=>t.calendarKey).filter(Boolean));for(const e of todayCalendarEvents()){if(!e.allDay&&!keys.has(e.key)&&!calendarAlreadyImported(e))add(planned,e.title,e)}const sources=agendaRecordedActivities(day,new Set([...seen,...state.tasks.filter(t=>taskToday(t)).map(t=>t.id)]));for(const row of sources.timed)add(actual,row.recordName,row);return {actual,planned}}
 function agendaBackfillConflictText(c){return [...c.actual.slice(0,5).map(x=>'实际记录「'+x.name+'」重叠 '+x.minutes+' 分钟'),...c.planned.slice(0,5).map(x=>'计划「'+x.name+'」重叠 '+x.minutes+' 分钟')].join('；')+(c.actual.length>5||c.planned.length>5?'；另有其他重叠时段':'')}
-function backfillAgendaTask(day,start,end,id,name,minutes,time,completeNow=true,feeling=null){let t=id?agendaBackfillTasks().find(x=>x.id===id):null;name=String(name||'').trim();if(day!==date()||id&&!t||!id&&(!name||name.length>100)||!validPlanTime(time)||!Number.isInteger(minutes)||minutes<1||minutes>1440){toast('请检查补录的任务、时间和实际时长。');return false}let ms=+new Date(day+'T'+time+':00'),finished=t&&done(t),p={start:ms,end:ms+minutes*60000,kind:'backfill'};if(!validActualPlacement(p,day,minutes)){toast('实际时间必须在当天，结束不得晚于现在。');return false}if(finished&&completionRecord(t)?.minutes!==minutes){toast('已完成任务请保持原实际时长。');return false}let conflicts=agendaBackfillConflicts(day,p,id);if(conflicts.actual.length&&!confirm('实际时间重叠提醒：'+agendaBackfillConflictText(conflicts)+'。确认这些活动确实同时发生，仍然保存？'))return false;const before=JSON.stringify(state);let created=!t;if(created){t={...quickTaskDraft(name,null,'once'),id:uid(),done:'',tags:[],planInbox:true};delete t.source;state.tasks.push(t);nameSuggestionRestore('task',name)}if(!finished&&completeNow){let feedback=feeling===null?{calibrate:false}:completionEnergyResult(t,minutes,String(feeling));let ok=complete(t.id,{minutes,actualPlacement:p,...feedback});if(!ok){if(created)restoreStateSnapshot(before);return false}return true}if(finished){let l=completionRecord(t);if(l)l.actualPlacement=p}else t.actualDraft={...p,day,minutes};if(!saveStateOrRollback(before))return false;closeModal();render();toast((finished?'已补充实际时间，未重复结算':'已补录任务，确认完成后才结算')+(conflicts.planned.length?' · 与计划时间重叠':'') );return true}
+function backfillAgendaTask(day,start,end,id,name,minutes,time,completeNow=true,feeling=null){let t=id?agendaBackfillTasks().find(x=>x.id===id):null;name=String(name||'').trim();if(day!==date()||id&&!t||!id&&(!name||name.length>100)||!validPlanTime(time)||!Number.isInteger(minutes)||minutes<1||minutes>1440){toast('请检查补录的任务、时间和实际时长。');return false}let ms=+new Date(day+'T'+time+':00'),finished=t&&done(t),p={start:ms,end:ms+minutes*60000,kind:'backfill'};if(!validActualPlacement(p,day,minutes)){toast('实际时间必须在当天，结束不得晚于现在。');return false}if(finished&&completionRecord(t)?.minutes!==minutes){toast('已完成任务请保持原实际时长。');return false}let conflicts=agendaBackfillConflicts(day,p,id);if(conflicts.actual.length&&!confirm('实际时间重叠提醒：'+agendaBackfillConflictText(conflicts)+'。确认这些活动确实同时发生，仍然保存？'))return false;const before=JSON.stringify(state);let created=!t;if(created){t={...quickTaskDraft(name,null,'once'),id:uid(),done:'',tags:[],planInbox:true};delete t.source;state.tasks.push(t);nameSuggestionRestore('task',name)}if(!finished&&completeNow){let feedback=feeling===null?{calibrate:false}:taskCompletionEnergyResult(t,minutes,String(feeling),{},day);let ok=complete(t.id,{minutes,actualPlacement:p,...feedback});if(!ok){if(created)restoreStateSnapshot(before);return false}return true}if(finished){let l=completionRecord(t);if(l)l.actualPlacement=p}else t.actualDraft={...p,day,minutes};if(!saveStateOrRollback(before))return false;closeModal();render();toast((finished?'已补充实际时间，未重复结算':'已补录任务，确认完成后才结算')+(conflicts.planned.length?' · 与计划时间重叠':'') );return true}
 function backfillTimeText(ms){return new Date(ms).toTimeString().slice(0,5)}
 function agendaBackfillSelected(f){return f.elements.mode.value==='existing'?agendaBackfillTasks().find(x=>x.id===f.elements.task.value):null}
 function agendaBackfillRead(f,update=true){let e=f.elements,day=f.dataset.day,t=agendaBackfillSelected(f),fixed=t&&done(t)?completionRecord(t).minutes:null,start=validPlanTime(e.start.value)?+new Date(day+'T'+e.start.value+':00'):NaN,end=validPlanTime(e.end.value)?+new Date(day+'T'+e.end.value+':00'):NaN;if(fixed!==null&&Number.isFinite(start)){end=start+fixed*60000;let b=LifeCalendar.bounds(new Date(day+'T12:00:00'));e.end.value=end<b.end?backfillTimeText(end):'';syncTimeControl(e.end)}let m=(end-start)/60000,p={start,end,kind:'backfill'},msg=!Number.isInteger(m)||m<1?'结束时间必须晚于开始时间。':!validActualPlacement(p,day,m)||!e.end.value?'时间须在当天，结束不得晚于现在。':'';let conflicts=msg?{actual:[],planned:[]}:agendaBackfillConflicts(day,p,t?.id||'');if(update){f.querySelector('[data-backfill-duration]').textContent=msg?'—':compactActualDuration(m);let info=f.querySelector('[data-backfill-message]');info.hidden=!msg&&!conflicts.actual.length&&!conflicts.planned.length;info.textContent=msg||agendaBackfillConflictText(conflicts)+(conflicts.actual.length?'。保存时需确认实际重叠。':conflicts.planned.length?'。可按真实时间保存。':'');f.querySelector('[data-backfill-submit]').disabled=!!msg}return msg?null:{minutes:m,time:e.start.value}}
@@ -560,10 +560,41 @@ function projectTaskSessionCanEnd(t,day=date()){
  const p=taskParent(t);
  return day===date()&&!storageQuarantined&&!storageConflict&&!storageIssue&&taskGroupChildCanSchedule(p,t)&&!t.calendarKey&&!t.reminderKey&&taskCompletionAllowed(t,day)&&agendaFocusMinutes(t.id,day,true)>0&&(t.planInbox||effectivePlanDay(t)===day);
 }
-function endProjectTaskSession(id,day=date()){
+// Each visit stores a single feedback sample on its latest focus record. Earlier segments refer to it.
+function projectSessionFocus(t,day){return state.log.filter(l=>l.type==='focus'&&l.taskId===t.id&&l.date===day&&Number.isInteger(l.minutes)&&l.minutes>0&&!l.taskSessionEnded)}
+function projectSessionEnergyCredit(id,day){
+ const feedback=new Set(state.log.filter(l=>l.type==='focus'&&l.taskId===id&&l.date===day&&l.taskSessionFeedbackId===l.id&&Number.isFinite(l.energy)).map(l=>l.id));
+ return state.log.reduce((n,l)=>n+(l.type==='focus'&&l.taskId===id&&l.date===day&&feedback.has(l.taskSessionFeedbackId)&&Number.isInteger(l.minutes)&&l.minutes>0?l.minutes:0),0);
+}
+function projectHasSessionFeedback(id){return state.log.some(l=>l.type==='focus'&&l.taskId===id&&l.taskSessionFeedbackId===l.id&&Number.isFinite(l.energy))}
+function endProjectTaskSessionFromForm(id,day){
+ const t=state.tasks.find(x=>x.id===id),f=el('taskcompletion');
+ if(!projectTaskSessionCanEnd(t,day)||!f?.elements)return false;
+ const mode=f.dataset.energyChoice;
+ if(t.energyMode!=='manual'&&!completionFeelings.some(([v])=>String(v)===String(mode))){toast('请选择本次实际能量感受。');return false}
+ return endProjectTaskSession(id,day,{mode,note:f.elements.note?.value||''});
+}
+function endProjectTaskSession(id,day=date(),feedback=null){
  const t=state.tasks.find(x=>x.id===id);
  if(!projectTaskSessionCanEnd(t,day)){toast('本次投入已结束或状态已变化。');return false}
- const before=JSON.stringify(state),draft=taskCompletionDayDraft(t,day);
+ const before=JSON.stringify(state),draft=taskCompletionDayDraft(t,day),records=projectSessionFocus(t,day);
+ let feedbackRecord=null;
+ if(feedback){
+  if(t.energyMode!=='manual'&&!completionFeelings.some(([v])=>String(v)===String(feedback.mode)))return false;
+  const unsettled=records.filter(l=>!Number.isFinite(l.energy));
+  const latest=rows=>rows.slice().sort((a,b)=>(b.sessionEndedAt??b.time??0)-(a.sessionEndedAt??a.time??0))[0];
+  feedbackRecord=latest(unsettled.length?unsettled:records);
+  const minutes=unsettled.reduce((n,l)=>n+l.minutes,0);
+  if(minutes>0){
+   const result=completionEnergyResult(t,minutes,feedback.mode);
+   Object.assign(feedbackRecord,{energy:result.energy,taskSessionFeedbackId:feedbackRecord.id,taskSessionFeedbackMinutes:minutes,...(result.energyModel===1?{energyModel:1,energyFeedbackLevel:result.energyFeedbackLevel}:{})});
+   for(const l of unsettled)l.taskSessionFeedbackId=feedbackRecord.id;
+   if(!state.rhythm.days[day])state.rhythm.days[day]=dayRecord();
+  }
+  const note=String(feedback.note||'').trim();
+  if(note&&note!==String(feedbackRecord.note||'').trim())feedbackRecord.note=[feedbackRecord.note||'',note].filter(Boolean).join('\n\n').slice(0,10000);
+  feedbackRecord.notePending=false;
+ }
  if(!t.planInbox&&effectivePlanDay(t)===day){
   const row=archiveTaskPlanRow(t,day);row.plan=planSnapshot(t,day);
   if(t.completionDraft&&Object.keys(draft).length)row.completionDraft={...draft,completionDay:day};
@@ -572,7 +603,7 @@ function endProjectTaskSession(id,day=date()){
  if(t.completionDraft&&Object.keys(draft).length)delete t.completionDraft;
  for(const l of state.log)if(l.type==='focus'&&l.taskId===id&&l.date===day&&Number.isInteger(l.minutes)&&l.minutes>0&&!l.taskSessionEnded)l.taskSessionEnded=true;
  if(!saveStateOrRollback(before))return false;
- closeModal();switchPage('tasks');setHomeMode('timeline');toast('本次投入已记录，可再次安排');return true;
+ const after=()=>{closeModal();switchPage('tasks');setHomeMode('timeline');toast('本次投入已记录，可再次安排')};if(feedbackRecord&&feedback?.note?.trim())imprintAfterSave('focus',feedbackRecord.id,after);else after();return true;
 }
 function rolloverUnfinishedTasks(day=date(),leavingModal=false){
  if(storageQuarantined||storageConflict||storageIssue||!validPlanDay(day)||!leavingModal&&el('modal').innerHTML)return false;
@@ -1222,11 +1253,20 @@ function taskGroupChildActions(p,t,sorting,i,count,finished,canComplete,action,l
 function taskGroupDateControl(name,label,value,extra=''){
  return '<label class="field">'+esc(label)+'<span class="repeat-date-control task-group-date-control"><span data-repeat-date-value aria-hidden="true">'+esc(value||'选择日期')+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><input type="date" name="'+name+'" aria-label="'+esc(label)+'" value="'+esc(value||'')+'" '+extra+' oninput="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'" onchange="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'"></span></label>';
 }
+function taskGroupFeedbackMarkup(p){
+ const ids=new Set(p.subtaskIds||[]),rows=state.log.filter(l=>ids.has(l.taskId)&&(l.type==='focus'&&l.taskSessionEnded||l.type==='task')).sort((a,b)=>b.date.localeCompare(a.date)||(b.time||b.sessionEndedAt||0)-(a.time||a.sessionEndedAt||0));
+ if(!rows.length)return '';
+ const html=rows.map(l=>{
+  const name=l.type==='focus'?focusRecordTitle(l):l.text,feeling=l.energyModel===1?completionFeelings.find(([v])=>v===l.energyFeedbackLevel)?.[1]:'',minutes=l.type==='focus'?l.minutes:l.taskEnergyMinutes??l.minutes;
+  return '<div class="journal-card"><div class="statline"><strong>'+esc(name)+'</strong>'+journalEnergy(l)+'</div><div class="journal-meta"><small>'+esc(l.date)+' · '+(l.type==='focus'?'本次投入':'任务完成')+(Number.isFinite(minutes)&&minutes>0?' · '+esc(jf(minutes))+' 分钟':'')+(feeling?' · '+esc(feeling):'')+'</small></div>'+journalNote(l.note)+'</div>';
+ }).join('');
+ return '<details class="agenda-section task-group-session-history"><summary class="agenda-fold-heading"><span class="agenda-fold-title">投入记录</span><span class="agenda-fold-count">'+rows.length+' 条</span></summary><div class="journal-list">'+html+'</div></details>';
+}
 function taskGroupForm(id,sorting=false){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p))return;
  const children=taskGroupChildren(p),closed=done(p),progress=taskGroupProgress(p),sort=!!sorting&&!closed,rows=children.map((t,i)=>'<div class="agenda-flex-row compact-flexible task-group-child" data-element="'+timelineElement(t.cat)+'"><span class="agenda-flex-icon" aria-hidden="true">'+timelineGlyph(t.cat)+'</span>'+agendaTaskContent(t,{flex:true,highlightDeadline:true,groupParent:p,groupSort:sort,childIndex:i,childCount:children.length})+'</div>').join('');
  const listHead='<div class="task-group-list-head"><strong>任务</strong>'+(!closed?'<div><button class="ghost" type="button" aria-pressed="'+sort+'" onclick="taskGroupForm(\''+id+'\','+(!sort)+')">'+(sort?'完成排序':'排序')+'</button><button class="ghost" type="button" onclick="taskGroupAddForm(\''+id+'\')">＋ 添加任务</button></div>':'')+'</div>';
- modal(p.name,'<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-detail-meta"><small>累计投入 '+esc(reviewActivityDuration(progress.minutes))+'</small>'+taskGroupDeadlineHtml(p)+'</div><div class="task-group-detail-progress">'+taskGroupTrack(progress)+'<strong>'+progress.completed+'/'+progress.total+'</strong></div>'+listHead+'<div class="task-group-children">'+rows+'</div><div class="task-group-detail-actions">'+(!closed?'<button class="primary full" '+(children.length&&children.every(done)?'':'disabled')+' onclick="taskGroupClose(\''+id+'\')">确认结项</button>':'<button class="ghost full" onclick="taskGroupReopen(\''+id+'\')">重新打开项目</button>')+'<button class="danger full" onclick="deleteTask(\''+id+'\')">删除项目</button></div></div>','task-group-detail-sheet','<button class="ghost task-group-edit-link" type="button" aria-label="编辑项目" onclick="taskGroupEditForm(\''+id+'\')">编辑</button>','<span class="agenda-flex-icon task-group-title-icon" data-element="'+timelineElement(p.cat)+'" aria-hidden="true">'+timelineGlyph(p.cat)+'</span>');
+ modal(p.name,'<div class="task-group-detail" data-element="'+timelineElement(p.cat)+'"><div class="task-group-detail-meta"><small>累计投入 '+esc(reviewActivityDuration(progress.minutes))+'</small>'+taskGroupDeadlineHtml(p)+'</div><div class="task-group-detail-progress">'+taskGroupTrack(progress)+'<strong>'+progress.completed+'/'+progress.total+'</strong></div>'+listHead+'<div class="task-group-children">'+rows+'</div>'+taskGroupFeedbackMarkup(p)+'<div class="task-group-detail-actions">'+(!closed?'<button class="primary full" '+(children.length&&children.every(done)?'':'disabled')+' onclick="taskGroupClose(\''+id+'\')">确认结项</button>':'<button class="ghost full" onclick="taskGroupReopen(\''+id+'\')">重新打开项目</button>')+'<button class="danger full" onclick="deleteTask(\''+id+'\')">删除项目</button></div></div>','task-group-detail-sheet','<button class="ghost task-group-edit-link" type="button" aria-label="编辑项目" onclick="taskGroupEditForm(\''+id+'\')">编辑</button>','<span class="agenda-flex-icon task-group-title-icon" data-element="'+timelineElement(p.cat)+'" aria-hidden="true">'+timelineGlyph(p.cat)+'</span>');
 }
 function taskGroupEditForm(id){
  const p=state.tasks.find(t=>t.id===id);if(!isTaskGroup(p))return;
