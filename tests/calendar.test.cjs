@@ -606,7 +606,7 @@ test('summer rose palette is consistent with previews, seasonal accent and persi
  const summer=html.match(/:root\[data-theme="summer"\]\{([^}]+)\}/)[1],winter=html.match(/:root\[data-theme="winter"\]\{([^}]+)\}/)[1];
  const row=a.json("themeChoices.find(t=>t[0]==='summer')");
  assert.equal(row[1],'盛夏玫瑰');assert.ok(summer.includes('--theme-accent:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
- assert.equal(a.run('seasonInfo[2][3]'),'#b94e64');
+ assert.equal(a.run('seasonInfo[2][3]'),'#d64354');
  assert.match(a.run("themePreviewHtml('summer')"),/盛夏玫瑰/);
  a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
 });
@@ -7049,7 +7049,7 @@ test('legacy habit migration preserves previously credited history without grant
 
 test('approved seasonal accents and background swatches match the independent phase colors without changing theme keys',()=>{
  const a=app(),actual=a.json("['winter','spring','summer','autumn'].map(k=>themeChoices.find(t=>t[0]===k).slice(1,6))");
- assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#849db7','#f7fafd','#e6eff7'],['春日新芽','#8eae78','#f8fbf5','#e8f0e1'],['盛夏玫瑰','#b94e64','#fcf7f8','#f2dde3'],['暖调银杏','#b69a62','#fcfaf5','#f3ead5']]);
+ assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#849db7','#f7fafd','#e6eff7'],['春日新芽','#8eae78','#f8fbf5','#e8f0e1'],['盛夏玫瑰','#d64354','#fff8f8','#fbe1e5'],['暖调银杏','#b69a62','#fcfaf5','#f3ead5']]);
  assert.deepEqual(a.json("seasonInfo.map(s=>s[3])"),actual.map(x=>x[2]));
  for(const k of ['winter','spring','summer','autumn']){const t=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(k)+")");const markup=a.run("themePreviewHtml("+JSON.stringify(k)+")");assert.ok(markup.includes('background:'+t[4]));assert.ok(markup.includes('background:'+t[7]+';color:'+t[8]));}
 });
@@ -7096,7 +7096,7 @@ test('living insight alternate visuals retain resonance sample groups and long-t
 
 test('all seasonal primary buttons restore the original deep colors with white text without darkening the page',()=>{
  const a=app();
- for(const [key,accent,bg] of [['winter','#58738c','#f7fafd'],['spring','#5e794b','#f8fbf5'],['summer','#963b51','#fcf7f8'],['autumn','#8a713c','#fcfaf5']]){
+ for(const [key,accent,bg] of [['winter','#58738c','#f7fafd'],['spring','#5e794b','#f8fbf5'],['summer','#ae3445','#fff8f8'],['autumn','#8a713c','#fcfaf5']]){
   const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(key)+")");
   assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],'#ffffff');
   assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:#ffffff'));
