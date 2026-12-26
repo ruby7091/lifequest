@@ -7431,3 +7431,32 @@ test('project session with existing recorded energy needs no repeated feedback a
  assert.equal(a.run("taskCompletionEnergyResult(t,30,'unselected',{},d).energySource"),'settled');
  assert.equal(a.run("endProjectTaskSessionFromForm(t.id,d)"),false);
 });
+
+test('explicit focus finish click does not rely on browser submitter and final confirmation updates timeline once',()=>{
+ for(const [count,reason,project] of [[20,'done',false],[30,'actual',true],[40,'actual',false]]){
+  const a=app(undefined,true);
+  a.run("var d=date(),now=+new Date(d+'T12:00:00'),originalNow=Date.now;Date.now=()=>now;var t={id:'word',...quickTaskDraft('词法',30),done:'',planDay:d,planTime:'11:00',planInbox:false},p={id:'p',...quickTaskDraft('修订',null),planInbox:true,done:'',subtaskIds:[t.id]};state.tasks="+(project?"[p,t]":"[t]")+";state.log=[];state.timer.task=t.id;state.timer.journeyId='';state.timer.duration=30;state.timer.remaining="+(30-count)*60+";state.timer.end=null;state.timer.sessionPausedAt=now;state.timer.sessionStartedAt=now-"+count*60000+";focusEndForm()");
+  a.context.FormData=class{get(k){return k==='reason'?reason:null}};
+  const form=count<30?'focusend':'focusgoalend';
+  const html=a.run("el('modal').innerHTML");assert.match(html,/type="button" onclick="focusEndSubmitTask\(this\)" name="finishTask"/);
+  a.run("var f=el('"+form+"');f.elements={overtimeChoice:{value:'"+reason+"'}};var validForm=false;f.reportValidity=()=>validForm;var btn={form:f,name:'finishTask',value:'1',disabled:false};var beforeFocus=state.focusMinutes");
+  assert.equal(a.run("focusEndSubmitTask(btn)"),false);
+  assert.equal(a.run("state.log.length"),0);
+  a.run("validForm=true");
+  assert.equal(a.run("focusEndSubmitTask(btn)"),true);
+  assert.match(a.run("el('modal').innerHTML"),/id="taskcompletion"/);
+  if(project)assert.match(a.run("el('modal').innerHTML"),/结束本次/);
+  assert.equal(a.run("state.focusMinutes-beforeFocus"),count);
+  assert.equal(a.run("done(t)"),false);
+  a.run("focusEndSubmitTask(btn)");
+  assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),1);
+  a.run("var cf=el('taskcompletion'),input={id:'taskcompletion',dataset:{taskId:t.id,completionDay:d,energyChoice:'-1'},elements:{timeMode:{value:'focus'},minutes:{value:'"+count+"'},note:{value:''}},querySelector:k=>k==='.completion-time'?{dataset:{focusMinutes:'"+count+"',focusStart:String(now-"+count*60000+"),focusEnd:String(now)}}:null};cf.onsubmit({preventDefault(){},target:input})");
+  assert.equal(a.run("done(t)"),true);
+  assert.equal(a.run("state.log.filter(l=>l.type==='task').length"),1);
+  assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),1);
+  assert.equal(a.run("agendaTaskItem(t,d).completed"),true);
+  assert.match(a.run("agendaTaskItem(t,d).html"),/agenda-done/);
+  assert.match(a.run("agendaTaskItem(t,d).node"),/node-completed/);
+  const before=a.json("[state.coins,state.xp,state.completions]");a.run("cf.onsubmit({preventDefault(){},target:input})");assert.deepEqual(a.json("[state.coins,state.xp,state.completions]"),before);
+ }
+});
