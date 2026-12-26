@@ -605,9 +605,9 @@ test('summer rose palette is consistent with previews, seasonal accent and persi
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const summer=html.match(/:root\[data-theme="summer"\]\{([^}]+)\}/)[1],winter=html.match(/:root\[data-theme="winter"\]\{([^}]+)\}/)[1];
  const row=a.json("themeChoices.find(t=>t[0]==='summer')");
- assert.equal(row[1],'暮夏玫瑰');assert.ok(summer.includes('--theme-accent:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
- assert.equal(a.run('seasonInfo[2][3]'),'#b46b88');
- assert.match(a.run("themePreviewHtml('summer')"),/暮夏玫瑰/);
+ assert.equal(row[1],'盛夏玫瑰');assert.ok(summer.includes('--theme-accent:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
+ assert.equal(a.run('seasonInfo[2][3]'),'#b94e64');
+ assert.match(a.run("themePreviewHtml('summer')"),/盛夏玫瑰/);
  a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
 });
 
@@ -2358,14 +2358,14 @@ test('journey switch combines seasonal emoji and consistent state labels',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.rhythm.cycle={enabled:true,start:date(),length:28,bleed:7};state.rhythm.starts=[date()];state.rhythm.ends={};state.rhythm.days[date()]={...dayRecord(),season:'3'}");
  assert.match(a.run('journeyHeaderButton()'),/开启旅程吧<\/span><span class="journey-switch-thumb">❄️<\/span>/);
- for(const [day,icon] of [[1,'❄️'],[8,'🌱'],[14,'🦋'],[23,'🍂']]){
+ for(const [day,icon] of [[1,'❄️'],[8,'🌱'],[14,'🌹'],[23,'🍂']]){
   a.run("state.rhythm.cycle.start=addPlanDays(date(),"+(1-day)+");state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={}");if(day>7)a.run("state.rhythm.ends[state.rhythm.cycle.start]=addPlanDays(state.rhythm.cycle.start,6)");
   assert.ok(a.run('journeyHeaderButton()').includes('class="journey-switch-thumb">'+icon+'</span>'));
  }
  a.run("state.rhythm.cycle.start=addPlanDays(date(),-13);state.rhythm.starts=[state.rhythm.cycle.start];state.rhythm.ends={[state.rhythm.cycle.start]:addPlanDays(state.rhythm.cycle.start,6)};state.rhythm.days[date()].wakeTime='06:30'");
- assert.match(a.run('journeyHeaderButton()'),/旅程进行中<\/span><span class="journey-switch-thumb">🦋<\/span>/);
+ assert.match(a.run('journeyHeaderButton()'),/旅程进行中<\/span><span class="journey-switch-thumb">🌹<\/span>/);
  a.run("state.rhythm.days[date()].sleepTime='22:00'");
- assert.match(a.run('journeyHeaderButton()'),/旅程已结束<\/span><span class="journey-switch-thumb">🦋<\/span>/);
+ assert.match(a.run('journeyHeaderButton()'),/旅程已结束<\/span><span class="journey-switch-thumb">🌹<\/span>/);
  assert.doesNotMatch(a.run('tasksView()'),/home-season-mark|黄体期/);
  assert.match(css,/\.journey-switch-thumb\{background:transparent;box-shadow:none;border-radius:0;font-size:20px/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('journeyHeaderButton()'),/class="journey-switch-thumb">✓/);
@@ -7049,7 +7049,7 @@ test('legacy habit migration preserves previously credited history without grant
 
 test('approved seasonal accents and background swatches match the independent phase colors without changing theme keys',()=>{
  const a=app(),actual=a.json("['winter','spring','summer','autumn'].map(k=>themeChoices.find(t=>t[0]===k).slice(1,6))");
- assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#849db7','#f7fafd','#e6eff7'],['春日新芽','#8eae78','#f8fbf5','#e8f0e1'],['暮夏玫瑰','#b46b88','#fcf7f9','#f3e1e8'],['暖调银杏','#b69a62','#fcfaf5','#f3ead5']]);
+ assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#849db7','#f7fafd','#e6eff7'],['春日新芽','#8eae78','#f8fbf5','#e8f0e1'],['盛夏玫瑰','#b94e64','#fcf7f8','#f2dde3'],['暖调银杏','#b69a62','#fcfaf5','#f3ead5']]);
  assert.deepEqual(a.json("seasonInfo.map(s=>s[3])"),actual.map(x=>x[2]));
  for(const k of ['winter','spring','summer','autumn']){const t=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(k)+")");const markup=a.run("themePreviewHtml("+JSON.stringify(k)+")");assert.ok(markup.includes('background:'+t[4]));assert.ok(markup.includes('background:'+t[7]+';color:'+t[8]));}
 });
@@ -7096,7 +7096,7 @@ test('living insight alternate visuals retain resonance sample groups and long-t
 
 test('all seasonal primary buttons restore the original deep colors with white text without darkening the page',()=>{
  const a=app();
- for(const [key,accent,bg] of [['winter','#58738c','#f7fafd'],['spring','#5e794b','#f8fbf5'],['summer','#a15b77','#fcf7f9'],['autumn','#8a713c','#fcfaf5']]){
+ for(const [key,accent,bg] of [['winter','#58738c','#f7fafd'],['spring','#5e794b','#f8fbf5'],['summer','#963b51','#fcf7f8'],['autumn','#8a713c','#fcfaf5']]){
   const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(key)+")");
   assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],'#ffffff');
   assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:#ffffff'));
