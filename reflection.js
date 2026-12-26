@@ -1052,13 +1052,13 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  if(tab==='overview'){
  const summary='<div class="reflect-summary review-overview review-main-summary report-top-summary"><div><small>已记录投入</small><strong>'+jf(c.totalMinutes/60)+' h</strong>'+compare(c.totalMinutes/60,prev.totalMinutes/60,' h')+'</div><div><small>完成任务</small><strong>'+c.totalTasks+' 项</strong>'+compare(c.totalTasks,prev.totalTasks,' 项')+'</div><div><small>专注时长</small><strong>'+jf(r.focusMinutes/60)+' h</strong>'+compare(r.focusMinutes/60,r.priorFocusMinutes/60,' h')+'</div></div>';
  const comparison='<p class="report-comparison">'+(validCompare?'较同期 '+reportDateRange(r.previous):r.days!==r.previousDays?'周期天数不同，暂不比较总量':'对照期无可比较记录')+'</p>';
- const observations=livingReviewObservations(r),insightBody=deepReviewInsightMarkup(r,observations,()=>periodReview(r.mode,metric,tab)),insights=insightBody?'<div class="journal-card"><div class="flex between"><h3>生活发现</h3><small>'+r.p.label+'观察</small></div>'+insightBody+'</div>':'';
+ const observations=livingReviewObservations(r),insightBody=deepReviewInsightMarkup(r,observations,()=>periodReview(r.mode,metric,tab)),insights=insightBody?'<section class="review-insights"><div class="review-insights-heading"><h3>生活发现</h3><small>'+esc(r.p.label)+'观察</small></div>'+insightBody+'</section>':'';
  const kind=r.mode.endsWith('month')?'month':'week',note=deepReviewGet(kind,p.from);
  const sorted=c.values.filter(v=>v.minutes>0).slice().sort((a,b)=>b.minutes-a.minutes),share=c.totalMinutes?'<div class="review-share-track">'+c.values.filter(v=>v.minutes>0).map(v=>'<i data-element="'+v.cat+'" style="width:'+v.minutes/c.totalMinutes*100+'%"></i>').join('')+'</div><small>主要投入：'+sorted.slice(0,3).map(v=>esc(reflectName(v.cat))).join(' · ')+'</small>':'<small>暂无明确时长记录。</small>';
  const entry=(label,hint,target)=>'<button type="button" class="ghost review-tab-entry" onclick="'+go(target)+'"><strong>'+label+'</strong><small>'+hint+'</small><span aria-hidden="true">›</span></button>';
  const imprintEntry=imprintEntryMarkup(r.mode,'review',metric);
  const portraitEntry=r.mode.endsWith('month')?'<div class="life-portrait-entry">'+recordTraceButton(()=>monthlyLifePortrait(p.from),()=>periodReview(r.mode,metric,tab),'月度生命图谱')+'</div>':'';
- body=insights+summary+comparison+portraitEntry+'<section class="journal-card"><h3>七境投入</h3>'+share+entry('查看投入与活跃度','','effort')+'</section>'+imprintEntry+entry('本期复盘',note?.saved?'已保存':note?.updated?'草稿':'尚未完成','review');
+ body='<section class="review-summary-card">'+summary+comparison+'</section>'+insights+portraitEntry+'<section class="journal-card"><h3>七境投入</h3>'+share+entry('查看投入与活跃度','','effort')+'</section>'+imprintEntry+entry('本期复盘',note?.saved?'已保存':note?.updated?'草稿':'尚未完成','review');
  }else if(tab==='effort'){
  const elementActivities=Array.from({length:8},()=>[]);
  if(elementActivities)for(const row of recordTraceInvestmentRows(p.from,p.to,metric,r.activityRows))elementActivities[row.cat].push(row);
@@ -1182,6 +1182,7 @@ function livingReviewObservations(r,today=date()){
    const x=changes[0],delta=x.now.minutes-x.before.minutes,y=changes.find(v=>(v.now.minutes-v.before.minutes)*delta<0),show=[x,...(y?[y]:[])];
    const label=v=>reflectName(v.cat)+'记录'+(v.now.minutes>v.before.minutes?'增加':'减少');
    out.push(livingObservation('生活结构',show.map(label).join('，'),show.map(v=>{const acts=livingActivityChanges(current,prior,v.cat);return reflectName(v.cat)+'记录时长比前一同期'+(v.now.minutes>v.before.minutes?'多':'少')+livingMinutes(Math.abs(v.now.minutes-v.before.minutes))+(acts.length?'（如 '+acts[0].name+' '+(acts[0].now>acts[0].before?'增加':'减少')+livingMinutes(Math.abs(acts[0].now-acts[0].before))+'）':'')}).join('；')+'。',show.flatMap(v=>[reflectName(v.cat)+'：'+livingMinutes(v.before.minutes)+' → '+livingMinutes(v.now.minutes),...livingActivityChanges(current,prior,v.cat).map(a=>a.name+'：'+livingMinutes(a.before)+' → '+livingMinutes(a.now)),...v.now.days.map(day=>day+' · '+reflectName(v.cat)+' '+livingMinutes(current.filter(a=>a.cat===v.cat&&a.day===day).reduce((n,a)=>n+a.minutes,0)))]),'本期变化 · 等长日历周期，仅比较两期均有正时长的元素；不代表真实总投入或相互挤压。'));
+   out.at(-1).visual={type:'structure',items:show.map(v=>({cat:v.cat,delta:v.now.minutes-v.before.minutes,activity:livingActivityChanges(current,prior,v.cat)[0]||null}))};
    const selected=r=>r.minutes>0&&show.some(v=>v.cat===r.cat);
    out.at(-1).sourceRows=[...livingSourceRows(current.filter(selected),'本期'),...livingSourceRows(prior.filter(selected),'前期')];
   }
@@ -1189,6 +1190,7 @@ function livingReviewObservations(r,today=date()){
   const now=frequency(current),before=frequency(prior),freq=[...now].filter(([k,v])=>before.has(k)&&v.days.size>before.get(k).days.size).map(([k,v])=>({key:k,name:v.name,now:[...v.days].sort(),before:[...before.get(k).days].sort()})).sort((a,b)=>(b.now.length-b.before.length)-(a.now.length-a.before.length))[0];
   if(freq){
    out.push(livingObservation('自然生长',freq.name+'在记录中出现得更频繁','本期有 '+freq.now.length+' 天记录了这项活动，前一同期为 '+freq.before.length+' 天。',[...freq.now.map(d=>'本期 · '+d),...freq.before.map(d=>'前期 · '+d)],'本期变化 · 没有记录不等于没有活动；不是经验或成长评分。'));
+   out.at(-1).visual={type:'frequency',name:freq.name,before:freq.before.length,now:freq.now.length,days:r.days};
    const selected=r=>r.minutes>0&&JSON.stringify([r.cat,normalizeTaskName(String(r.name||'未命名活动'))])===freq.key;
    out.at(-1).sourceRows=[...livingSourceRows(current.filter(selected),'本期'),...livingSourceRows(prior.filter(selected),'前期')];
   }
@@ -1200,12 +1202,14 @@ function livingReviewObservations(r,today=date()){
   const title=mixed?e.name+'的能量反馈变化不定':e.name+'的记录多为能量'+(positive?'恢复':'消耗');
   const body='本期 '+p.count+' 次主动反馈中，'+(mixed?'恢复 '+p.recovery+' 次、持平 '+p.neutral+' 次、消耗 '+p.drain+' 次':count+' 次为'+(positive?'恢复':'消耗')+'（'+Math.round(count/p.count*100)+'%）')+'；典型变化（中位数） '+reviewEnergyText(p.median)+'。';
   out.push(livingObservation('能量节律',title,body,e.samples.map(s=>s.day+' · '+s.name+' · '+reviewEnergyText(s.energy)),p.confidence+' · 主观反馈，仅描述记录；消耗不等于负面体验。'));
+  out.at(-1).visual={type:'energy',name:e.name,count:p.count,recovery:p.recovery,neutral:p.neutral,drain:p.drain,direction:p.direction,median:p.median};
   out.at(-1).sourceRows=e.samples.map(s=>({name:s.name,day:s.day,label:s.kind,value:reviewEnergyText(s.energy),ref:s.ref}));
  }
  const z=livingResonance(r.p,today);
  if(z){
   const a=reflectName(z.a),b=reflectName(z.b),dayType=z.weekend?'周末':'周一至周五';
   out.push(livingObservation('元素共鸣',a+'与'+b+'的记录时长呈'+(z.delta>0?'同向':'反向')+'变化','近30天的'+dayType+'中，在两种元素都留有正时长记录的日期，'+a+'记录较多的一组，'+b+'平均为 '+livingMinutes(z.high)+'；较少组为 '+livingMinutes(z.low)+'。',[z.from+' — '+z.end,'较多组 · '+z.hi.length+' 天',...z.hi.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y)),'较少组 · '+z.lo.length+' 天',...z.lo.map(v=>v.day+' · '+a+' '+livingMinutes(v.x)+' / '+b+' '+livingMinutes(v.y))],'探索性关联 · 每组至少5天，仅比较双侧有记录日；多组筛选、记录偏差与其他因素均可能影响结果，不代表因果。'));
+  out.at(-1).visual={type:'resonance',a:z.a,b:z.b,low:z.low,high:z.high,lowDays:z.lo.length,highDays:z.hi.length,dayType};
   const rs=livingActivityRows({from:z.from,to:z.end}).filter(r=>r.minutes>0&&(r.cat===z.a||r.cat===z.b));
   const inGroup=group=>rs.filter(r=>group.some(v=>v.day===r.day));
   out.at(-1).sourceRows=[...livingSourceRows(inGroup(z.hi),'较多组'),...livingSourceRows(inGroup(z.lo),'较少组')];
@@ -1213,12 +1217,41 @@ function livingReviewObservations(r,today=date()){
  if(!out.some(o=>o.kind==='自然生长')){
   const js=(state.journeys||[]).filter(j=>j.records.some(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0));
   if(js.length)out.push(livingObservation('自然生长','有 '+js.length+' 项长期旅程留下进展','本期记录了实际完成量，不以经验值衡量成长。',js.flatMap(j=>j.records.filter(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0).map(n=>n.day+' · '+j.name+' · '+jf(n.quantity))),'本期事实 · 仅展示已记录的进展。'));
+  if(js.length)out.at(-1).visual={type:'journeys',count:js.length,names:js.slice(0,2).map(j=>j.name)};
   if(js.length)out.at(-1).sourceRows=js.flatMap(j=>j.records.filter(n=>reflectIn(n.day,r.p.from,r.p.to)&&Number(n.quantity)>0).map(n=>({
    name:j.name,day:n.day,label:'长期旅程',value:jf(n.quantity)+' '+j.unit,
    ref:n.focusId?(state.log.some(l=>l.type==='focus'&&l.id===n.focusId&&l.date===n.day)?recordTraceRef('focus',n.focusId):null):recordTraceRef('journey',n.id,j.id)
   })));
  }
  return out.slice(0,4);
+}
+// Visual summaries consume the same typed facts as their expanded explanations.
+function livingInsightBars(items,max,unit,extra=''){
+ const denom=Math.max(1,max);
+ return '<div class="living-chart-bars '+extra+'">'+items.map((v,i)=>'<div class="living-chart-row"><small>'+esc(v.label)+'</small><span class="living-chart-track" aria-hidden="true"><i class="'+(i===0?'prior':'current')+'" style="width:'+Math.max(0,Math.min(100,v.value/denom*100))+'%"></i></span><strong>'+jf(v.value)+' <small>'+unit+'</small></strong></div>').join('')+'</div>';
+}
+function livingInsightVisual(o){
+ const v=o.visual;
+ if(!v)return '<strong class="living-visual-name">'+esc(o.title)+'</strong>';
+ if(v.type==='structure'){
+  return '<div class="living-structure-grid">'+v.items.map(x=>'<div class="living-structure-tile" data-element="'+x.cat+'"><div class="living-structure-label"><i aria-hidden="true"></i><span>'+esc(reflectName(x.cat))+' · '+(x.delta>0?'增加':'减少')+'</span></div><strong class="living-visual-number">'+reviewDelta(x.delta,0)+' <small>min</small></strong>'+(x.activity?'<small class="living-activity-note">'+esc(x.activity.name)+' '+reviewDelta(x.activity.now,x.activity.before,' min')+'</small>':'')+'</div>').join('')+'</div>';
+ }
+ if(v.type==='frequency'){
+  return '<div class="living-frequency-head"><div class="living-growth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M12 13C5 13 3 9 3 4c6 0 9 3 9 9ZM12 15c0-6 3-9 9-9 0 5-3 9-9 9Z"/></svg></div><div class="living-frequency-name"><strong class="living-visual-name">'+esc(v.name)+'</strong><small>记录更频繁</small></div><span class="living-growth-count"><span>'+v.before+'</span><span aria-hidden="true">→</span><strong>'+v.now+'</strong><small>天</small></span></div>'+livingInsightBars([{label:'前期',value:v.before},{label:'本期',value:v.now}],v.days,'天','living-frequency-bars');
+ }
+ if(v.type==='energy'){
+  const recovery=v.recovery/v.count*100,neutral=v.neutral/v.count*100,mixed=v.direction==='mixed',positive=v.direction==='recovery',dominant=positive?v.recovery:v.drain,percent=Math.round(dominant/v.count*100),direction=positive?'恢复':'消耗';
+  const label='恢复 '+v.recovery+' 次、持平 '+v.neutral+' 次、消耗 '+v.drain+' 次';
+  const ring='<div class="living-energy-ring" role="img" aria-label="'+esc(label)+'" style="--recover:'+recovery+'%;--neutral-end:'+(recovery+neutral)+'%"><div>'+(mixed?'<strong class="living-ring-mixed">混合</strong>':'<strong>'+percent+'%</strong><small>'+direction+'</small>')+'</div></div>';
+  return '<div class="living-energy-visual '+(mixed?'mixed':positive?'recovery':'drain')+'">'+ring+'<div class="living-energy-copy"><strong class="living-visual-name">'+esc(v.name)+'</strong><small>'+v.count+' 次反馈 · '+(mixed?'变化不定':dominant+' 次'+direction)+'</small><div class="living-energy-median"><strong class="living-visual-number">'+esc(reviewEnergyText(v.median))+'</strong><small>典型变化（中位数）</small></div></div></div>'+(mixed?'<div class="living-energy-legend"><small>恢复 '+v.recovery+' 次</small><small>持平 '+v.neutral+' 次</small><small>消耗 '+v.drain+' 次</small></div>':'');
+ }
+ if(v.type==='resonance'){
+  return '<div class="living-resonance-head"><strong class="living-visual-name">'+esc(reflectName(v.a))+' · '+esc(reflectName(v.b))+'</strong><small>'+esc(v.dayType)+' · 记录关联</small></div><small>按'+esc(reflectName(v.a))+'投入分组，比较'+esc(reflectName(v.b))+'平均时长</small>'+livingInsightBars([{label:'较少组',value:v.low},{label:'较多组',value:v.high}],Math.max(v.low,v.high),'min')+'<small>两组分别 '+v.lowDays+' / '+v.highDays+' 天 · 非因果</small>';
+ }
+ if(v.type==='journeys'){
+  return '<div class="living-journey-visual"><div><strong class="living-visual-name">长期旅程留下进展</strong><small>'+esc(v.names.join(' · '))+(v.count>v.names.length?' 等':'')+'</small></div><strong class="living-visual-number">'+v.count+' <small>项</small></strong></div>';
+ }
+ return '<strong class="living-visual-name">'+esc(o.title)+'</strong>';
 }
 function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>periodReview(r.mode)){
  const sources=o=>{
@@ -1230,7 +1263,7 @@ function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>per
   return recordTraceButton(show,back,'查看依据记录');
  };
  if(!rows.length)return '';
- const block=o=>'<div class="living-observation"><small class="muted">'+esc(o.kind)+'</small><strong style="display:block;margin:4px 0">'+esc(o.title)+'</strong><p>'+esc(o.body)+'</p><details class="atlas-calibration"><summary><small>查看观察依据</small></summary>'+o.evidence.map(t=>'<div class="statline"><small>'+esc(t)+'</small></div>').join('')+sources(o)+'<p><small class="muted">'+esc(o.note)+'</small></p></details></div>';
+ const block=o=>'<details class="living-observation living-observation-visual"><summary aria-label="'+esc(o.kind+' · '+o.title+' · 查看观察依据')+'"><div class="living-observation-heading"><small>'+esc(o.kind)+'</small><span class="living-chevron" aria-hidden="true"></span></div>'+livingInsightVisual(o)+'</summary><div class="living-observation-evidence"><strong>'+esc(o.title)+'</strong><p>'+esc(o.body)+'</p>'+o.evidence.map(t=>'<div class="statline"><small>'+esc(t)+'</small></div>').join('')+sources(o)+'<p><small class="muted">'+esc(o.note)+'</small></p></div></details>';
  return '<div class="deep-review-insights">'+rows.map(block).join('')+'</div>';
 }
 // A calendar-month portrait is a read-only projection, not a saved or inferred life story.

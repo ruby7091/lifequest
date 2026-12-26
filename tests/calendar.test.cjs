@@ -7055,3 +7055,36 @@ test('seasonal daily dates stay neutral except the selected day and primary butt
  assert.match(html,/button\.primary\{background:var\(--theme-action,var\(--green\)\);color:var\(--theme-action-ink,white\)\}/);
  assert.match(html,/\.task-fab\{background:var\(--theme-action,var\(--green\)\);color:var\(--theme-action-ink,white\)\}/);
 });
+
+test('journey review shows totals first and visualizes comparable living facts while preserving evidence',()=>{
+ const a=app();
+ a.run("state.log=[];state.journeys=[];state.behaviors=[];for(const [d,m,c,n] of [['2026-12-01',30,4,'阅读<随记>'],['2026-12-07',50,4,'阅读<随记>'],['2026-12-08',60,4,'阅读<随记>'],['2026-12-01',120,0,'备课'],['2026-12-07',30,0,'备课']])state.log.push({type:'task',date:d,text:n,minutes:m,cat:c});");
+ const before=a.json('state'),r=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
+ const s=r.find(x=>x.kind==='生活结构').visual,f=r.find(x=>x.kind==='自然生长').visual;
+ assert.deepEqual(s.items.map(x=>[x.cat,x.delta]),[[0,-90],[4,80]]);
+ assert.deepEqual([f.before,f.now,f.days],[1,2,7]);
+ const h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");
+ assert.match(h,/living-structure-tile" data-element="0"/);assert.match(h,/−90 <small>min/);assert.match(h,/\+80 <small>min/);
+ assert.match(h,/living-frequency-bars/);assert.match(h,/width:14\.285714285714285%/);assert.match(h,/width:28\.57142857142857%/);
+ assert.match(h,/<details class="living-observation living-observation-visual"><summary/);assert.match(h,/living-observation-evidence/);assert.match(h,/阅读&lt;随记&gt;/);assert.doesNotMatch(h,/阅读<随记>/);
+ a.run("periodReview('week')");const actual=a.run("el('modal').innerHTML");assert.ok(actual.indexOf('review-summary-card')<actual.indexOf('七境投入'));
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('living feedback ring renders actual proportion and median including mixed feedback, without treating missing samples as zero',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [1,1,1,-20].entries())state.log.push({type:'energy_event',id:'v'+i,date:'2026-12-08',text:'阅读',energy});");
+ const v=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13').find(x=>x.kind==='能量节律').visual");
+ assert.deepEqual([v.count,v.recovery,v.neutral,v.drain,v.median],[4,3,0,1,1]);
+ let h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");assert.match(h,/--recover:75%;--neutral-end:75%/);assert.match(h,/75%<\/strong><small>恢复/);assert.match(h,/\+1 EP/);
+ a.run("state.log=[4,5,0].map((energy,i)=>({type:'energy_event',id:'mx'+i,date:'2026-12-08',text:'散步',energy}))");
+ h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");assert.match(h,/living-energy-visual mixed/);assert.match(h,/恢复 2 次、持平 1 次、消耗 0 次/);assert.match(h,/living-energy-legend/);
+ a.run("state.log=state.log.slice(0,2)");assert.doesNotMatch(a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))"),/living-energy-ring/);
+});
+
+test('living insight alternate visuals retain resonance sample groups and long-term progress count',()=>{
+ const a=app();
+ let h=a.run("livingInsightVisual({visual:{type:'resonance',a:0,b:4,low:90,high:20,lowDays:5,highDays:5,dayType:'周一至周五'}})");
+ assert.match(h,/较少组/);assert.match(h,/较多组/);assert.match(h,/5 \/ 5 天 · 非因果/);assert.match(h,/width:100%/);
+ h=a.run("livingInsightVisual({visual:{type:'journeys',count:3,names:['阅读','学习']}})");
+ assert.match(h,/长期旅程留下进展/);assert.match(h,/阅读 · 学习 等/);assert.match(h,/3 <small>项/);
+});
