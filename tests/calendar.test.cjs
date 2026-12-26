@@ -598,16 +598,16 @@ test('all four seasonal palettes are connected to the root, navigation, focus an
  assert.match(a.run("profileView('settings')"),/主题设置/);
  assert.match(a.run('rhythmView()'),/主题外观/);
  a.run("themeSettingsForm()");assert.match(a.run("el('modal').innerHTML"),/随内在四季/);
- assert.match(a.run("themePreviewHtml('winter')"),/雾雪蓝/);
+ assert.match(a.run("themePreviewHtml('winter')"),/冬日雾蓝/);
 });
 
-test('summer lavender palette is consistent with previews, seasonal accent and persisted theme selection',()=>{
+test('summer rose palette is consistent with previews, seasonal accent and persisted theme selection',()=>{
  const a=app();const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const summer=html.match(/:root\[data-theme="summer"\]\{([^}]+)\}/)[1],winter=html.match(/:root\[data-theme="winter"\]\{([^}]+)\}/)[1];
  const row=a.json("themeChoices.find(t=>t[0]==='summer')");
- assert.equal(row[1],'晴岚紫');assert.ok(summer.includes('--green:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
- assert.equal(a.run('seasonInfo[2][3]'),'#a987bf');
- assert.match(a.run("themePreviewHtml('summer')"),/晴岚紫/);
+ assert.equal(row[1],'暮夏玫瑰');assert.ok(summer.includes('--theme-accent:'+row[3]));assert.ok(summer.includes('--bg:'+row[4]));assert.ok(summer.includes('--light:'+row[5]));assert.notEqual(summer,winter);
+ assert.equal(a.run('seasonInfo[2][3]'),'#b46b88');
+ assert.match(a.run("themePreviewHtml('summer')"),/暮夏玫瑰/);
  a.run("setThemeMode('summer')");assert.equal(app(a.json('state')).run('activeTheme()'),'summer');
 });
 
@@ -3928,7 +3928,7 @@ test('single pending entry hides zero deadlines and preserves the expanded list 
 
  test('task management uses compact rows and one filter row without removing editing, completion or scheduling',()=>{const a=app();a.run("state.tasks=[{id:'today',...quickTaskDraft('阅读',30),done:'',planDay:date(),tags:['英语']},{id:'inbox',...quickTaskDraft('交材料',30),done:'',planInbox:true,deadline:date()},{id:'timed',...quickTaskDraft('备课',30),done:'',planDay:date(),planTime:'09:00'}];setHomeMode('list')");let h=a.run('tasksView()');assert.match(h,/返回时间线/);assert.doesNotMatch(h,/返回时间轴|class="card task| XP|金币/);assert.match(h,/management-filters/);assert.match(h,/标签筛选/);assert.match(h,/management-task-row/);assert.match(h,/taskForm\('today'\)/);assert.match(h,/taskCompletionForm\('today'\)/);assert.match(h,/openTaskScheduling\('today'\)/);a.run("setTaskScope('all');setTaskTagFilter('英语')");assert.match(a.run('tasksView()'),/阅读/);assert.doesNotMatch(a.run('tasksView()'),/交材料|备课/);a.run("setHomeMode('inbox')");h=a.run('tasksView()');assert.match(h,/交材料/);assert.match(h,/addTaskToday\('inbox'\)/);assert.match(h,/taskCompletionForm\('inbox'\)/);assert.doesNotMatch(h,/未来计划|management-filters/);});
 
- test('season palettes match settings swatches and maintain readable contrast',()=>{const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');const luminance=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);for(const key of ['winter','spring','summer','autumn']){const rule=html.match(new RegExp(':root\\[data-theme="'+key+'"\\]\\{--bg:[^}]+\\}'))[0],color=k=>rule.match(new RegExp('--'+k+':#([0-9a-f]{6})'))[1],row=a.json("themeChoices.find(t=>t[0]==='"+key+"')");assert.equal('#'+color('green'),row[3]);assert.equal('#'+color('bg'),row[4]);assert.equal('#'+color('light'),row[5]);assert.ok(contrast(color('green'),'ffffff')>=4.5,key+' primary');assert.ok(contrast(color('muted'),color('light'))>=4.5,key+' secondary');assert.ok(contrast(color('ink'),color('light'))>=4.5,key+' body');}});
+ test('season palettes match settings swatches and maintain readable contrast',()=>{const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');const luminance=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);for(const key of ['winter','spring','summer','autumn']){const rule=html.match(new RegExp(':root\\[data-theme="'+key+'"\\]\\{--bg:[^}]+\\}'))[0],color=k=>rule.match(new RegExp('--'+k+':#([0-9a-f]{6})'))[1],row=a.json("themeChoices.find(t=>t[0]==='"+key+"')");assert.equal('#'+color('theme-accent'),row[3]);assert.equal('#'+color('bg'),row[4]);assert.equal('#'+color('light'),row[5]);assert.equal('#'+color('green'),row[6]);assert.equal('#'+color('theme-action'),row[7]);assert.ok(contrast(color('theme-action'),'ffffff')>=4.5,key+' primary');assert.ok(contrast(color('green'),color('light'))>=4.5,key+' link');assert.ok(contrast(color('muted'),color('light'))>=4.5,key+' secondary');assert.ok(contrast(color('ink'),color('light'))>=4.5,key+' body');}});
 
  test('inbox add-today uses the calendar icon while retaining flexible planning and completion',()=>{const a=app();a.run("state.tasks=[{id:'inbox',...quickTaskDraft('句法复习',30),done:'',planInbox:true,deadline:date()}];setHomeMode('inbox')");const html=a.run('tasksView()');assert.match(html,/class="agenda-schedule management-add-today" aria-label="加入今天"/);assert.match(html,/M17\.5 13\.5v8M13\.5 17\.5h8/);assert.doesNotMatch(html,/＋ 今天/);assert.match(html,/taskCompletionForm\('inbox'\)/);assert.equal(a.run("addTaskToday('inbox')"),true);assert.equal(a.run('state.tasks[0].planDay'),a.run('date()'));assert.equal(a.run('state.tasks[0].planTime'),'');assert.equal(a.run('state.tasks[0].planInbox'),false);assert.equal(a.run('state.tasks[0].deadline'),a.run('date()'));assert.equal(a.run('homeMode'),'timeline');});
 
@@ -4818,7 +4818,7 @@ test('inner rhythm charts show signed activity flows and hide insufficient sampl
  const a=app();
  a.run("var seasonGroups=[{label:'春',initial:30,end:10,recovery:4,drain:9,initialCount:3,endCount:3,activityCount:3},{label:'夏',initial:40,end:20,recovery:8,drain:7,initialCount:1,endCount:1,activityCount:1}]");
  const h=a.run('innerRhythmChart(seasonGroups,true)');assert.match(h,/四季能量收支/);assert.match(h,/春 · 平均消耗 -9 EP/);assert.match(h,/春 · 平均恢复 4 EP/);assert.doesNotMatch(h,/夏 · 平均恢复/);
- assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);const stateChart=a.run('innerRhythmChart(seasonGroups)');assert.match(stateChart,/fill="#7e9d73" fill-opacity="1"/);assert.match(stateChart,/fill="#7e9d73" fill-opacity="0.42"/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
+ assert.match(a.run('innerRhythmChart(seasonGroups)'),/四季能量状态/);const stateChart=a.run('innerRhythmChart(seasonGroups)');assert.match(stateChart,/fill="#8eae78" fill-opacity="1"/);assert.match(stateChart,/fill="#8eae78" fill-opacity="0.42"/);assert.match(a.run('innerRhythmChart(seasonGroups.slice(1))'),/样本不足/);
  a.run('innerRhythmReport(90)');const html=a.run("el('modal').innerHTML");assert.match(html,/<h4>四季能量状态<\/h4>/);assert.match(html,/<h4>四季能量收支<\/h4>/);assert.match(html,/<details class="atlas-calibration"><summary><strong>数据明细<\/strong>/);
 });
 
@@ -7039,4 +7039,11 @@ test('legacy habit migration preserves previously credited history without grant
  const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('旧习惯'),goalType:'ongoing',goalPeriod:'day',goalMinutes:30,start:jfrom(n-20),goalSince:jfrom(n-20),gardenSince:d,habitGarden:{bank:0,harvested:0,since:''},records:Array.from({length:10},(_,i)=>({id:'r'+i,day:jfrom(n-i-1),minutes:30,quantity:0}))};state.log=[];gardenHabitCommit(p,[],true)");
  assert.equal(a.run('p.habitGarden.bank'),280);assert.equal(a.run('gardenHabitStats(p).units'),7);assert.equal(a.run('p.habitGarden.planted'),a.run('date()'));
  a.run("gardenHabitCommit(p,[],true)");assert.equal(a.run('p.habitGarden.bank'),280);
+});
+
+test('approved seasonal accents and background swatches match the independent phase colors without changing theme keys',()=>{
+ const a=app(),actual=a.json("['winter','spring','summer','autumn'].map(k=>themeChoices.find(t=>t[0]===k).slice(1,6))");
+ assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#849db7','#f0f5fa','#dfe9f3'],['春日新芽','#8eae78','#f3f8ef','#e2eed9'],['暮夏玫瑰','#b46b88','#faf0f4','#efdae4'],['暖调银杏','#b69a62','#faf6ed','#efe5ce']]);
+ assert.deepEqual(a.json("seasonInfo.map(s=>s[3])"),actual.map(x=>x[2]));
+ for(const k of ['winter','spring','summer','autumn']){const t=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(k)+")");const markup=a.run("themePreviewHtml("+JSON.stringify(k)+")");assert.ok(markup.includes('background:'+t[4]));assert.ok(markup.includes('background:'+t[7]+';color:white'));}
 });
