@@ -7274,3 +7274,52 @@ test('ending a project session fails atomically when saving fails',()=>{
  assert.equal(a.run("endProjectTaskSession(t.id,d)"),false);
  assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
 });
+
+test('partial project task feedback persists per visit, settles only outstanding EP and remains readable after closure',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',42),energyMode:'auto',done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:42,focusTitle:'词法',sessionStartedAt:at('09:00'),sessionEndedAt:at('09:42'),cat:t.cat,text:'词法',coins:0,xp:0,note:'原专注笔记'}];var realNow=Date.now;Date.now=()=>at('23:59');save();var balances=JSON.stringify([state.coins,state.xp,state.completions]);var ep1=completionFeelingEnergy(-2,42),ep2=completionFeelingEnergy(1,30),ep3=completionFeelingEnergy(-1,10)");
+ try{
+  assert.equal(a.run("endProjectTaskSession(t.id,d,{mode:'unselected',note:'不保存'})"),false);
+  assert.equal(a.run("endProjectTaskSession(t.id,d,{mode:'-2',note:'有点累但很充实'})"),true);
+  a.run("if(imprintReviewDraft)imprintReviewFinish(false)");
+  assert.equal(a.run("state.log[0].energy"),a.run("ep1"));
+  assert.equal(a.run("state.log[0].energyFeedbackLevel"),-2);
+  assert.equal(a.run("state.log[0].note"),'原专注笔记\n\n有点累但很充实');
+  assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),42);
+  assert.equal(a.run("balances"),a.run("JSON.stringify([state.coins,state.xp,state.completions])"));
+  assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'11:00',30)"),true);
+  a.run("state.log.unshift({id:'f2',type:'focus',taskId:t.id,date:d,minutes:30,focusTitle:'词法',sessionStartedAt:at('11:00'),sessionEndedAt:at('11:30'),cat:t.cat,text:'词法',coins:0,xp:0});save()");
+  assert.equal(a.run("taskCompletionEnergyResult(t,72,'1',{},d).energy"),a.run("ep2"));
+  assert.equal(a.run("endProjectTaskSession(t.id,d,{mode:'1',note:'状态很好'})"),true);
+  a.run("if(imprintReviewDraft)imprintReviewFinish(false)");
+  assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),72);
+  assert.equal(a.run("taskCompletionEnergyResult(t,72,'unselected',{},d).energySource"),'settled');
+  assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'15:00',10)"),true);
+  a.run("state.log.unshift({id:'f3',type:'focus',taskId:t.id,date:d,minutes:10,focusTitle:'词法',sessionStartedAt:at('15:00'),sessionEndedAt:at('15:10'),cat:t.cat,text:'词法',coins:0,xp:0});save()");
+  assert.equal(a.run("complete(t.id,{minutes:82,...taskCompletionEnergyResult(t,82,'-1',{},d),note:'全部完成',actualPlacement:null})"),true);
+  assert.equal(a.run("completionRecord(t).energy"),a.run("ep3"));
+  assert.equal(a.run("completionRecord(t).taskEnergyMinutes"),10);
+  assert.equal(a.run("energyLedgerOrder(d).reduce((n,l)=>epRound(n+l.energy),0)"),a.run("epRound(ep1+ep2+ep3)"));
+  assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:1,total:1,minutes:82});
+  assert.equal(a.run("reviewEnergySamples(d,d).filter(x=>x.source==='subjective').length"),3);
+  assert.equal(a.run("taskGroupClose(p.id,true)"),true);
+  a.run("taskGroupForm(p.id)");
+  let html=a.run("el('modal').innerHTML");assert.match(html,/已结项/);assert.match(html,/投入记录/);assert.match(html,/有点累但很充实/);assert.match(html,/状态很好/);assert.match(html,/全部完成/);
+  const b=app(a.json('state'));assert.equal(b.run("projectSessionEnergyCredit('word',date())"),72);
+  assert.match(b.run("taskGroupFeedbackMarkup(state.tasks.find(x=>x.id==='parent'))"),/状态很好/);
+ }finally{a.run("Date.now=realNow")}
+});
+
+test('fully credited visits have no extra final energy or fake neutral sample, undo preserves partial feedback',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),done:'',planInbox:true,subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),energyMode:'manual',energy:-3,done:'',planInbox:false,planDay:d,planTime:''};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:10,cat:t.cat,text:'词法',coins:0,xp:0},{id:'f2',type:'focus',taskId:t.id,date:d,minutes:20,cat:t.cat,text:'词法',coins:0,xp:0}];save()");
+ assert.equal(a.run("endProjectTaskSession(t.id,d,{mode:'fixed',note:''})"),true);
+ assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),30);
+ assert.equal(a.run("state.log.filter(l=>Number.isFinite(l.energy)).length"),1);
+ assert.equal(a.run("complete(t.id,{minutes:30,...taskCompletionEnergyResult(t,30,'fixed',{},d),actualPlacement:null})"),true);
+ assert.equal(a.run("completionRecord(t).energy"),0);
+ assert.equal(a.run("reviewEnergySamples(d,d).length"),1);
+ assert.equal(a.run("undoCompletion(t.id,completionRecord(t).id)"),true);
+ assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),30);
+ assert.equal(a.run("state.log.filter(l=>Number.isFinite(l.energy)).length"),1);
+});

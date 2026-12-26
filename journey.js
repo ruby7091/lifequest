@@ -515,7 +515,8 @@ function focusRevisionPlan(l,minutes,remove=false,reestimate=false){
  const reward=remove?{coins:0,xp:0}:m===old||!receiptValid(l.rewardReceipt)?{coins:oldCoins,xp:oldXP}:receiptAmount(l.rewardReceipt,m);
  const tomato=remove?0:m===old?oldTomato:Object.hasOwn(l,'tomatoHalfUnits')?tomatoUnits(m):0,poison=remove?0:oldPoison;
  const c=reward.coins-oldCoins,x=reward.xp-oldXP,t=tomato-oldTomato,q=poison-oldPoison;
- const canEstimate=l.energyModel===1&&journeyEnergyLevel(l.energyFeedbackLevel)!==null&&Number.isFinite(l.energy);
+ const groupedFeedback=l.taskSessionFeedbackId===l.id&&state.log.some(f=>f!==l&&f.taskSessionFeedbackId===l.id);
+ const canEstimate=!groupedFeedback&&l.energyModel===1&&journeyEnergyLevel(l.energyFeedbackLevel)!==null&&Number.isFinite(l.energy);
  const energy=remove?null:reestimate&&canEstimate?journeyFocusEnergy(l.energyFeedbackLevel,m):l.energy;
  const cat=correctionCat(l),sums=[state.coins+c,state.xp+x,state.focusMinutes+m-old,state.tomatoHalfUnits+t,state.poisonTomatoes+q,...(x&&cat!==null?[(state.attr[cat]||0)+x]:[])];
  const allowed=correctionAllowed(l,c,x)&&sums.every(v=>Number.isSafeInteger(v)&&v>=0);
@@ -529,7 +530,7 @@ function focusRevisionApply(id,minutes,remove=false,reestimate=false){
  else {
   if(changed){if(Number.isFinite(l.sessionStartedAt)&&Number.isFinite(l.sessionEndedAt)&&!l.focusOriginalSession)l.focusOriginalSession={start:l.sessionStartedAt,end:l.sessionEndedAt,minutes:v.old};l.sessionStartedAt=null;l.sessionEndedAt=null;l.minutes=v.minutes;l.focusTitle=title;l.text='专注 '+v.minutes+' 分钟 · '+title}
   l.coins=v.coins;l.xp=v.xp;if(Object.hasOwn(l,'tomatoHalfUnits'))l.tomatoHalfUnits=v.tomato;
-  if(Number.isFinite(v.energy))l.energy=v.energy;
+  if(Number.isFinite(v.energy))l.energy=v.energy;if(l.taskSessionFeedbackId===l.id&&!state.log.some(f=>f!==l&&f.taskSessionFeedbackId===l.id))l.taskSessionFeedbackMinutes=v.minutes;
   for(const p of state.journeys)for(const r of p.records)if(r.focusId===id){r.minutes=v.minutes;if(Number.isFinite(v.energy))r.energy=v.energy}
   l.editedAt=Date.now();
  }
