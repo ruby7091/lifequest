@@ -7126,3 +7126,16 @@ test('seasonal toast uses the primary action palette without changing hero cards
  assert.match(html,/\.toast\{background:var\(--theme-action,var\(--hero\)\);color:var\(--theme-action-ink,white\)\}/);
  assert.doesNotMatch(html,/\.hero,\.toast\{background:var\(--hero\)\}/);
 });
+
+test('quick and full new task editors default to today without a start time; explicit drafts and existing plans remain unchanged',()=>{
+ const a=app(),html=()=>a.run("el('modal').innerHTML"),today=a.run('date()');
+ const verify=(day,placement)=>{const h=html();assert.ok(h.includes('name="planDay" value="'+day+'"'));assert.ok(h.includes('name="planPlacement" value="'+placement+'"'));assert.match(h,/name="planTime" value=""/);};
+ a.run('quickTaskForm()');verify(today,'dated');
+ a.run('taskForm()');verify(today,'dated');
+ a.run("taskForm(null,{...quickTaskDraft('draft',30),planInbox:true,planDay:'',planTime:'',preservePlacement:true})");verify('','inbox');
+ a.run("state.tasks=[{...quickTaskDraft('existing',30),id:'old',done:'',planInbox:false,planDay:addPlanDays(date(),1),planTime:''}];taskForm('old')");verify(a.run('addPlanDays(date(),1)'),'dated');
+ const plan=a.json("readPlanning({elements:{planPlacement:{value:'dated'},planDay:{value:date()},deadline:{value:''},planTime:{value:''}}},'once')");
+ assert.deepEqual(plan,{planDay:today,deadline:'',planTime:'',planInbox:false});
+ const recurringPlan=a.json("readPlanning({elements:{planPlacement:{value:'dated'},planDay:{value:date()},deadline:{value:''},planTime:{value:''}}},'daily')");
+ assert.equal(recurringPlan.planDay,'');assert.equal(recurringPlan.planInbox,false);
+});
