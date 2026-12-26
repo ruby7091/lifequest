@@ -5,7 +5,7 @@ const themeChoices=[
  ['classic','常青绿（经典）','🌿','#3d6955','#f5f4ed','#e6eee3'],
  ['winter','冬日雾蓝','❄️','#849db7','#f7fafd','#e6eff7','#4e6986','#58738c','#ffffff'],
  ['spring','春日新芽','🌱','#8eae78','#f8fbf5','#e8f0e1','#526e42','#5e794b','#ffffff'],
- ['summer','暮夏玫瑰','🦋','#b46b88','#fcf7f9','#f3e1e8','#92536d','#a15b77','#ffffff'],
+ ['summer','盛夏玫瑰','🌹','#b94e64','#fcf7f8','#f2dde3','#923c51','#963b51','#ffffff'],
  ['autumn','暖调银杏','🍂','#b69a62','#fcfaf5','#f3ead5','#776039','#8a713c','#ffffff']
 ];
 function themeModeValid(v){return v==='auto'||themeChoices.some(t=>t[0]===v)}
