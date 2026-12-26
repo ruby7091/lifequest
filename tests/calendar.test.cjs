@@ -2028,7 +2028,7 @@ test('hourglass capsules use fine vertical gradients without shadows and preserv
  assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-color-top\) 0%,var\(--capsule-color-upper\) 34%,var\(--capsule-color-lower\) 72%,var\(--capsule-color-bottom\) 100%\);box-shadow:none/);
  assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-gray-top\) 0%,var\(--capsule-gray-upper\) 34%,var\(--capsule-gray-lower\) 72%,var\(--capsule-gray-bottom\) 100%\);box-shadow:none/);
  assert.match(css,/background:linear-gradient\(to bottom,var\(--capsule-elapsed-fill\),var\(--capsule-remaining-fill\)\);background-size:100% calc\(100% \+ 8px\);background-position:center;background-repeat:no-repeat;box-shadow:none/);
- assert.match(css,/\.agenda-timeline \.agenda-energy-continuation\[data-axis-phase="current"\]:not\(\.agenda-timed-completed\) \.agenda-rail:before\{background-size:100% 100%\}/);
+ assert.match(css,/\.agenda-timeline \.agenda-energy-continuation \.agenda-rail:before\{content:none\}/);
 });
 
 
