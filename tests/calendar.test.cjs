@@ -7229,3 +7229,48 @@ test('project detail left open across midnight schedules a clean next day while 
  assert.match(a.run("el('modal').innerHTML"),/name="start"[^>]*value=""/);
  assert.match(a.run("el('modal').innerHTML"),/name="minutes"[^>]*value=""/);
 });
+
+test('project task end session preserves actual focus, releases plan and allows repeated same-day and next-day work',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:d,planTime:'09:00',deadline:addPlanDays(d,5)},ordinary={...t,id:'ordinary'};state.tasks=[p,t,ordinary];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:42,focusTitle:'词法',sessionStartedAt:at('09:00'),sessionEndedAt:at('09:42'),cat:t.cat,text:'词法',coins:0,xp:0},{id:'fo',type:'focus',taskId:'ordinary',date:d,minutes:10,cat:t.cat,text:'普通',coins:0,xp:0}];var realNow=Date.now;Date.now=()=>at('23:59');save();var balances=JSON.stringify([state.coins,state.xp,state.completions,state.focusMinutes])");
+ try{
+  a.run("taskCompletionForm(ordinary.id,true)");assert.doesNotMatch(a.run("el('modal').innerHTML"),/结束本次/);
+  a.run("taskCompletionForm(t.id,true)");assert.match(a.run("el('modal').innerHTML"),/结束本次/);
+  assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);
+  assert.equal(a.run("endProjectTaskSession(t.id,d)"),false);
+  assert.deepEqual(a.json("[t.planInbox,t.planDay,t.planTime,t.minutes,t.done]"),[true,'','',null,'']);
+  assert.equal(a.run("state.log.find(l=>l.id==='f1').taskSessionEnded"),true);
+  assert.equal(a.run("balances"),a.run("JSON.stringify([state.coins,state.xp,state.completions,state.focusMinutes])"));
+  assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:0,total:1,minutes:42});
+  assert.match(a.run("agendaRecordedActivities(d,new Set([t.id])).timed[0].html"),/本次已结束/);
+  assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'11:00',25)"),true);
+  assert.deepEqual(a.json("taskFocusRemaining(t,d)"),{planned:25,recorded:0,remaining:25});
+  assert.equal(a.run("completionDurationDefaults(t,d).planned"),25);
+  a.run("state.log.unshift({id:'f2',type:'focus',taskId:t.id,date:d,minutes:20,focusTitle:'词法',sessionStartedAt:at('11:00'),sessionEndedAt:at('11:20'),cat:t.cat,text:'词法',coins:0,xp:0});save()");
+  assert.equal(a.run("agendaRecordedActivities(d,new Set([t.id])).timed.length"),1);
+  assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);
+  assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:0,total:1,minutes:62});
+  assert.equal(a.run("state.taskPlanHistory.length"),2);
+  assert.equal(a.run("taskArchivedPlan(t,d).plan.minutes"),25);
+  assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'14:00',15)"),true);
+  assert.equal(a.run("rolloverUnfinishedTasks(addPlanDays(d,1),true)"),true);
+  assert.equal(a.run("state.taskPlanHistory.filter(r=>r.taskId===t.id).length"),3);
+  assert.equal(a.run("taskArchivedPlan(t,d).plan.minutes"),15);
+  assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'15:00',10)"),true);
+  a.run("state.log.unshift({id:'f3',type:'focus',taskId:t.id,date:d,minutes:10,focusTitle:'词法',sessionStartedAt:at('15:00'),sessionEndedAt:at('15:10'),cat:t.cat,text:'词法',coins:0,xp:0});save()");
+  assert.equal(a.run("completionDurationDefaults(t,d).minutes"),72);
+  assert.equal(a.run("complete(t.id,{minutes:72,energy:-2,actualPlacement:null,actualTimeMode:'unknown'})"),true);
+  assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:1,total:1,minutes:72});
+  assert.equal(a.run("state.log.filter(l=>l.type==='task').length"),1);
+  assert.equal(a.run("agendaRecordedActivities(d,new Set([t.id])).timed.length"),2);
+  const b=app(a.json('state'));assert.deepEqual(b.json("taskGroupProgress(state.tasks.find(t=>t.id==='parent'))"),{completed:1,total:1,minutes:72});assert.equal(b.run("state.log.filter(l=>l.taskSessionEnded).length"),2);
+ }finally{a.run("Date.now=realNow")}
+});
+
+test('ending a project session fails atomically when saving fails',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:42,cat:t.cat,text:'词法',coins:0,xp:0}];save();var before=JSON.stringify(state)");
+ a.context.localStorage.setItem=()=>{throw new Error('write failure')};
+ assert.equal(a.run("endProjectTaskSession(t.id,d)"),false);
+ assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
+});
