@@ -7088,3 +7088,12 @@ test('living insight alternate visuals retain resonance sample groups and long-t
  h=a.run("livingInsightVisual({visual:{type:'journeys',count:3,names:['阅读','学习']}})");
  assert.match(h,/长期旅程留下进展/);assert.match(h,/阅读 · 学习 等/);assert.match(h,/3 <small>项/);
 });
+
+test('all seasonal primary buttons restore the original deep colors with white text without darkening the page',()=>{
+ const a=app();
+ for(const [key,accent,bg] of [['winter','#58738c','#f7fafd'],['spring','#5e794b','#f8fbf5'],['summer','#a15b77','#fcf7f9'],['autumn','#8a713c','#fcfaf5']]){
+  const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(key)+")");
+  assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],'#ffffff');
+  assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:#ffffff'));
+ }
+});

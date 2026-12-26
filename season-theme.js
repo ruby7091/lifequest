@@ -3,10 +3,10 @@
 const themeChoices=[
  ['white','暖瓷白（默认）','◻️','#69645a','#f5f3ef','#eae6dd'],
  ['classic','常青绿（经典）','🌿','#3d6955','#f5f4ed','#e6eee3'],
- ['winter','冬日雾蓝','❄️','#849db7','#f7fafd','#e6eff7','#4e6986','#c5d9e9','#494549'],
- ['spring','春日新芽','🌱','#8eae78','#f8fbf5','#e8f0e1','#526e42','#c6dcb8','#494549'],
- ['summer','暮夏玫瑰','🦋','#b46b88','#fcf7f9','#f3e1e8','#92536d','#e4b8ca','#494549'],
- ['autumn','暖调银杏','🍂','#b69a62','#fcfaf5','#f3ead5','#776039','#e8d5a9','#494549']
+ ['winter','冬日雾蓝','❄️','#849db7','#f7fafd','#e6eff7','#4e6986','#58738c','#ffffff'],
+ ['spring','春日新芽','🌱','#8eae78','#f8fbf5','#e8f0e1','#526e42','#5e794b','#ffffff'],
+ ['summer','暮夏玫瑰','🦋','#b46b88','#fcf7f9','#f3e1e8','#92536d','#a15b77','#ffffff'],
+ ['autumn','暖调银杏','🍂','#b69a62','#fcfaf5','#f3ead5','#776039','#8a713c','#ffffff']
 ];
 function themeModeValid(v){return v==='auto'||themeChoices.some(t=>t[0]===v)}
 function themeMigrate(s){if(!themeModeValid(s.themeMode))s.themeMode='white';return s}
