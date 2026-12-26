@@ -106,7 +106,7 @@ function reflectMinutes(v){return Number.isFinite(v)&&v>0?v:0}
 // Time attribution is read-only. Never infer intervals from plans or paused focus.
 function reflectInvestmentKey(name){return String(name||'未命名活动').trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ')||'未命名活动'}
 function reflectInvestmentRange(l){
- if(!reflectMinutes(l.minutes))return null;
+ if(!reflectMinutes(l.minutes)||l.type==='focus'&&l.sessionHadPause===true)return null;
  const p=l.type==='task'?((l.actualPlacement||l.agendaPlacement?.kind==='backfill')?recordedActual(l):null):l.type==='focus'?{start:l.sessionStartedAt,end:l.sessionEndedAt}:null;
  if(!p||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end> Date.now()||date(p.start)!==l.date||date(p.end-1)!==l.date||Math.floor(p.end/60000)-Math.floor(p.start/60000)!==l.minutes)return null;
  return [Math.floor(p.start/60000),Math.floor(p.end/60000)];
