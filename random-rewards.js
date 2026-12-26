@@ -12,10 +12,12 @@ function randomDrawValid(q){return randomSpecValid(q)&&drawValid(q.coinDraw)&&dr
 function lockRandom(q){return randomSpecValid(q)?{...q,coinDraw:Math.random(),xpDraw:Math.random()}:null}
 function randomValue(q,key,base,u){if(!q)return base;let v=q[key];if(q.mode==='range')return v[0]+Math.min(v[1]-v[0],Math.floor(u*(v[1]-v[0]+1)));return Math.round(base*(1+(u*2-1)*v/100))}
 function lockedReceipt(t,day=date()){let d=t.completionDraft;return d&&(!recurring(t)||d.randomDay===day)&&receiptValid(d.randomReceipt)&&randomDrawValid(d.randomReceipt.random)?d.randomReceipt:null}
-function settlementReceipt(t,day=date()){let old=lockedReceipt(t,day);if(old)return old;let r=completionReceipt(t,day),q=lockRandom(randomConfig(t));if(q)r.random=q;return r}
-function baseReceiptAmount(r,m){let n=Math.max(0,Math.min(1440,Number(m)||0));return {coins:r.mode==='auto'?Math.round(r.coinFactors.reduce((v,x)=>v*x,n)):r.coins,xp:r.mode==='auto'?Math.round(r.xpFactors.reduce((v,x)=>v*x,n)):r.xp}}
+// Reopening a project child keeps the original random draw/rates, but refreshes actual prior-day focus and credits.
+function projectReceiptRefresh(t,day,old){if(!taskParent(t)||recurring(t))return old;const r=completionReceipt(t,day);return {...old,priorFocusMinutes:r.priorFocusMinutes,creditCoins:r.creditCoins,creditXp:r.creditXp}}
+function settlementReceipt(t,day=date()){let old=lockedReceipt(t,day);if(old)return projectReceiptRefresh(t,day,old);let r=completionReceipt(t,day),q=lockRandom(randomConfig(t));if(q)r.random=q;return r}
+function baseReceiptAmount(r,m){let n=Math.max(0,Math.min(1440,Number(m)||0))+(r.priorFocusMinutes??0);return {coins:r.mode==='auto'?Math.round(r.coinFactors.reduce((v,x)=>v*x,n)):r.coins,xp:r.mode==='auto'?Math.round(r.xpFactors.reduce((v,x)=>v*x,n)):r.xp}}
 function receiptRange(r,m,q){let b=baseReceiptAmount(r,m);function bounds(k,credit){let low=randomValue(q,k,b[k],0),high=randomValue(q,k,b[k],1);return [Math.max(0,low-credit),Math.max(0,high-credit)]}return {coins:bounds('coins',r.creditCoins),xp:bounds('xp',r.creditXp)}}
-function taskRewardRange(t,m=plannedMinutes(t),day=pendingCompletionDay(t)){let old=lockedReceipt(t,day);return old?receiptRange(old,m,old.random):receiptRange(completionReceipt(t,day),m,randomConfig(t))}
+function taskRewardRange(t,m=plannedMinutes(t),day=pendingCompletionDay(t)){let old=lockedReceipt(t,day);return old?receiptRange(projectReceiptRefresh(t,day,old),m,old.random):receiptRange(completionReceipt(t,day),m,randomConfig(t))}
 function rangeText(a){return a[0]===a[1]?String(a[0]):a[0]+'–'+a[1]}
 function rewardRangeText(r){return '+'+rangeText(r.coins)+' 金币 · +'+rangeText(r.xp)+' XP'}
 function taskRewardDisplay(t,key){let l=done(t)?completionRecord(t):null;let r=taskEstimateReward(t);return l?String(l[key]):r?rangeText(r[key]):'—'}

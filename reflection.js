@@ -76,16 +76,21 @@ function recordTraceRows(title,rows,back){
  modal(title,recordTraceRowsMarkup(rows,back),'journal-sheet');
 }
 function recordTraceLogRef(l){return ['behavior_activity','behavior'].includes(l.type)?recordTraceRef('behavior',l.behaviorEntryId,l.behaviorId):recordTraceRef(l.type,l.id)}
+function reviewInvestmentProjectFields(taskId){
+ if(!taskId)return {};
+ const p=(state.tasks||[]).find(t=>Array.isArray(t.subtaskIds)&&t.subtaskIds.includes(taskId));
+ return p?{projectId:p.id,projectName:p.name,taskId}:{taskId};
+}
 function recordTraceInvestmentRows(from,to,metric,activityRows=null){
  if(metric==='xp')return state.log.filter(l=>reflectIn(l.date,from,to)&&Number.isFinite(l.xp)&&l.xp>0).map(l=>{
   const ref=recordTraceLogRef(l);
   const name=l.type==='focus'?focusRecordTitle(l):l.text;
-  return {day:l.date,cat:reflectCat(l.cat),name,label:l.type==='behavior_week'?'行为周结算':reviewSampleKind(l),amount:l.xp,value:jf(l.xp)+' XP',ref:recordTraceExists(ref)?ref:recordTraceRef('xp',l.id)};
+  return {day:l.date,cat:reflectCat(l.cat),name,...reviewInvestmentProjectFields(['task','focus'].includes(l.type)?l.taskId:''),label:l.type==='behavior_week'?'行为周结算':reviewSampleKind(l),amount:l.xp,value:jf(l.xp)+' XP',ref:recordTraceExists(ref)?ref:recordTraceRef('xp',l.id)};
  });
  const tasks=metric==='tasks',labels={task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量事件',overlap:'重叠待确认'};
  return (activityRows||reflectActivityRows(from,to,true,true).rows)
   .filter(r=>tasks?r.source==='task':r.minutes>0||r.rawMinutes>0)
-  .map(r=>({...r,label:labels[r.source]||'活动',amount:tasks?1:r.minutes,value:tasks?'1 项':jf(r.minutes)+' min'+(r.rawMinutes>r.minutes?'（原 '+jf(r.rawMinutes)+' min）':'')}));
+  .map(r=>({...r,...reviewInvestmentProjectFields(r.taskId),label:labels[r.source]||'活动',amount:tasks?1:r.minutes,value:tasks?'1 项':jf(r.minutes)+' min'+(r.rawMinutes>r.minutes?'（原 '+jf(r.rawMinutes)+' min）':'')}));
 }
 function recordTraceInvestment(mode,metric,cat=null,day=null){
  const p=reviewPeriod(mode),from=day||p.from,to=day||p.to;
@@ -132,12 +137,12 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTa
    for(const f of linked)if(!actualRange||!reflectInvestmentRange(f))usedFocus.add(f);
    if(!range&&linked.length===1&&reflectMinutes(linked[0].minutes)===mins)range=reflectInvestmentRange(linked[0]);
   }
-  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',activityKey:reflectInvestmentKey(l.text||'未命名任务'),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})};
+  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',taskId:l.taskId||'',activityKey:reflectInvestmentKey(l.text||'未命名任务'),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})};
   if(actualRange&&key)timedTaskRows.set(row,key);rows.push(row);
  }
  for(const l of focus)if(!usedFocus.has(l)){
   let mins=reflectMinutes(l.minutes),range=reflectInvestmentRange(l);if(!mins)missing++;
-  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})};
+  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',taskId:l.taskId||'',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})};
   const key=l.taskId?l.taskId+':'+l.date:'';if(range&&timedTaskKeys.has(key))linkedTimedFocus.set(row,key);rows.push(row);
  }
  if(!onlyTaskIds)for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeRefs?{ref:recordTraceRef('journey',r.id,p.id)}:{}),...(includeNames?{name:p.name||'长期旅程'}:{})})}
@@ -1005,12 +1010,12 @@ function vitalityBind(mode,metric){
  form.onsubmit=e=>{e.preventDefault();const values=Array.from({length:7},(_,i)=>Number(form.elements['goal'+i].value));if(vitalitySaveGoals(values)){periodReview(mode,metric,'effort');toast('频率目标已保存。')}else toast('未能保存频率目标。')};
 }
 
-function reviewInvestmentGroups(rows){
+function reviewInvestmentGroups(rows,byProject=true){
  const groups=new Map();
  for(const r of rows){
   if(!(Number.isFinite(r.amount)&&r.amount>=0))continue;
-  const name=String(r.name||'未命名活动').trim()||'未命名活动',key=reflectInvestmentKey(name);
-  const g=groups.get(key)||{key,name,records:[],amount:0};
+  const project=byProject&&r.projectId&&r.projectName,name=String(project?r.projectName:r.name||'未命名活动').trim()||'未命名活动',key=project?'project:'+r.projectId:!byProject&&r.taskId?'child:'+r.taskId:reflectInvestmentKey(name);
+  const g=groups.get(key)||{key,name,records:[],amount:0,...(project?{projectId:r.projectId}:{})};
   g.records.push(r);
   g.amount+=r.amount;
   groups.set(key,g);
@@ -1028,16 +1033,17 @@ function reviewInvestmentMarkup(cat,rows,metric,back,period){
  const groups=reviewInvestmentGroups(rows);
  if(!groups.length)return '';
  const total=groups.reduce((sum,g)=>sum+g.amount,0),shareLabel={minutes:'时长',xp:'经验',tasks:'任务数'}[metric];
- const groupsMarkup=groups.map(g=>{
-  const share=total?jf(g.amount/total*100):'0',value=metric==='minutes'?reviewActivityDuration(g.amount):jf(g.amount)+(metric==='xp'?' XP':' 次');
-  const count=metric==='tasks'?'':'<small>'+g.records.filter(r=>r.source!=='overlap').length+(metric==='xp'?' 笔':' 次')+'</small>';
-  return '<details class="review-activity-group" data-trace-detail="'+esc(cat+':'+g.key)+'"><summary>'+
+ const renderGroup=(g,denominator=total,prefix=String(cat),nested=false)=>{
+  const share=denominator?jf(g.amount/denominator*100):'0',value=metric==='minutes'?reviewActivityDuration(g.amount):jf(g.amount)+(metric==='xp'?' XP':' 次');
+  const children=g.projectId?reviewInvestmentGroups(g.records,false):[],count=g.projectId?'<small>'+children.length+' 项子任务</small>':metric==='tasks'?'':'<small>'+g.records.filter(r=>r.source!=='overlap').length+(metric==='xp'?' 笔':' 次')+'</small>';
+  return '<details class="review-activity-group" data-trace-detail="'+esc(prefix+':'+g.key)+'"><summary>'+
    '<span class="review-activity-group-name"><strong>'+esc(g.name)+'</strong>'+count+'</span>'+
    '<strong class="review-activity-group-duration">'+value+'</strong>'+
-   '<small class="review-activity-group-share" aria-label="占本元素'+shareLabel+' '+share+'%">'+share+'%</small>'+
-   '<span class="review-activity-group-arrow" aria-hidden="true"></span><span class="review-activity-share-track" data-element="'+cat+'" aria-hidden="true"><i style="width:'+(total?g.amount/total*100:0)+'%"></i></span></summary>'+
-   recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+'</details>';
- }).join('');
+   '<small class="review-activity-group-share" aria-label="占'+(nested?'本项目':'本元素')+shareLabel+' '+share+'%">'+share+'%</small>'+
+   '<span class="review-activity-group-arrow" aria-hidden="true"></span><span class="review-activity-share-track" data-element="'+cat+'" aria-hidden="true"><i style="width:'+(denominator?g.amount/denominator*100:0)+'%"></i></span></summary>'+
+   (g.projectId?'<div class="review-activity-groups review-project-children">'+children.map(child=>renderGroup(child,g.amount,prefix+':'+g.key,true)).join('')+'</div>':recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):''))+'</details>';
+ };
+ const groupsMarkup=groups.map(g=>renderGroup(g)).join('');
  return '<div class="review-activity-groups" data-review-activity-element="'+cat+'">'+groupsMarkup+'</div>';
 }
 function reviewActivityDuration(minutes){
