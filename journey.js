@@ -403,7 +403,7 @@ function journeyCalendarMove(form,n){const cal=form.querySelector('[data-journey
 function journeyCalendarPick(form,day){if(!validPlanDay(day))return;const cal=form.querySelector('[data-journey-calendar]'),a=form.elements.start,b=form.elements.target;if(cal.dataset.pick==='start'){a.value=day;syncJourneyDateControl(a);if(b.value&&b.value<day)clearJourneyTarget(form);cal.dataset.pick='target'}else if(day>=a.value){b.value=day;syncJourneyDateControl(b)}journeyCalendarRender(form)}
 function journeyGoalChoice(p,locked){
  const modes=[['complete','完成型','学完教材、读完一本书'],['cumulative','累计型','累计阅读100小时、运动50小时'],['ongoing','持续型','每天阅读2小时、每周运动5小时']];
- return '<fieldset class="journey-goal-picker"><legend>目标类型</legend>'+modes.map(([v,label,desc])=>'<label class="journey-goal-option"><input type="radio" name="goalType" value="'+v+'" '+(journeyGoalType(p)===v?'checked ':'')+(locked&&journeyGoalType(p)!==v?'disabled ':'')+' onchange="journeyGoalFormChanged(this.form)"><span><strong>'+label+'</strong><small>'+desc+'</small></span></label>').join('')+(locked?'<small class="muted">已有历史记录，为避免改变原进度口径，目标类型保持不变；可新建其他类型的旅程。</small>':'')+'</fieldset>';
+ return '<fieldset class="journey-goal-picker"><legend>目标类型</legend>'+modes.map(([v,label,desc])=>'<label class="journey-goal-option"><input type="radio" name="goalType" value="'+v+'" '+(journeyGoalType(p)===v?'checked ':'')+(locked&&journeyGoalType(p)!==v?'disabled ':'')+' onchange="journeyGoalFormChanged(this.form)"><span><strong>'+label+'</strong><small>'+desc+'</small></span></label>').join('')+'</fieldset>'+(locked?'<small class="muted journey-goal-lock-note">已有历史记录，目标类型不可修改；可新建其他类型的旅程。</small>':'');
 }
 function journeyGoalFormChanged(form){
  if(!form?.querySelectorAll||!form.elements?.goalType)return;
