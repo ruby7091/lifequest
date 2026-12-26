@@ -1,6 +1,6 @@
 {
   "name": "lifequest",
-  "version": "0.36.57",
+  "version": "0.36.58",
   "private": true,
   "scripts": { "test": "node --test tests/*.test.cjs" }
 }
