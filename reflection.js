@@ -810,14 +810,14 @@ function atlasActivityInsights(groups,filter,metric,source,detail,p){
  const chosen=results.sort((a,b)=>b.gap-a.gap).slice(0,2);
  return chosen.length?'<section class="journal-card atlas-findings"><h3>能量发现</h3>'+chosen.map(x=>'<div class="atlas-insight"><button class="atlas-activity-open" type="button" onclick="'+detail(x.g)+'"><strong>'+esc(x.g.name)+' · '+x.kind+'差异</strong><span aria-hidden="true">›</span></button><p>'+esc(x.hi.label)+' '+reviewEnergyText(x.hi.average)+'（'+x.hi.count+' 次），'+esc(x.lo.label)+' '+reviewEnergyText(x.lo.average)+'（'+x.lo.count+' 次）。</p></div>').join('')+'<small>同一活动的初步对照 · 每组至少3次，相差至少2 EP；不代表因果。</small></section>':'';
 }
+function atlasDirectionTotals(g,direction){
+ const samples=g.samples.filter(x=>direction==='recovery'?x.energy>0:x.energy<0);
+ return {count:samples.length,total:epRound(samples.reduce((n,x)=>n+x.energy,0))};
+}
 function atlasGrossRows(groups,filter,detail){
  const directions=filter==='all'?['recovery','drain']:[filter];
  return directions.map(key=>{
-  const rows=groups.map(g=>{
-   const samples=g.samples.filter(x=>key==='recovery'?x.energy>0:x.energy<0);
-   const total=epRound(samples.reduce((n,x)=>n+x.energy,0));
-   return {g,count:samples.length,total};
-  }).filter(x=>x.count).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total));
+  const rows=groups.map(g=>({g,...atlasDirectionTotals(g,key)})).filter(x=>x.count).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total));
   return atlasActivityCard(key==='recovery'?'累计恢复':'累计消耗',key,rows.map(({g,count,total})=>
    atlasActivityRow(g,detail(g),total,'累计','记录 '+count+' 次 · 该方向单次平均 '+reviewEnergyText(epRound(total/count)))).join(''));
  }).join('');
@@ -908,7 +908,7 @@ function energyAtlasDetail(mode='month',filter='all',metric='average',source='su
  const footer='<button class="ghost full" onclick="'+(recordTraceActive()?'closeModal()':"energyAtlas('"+mode+"','"+filter+"','"+metric+"','"+source+"')")+'">返回个人能量图谱 ›</button>';
  activityPortraitDetail(g,p,element,source,back,footer);
 }
-function activityPortraitDetail(g,p,element,source,back,footer='',title='活动能量档案'){
+function activityPortraitDetail(g,p,element,source,back,footer='',title='活动能量档案',leading=''){
  const rows=g.samples.slice().sort((a,b)=>b.day.localeCompare(a.day)||(b.at??b.time??0)-(a.at??a.time??0)),a=patternActivityAnalysis(rows,[],false),st=a.stats;
  const tone=v=>v>0?'ep-positive':v<0?'ep-negative':'',pct=n=>jf(n/g.count*100)+'%';
  const identity='<div class="pattern-identity"><h3>'+esc(g.name)+'</h3><small>'+esc(atlasElementLabel(g))+' · '+reportDateRange(p)+' · '+esc(atlasSources.find(x=>x[0]===source)[1])+'</small></div>';
@@ -923,7 +923,7 @@ function activityPortraitDetail(g,p,element,source,back,footer='',title='活动�
  const archive=older.length?'<details class="atlas-calibration" data-trace-detail="activity-energy-older"><summary><strong>其余活动记录</strong><span>'+older.length+' 条</span></summary>'+older.map(l=>patternSampleRow(l,back)).join('')+'</details>':'';
  const sources='<details class="atlas-calibration" data-trace-detail="activity-energy-sources"><summary><strong>数据来源与口径</strong><span>'+g.count+' 次</span></summary><p class="muted">'+atlasSources.slice(1).map(([k,n])=>n+' '+g.sources[k]+' 次').join(' · ')+'</p><small>系统估算与固定值不代表真实感受；可用图谱主观反馈筛选。明确时长样本 '+g.timedCount+' 次（'+jf(g.timedMinutes)+' 分钟）。至少3次才参与排名；子组样本少于3次不做规律判断。关联不等于因果。</small></details>';
  const more='<details class="journal-card atlas-more" data-trace-detail="activity-energy-more"><summary><strong>更多统计</strong><span class="atlas-reading-arrow" aria-hidden="true"></span></summary>'+archive+extra+history+stability+timing+sources+'</details>';
- modal(title,identity+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+footer,'activity-pattern-sheet');
+ modal(title,identity+leading+summary+activityPortraitMarkup(g.name,p.from,p.to,element,back)+records+more+footer,'activity-pattern-sheet');
 }
 
 function reviewDailyEnergyLabel(d,today=date()){
@@ -1172,6 +1172,20 @@ function livingResonance(p,today=date()){
  // At most one exploratory example; no inference of causality or generality.
  return candidates.sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||b.lo.length+b.hi.length-a.lo.length-a.hi.length||a.a-b.a||a.b-b.b)[0]||null;
 }
+function livingEnergySourceChanges(r){
+ if(r.days!==r.previousDays)return [];
+ const now=reviewEnergyAtlas(r.p.from,r.p.to,'all'),prior=new Map(reviewEnergyAtlas(r.previous.from,r.previous.to,'all').map(g=>[normalizeTaskName(g.name),g]));
+ return ['recovery','drain'].flatMap(direction=>{
+  const changes=now.flatMap(g=>{
+   const key=normalizeTaskName(g.name),previous=prior.get(key);
+   if(!previous)return []; // No recorded comparison is not a zero.
+   const a=atlasDirectionTotals(previous,direction),b=atlasDirectionTotals(g,direction),before=Math.abs(a.total),current=Math.abs(b.total),delta=epRound(current-before);
+   return Math.abs(delta)>=1?[{key,name:g.name,direction,before,current,delta,beforeCount:a.count,currentCount:b.count}]:[];
+  }).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.key.localeCompare(b.key));
+  return changes.slice(0,1);
+ });
+}
+function livingEnergyDirectionLabel(v){return (v.direction==='recovery'?'恢复':'消耗')+(v.delta>0?'增加':v.delta<0?'减少':'持平')}
 function livingReviewObservations(r,today=date()){
  const current=r.activityRows||livingActivityRows(r.p),prior=r.previousRows||livingActivityRows(r.previous),out=[];
  const compare=r.days===r.previousDays&&current.some(x=>x.minutes>0)&&prior.some(x=>x.minutes>0);
@@ -1195,15 +1209,11 @@ function livingReviewObservations(r,today=date()){
    out.at(-1).sourceRows=[...livingSourceRows(current.filter(selected),'本期'),...livingSourceRows(prior.filter(selected),'前期')];
   }
  }
- const profiles=reviewEnergyAtlas(r.p.from,r.p.to,'subjective').map(g=>({g,p:atlasFeedbackProfile(g)}));
- const selected=profiles.filter(x=>['recovery','drain'].includes(x.p.direction)).sort((a,b)=>b.p.count-a.p.count||Math.max(b.p.recovery,b.p.drain)/b.p.count-Math.max(a.p.recovery,a.p.drain)/a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'))[0]||profiles.filter(x=>x.p.direction==='mixed').sort((a,b)=>b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN'))[0];
- if(selected){
-  const {g:e,p}=selected,positive=p.direction==='recovery',mixed=p.direction==='mixed',count=positive?p.recovery:p.drain;
-  const title=mixed?e.name+'的能量反馈变化不定':e.name+'的记录多为能量'+(positive?'恢复':'消耗');
-  const body='本期 '+p.count+' 次主动反馈中，'+(mixed?'恢复 '+p.recovery+' 次、持平 '+p.neutral+' 次、消耗 '+p.drain+' 次':count+' 次为'+(positive?'恢复':'消耗')+'（'+Math.round(count/p.count*100)+'%）')+'；典型变化（中位数） '+reviewEnergyText(p.median)+'。';
-  out.push(livingObservation('能量节律',title,body,e.samples.map(s=>s.day+' · '+s.name+' · '+reviewEnergyText(s.energy)),p.confidence+' · 主观反馈，仅描述记录；消耗不等于负面体验。'));
-  out.at(-1).visual={type:'energy',name:e.name,count:p.count,recovery:p.recovery,neutral:p.neutral,drain:p.drain,direction:p.direction,median:p.median};
-  out.at(-1).sourceRows=e.samples.map(s=>({name:s.name,day:s.day,label:s.kind,value:reviewEnergyText(s.energy),ref:s.ref}));
+ const energyChanges=livingEnergySourceChanges(r);
+ if(energyChanges.length){
+  const label=v=>v.name+' · '+livingEnergyDirectionLabel(v);
+  out.push(livingObservation('能量节律',energyChanges.map(label).join('，'),energyChanges.map(v=>label(v)+'：'+jf(v.before)+' → '+jf(v.current)+' EP').join('；')+'。',[],'只比较两期均有能量记录的同名活动，分别累计恢复与消耗；含固定值、估算和主观反馈，不代表真实疲劳或恢复效果。'));
+  out.at(-1).visual={type:'energy-source',items:energyChanges};
  }
  const z=livingResonance(r.p,today);
  if(z){
@@ -1236,17 +1246,18 @@ function livingInsightVisual(o,selectElement=null){
  if(v.type==='structure'){
   return '<div class="living-structure-grid">'+v.items.map(x=>{
    const start=selectElement?'<button type="button" class="living-structure-tile" data-element="'+x.cat+'" aria-label="'+esc('查看'+reflectName(x.cat)+'生活结构详情')+'" onclick="recordTraceInvoke('+selectElement(x.cat)+')">':'<div class="living-structure-tile" data-element="'+x.cat+'">';
-   return start+'<div class="living-structure-label"><i aria-hidden="true"></i><span>'+esc(reflectName(x.cat))+' · '+(x.delta>0?'增加':'减少')+'</span>'+(selectElement?'<span class="living-chevron" aria-hidden="true"></span>':'')+'</div><strong class="living-visual-number">'+reviewDelta(x.delta,0)+' <small>min</small></strong>'+(x.activity?'<small class="living-activity-note">'+esc(x.activity.name)+' '+reviewDelta(x.activity.now,x.activity.before,' min')+'</small>':'')+(selectElement?'</button>':'</div>');
+   return start+'<div class="living-structure-label"><span>'+esc(reflectName(x.cat))+' · '+(x.delta>0?'增加':'减少')+'</span>'+(selectElement?'<span class="living-chevron" aria-hidden="true"></span>':'')+'</div><strong class="living-visual-number">'+reviewDelta(x.delta,0)+' <small>min</small></strong>'+(x.activity?'<small class="living-activity-note">'+esc(x.activity.name)+' '+reviewDelta(x.activity.now,x.activity.before,' min')+'</small>':'')+(selectElement?'</button>':'</div>');
   }).join('')+'</div>';
  }
  if(v.type==='frequency'){
   return '<div class="living-frequency-head"><div class="living-growth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M12 13C5 13 3 9 3 4c6 0 9 3 9 9ZM12 15c0-6 3-9 9-9 0 5-3 9-9 9Z"/></svg></div><div class="living-frequency-name"><strong class="living-visual-name">'+esc(v.name)+'</strong><small>记录更频繁</small></div><span class="living-growth-count"><span>'+v.before+'</span><span aria-hidden="true">→</span><strong>'+v.now+'</strong><small>天</small></span></div>'+livingInsightBars([{label:'前期',value:v.before},{label:'本期',value:v.now}],v.days,'天','living-frequency-bars');
  }
- if(v.type==='energy'){
-  const recovery=v.recovery/v.count*100,neutral=v.neutral/v.count*100,mixed=v.direction==='mixed',positive=v.direction==='recovery',dominant=positive?v.recovery:v.drain,percent=Math.round(dominant/v.count*100),direction=positive?'恢复':'消耗';
-  const label='恢复 '+v.recovery+' 次、持平 '+v.neutral+' 次、消耗 '+v.drain+' 次';
-  const ring='<div class="living-energy-ring" role="img" aria-label="'+esc(label)+'" style="--recover:'+recovery+'%;--neutral-end:'+(recovery+neutral)+'%"><div>'+(mixed?'<strong class="living-ring-mixed">混合</strong>':'<strong>'+percent+'%</strong><small>'+direction+'</small>')+'</div></div>';
-  return '<div class="living-energy-visual '+(mixed?'mixed':positive?'recovery':'drain')+'">'+ring+'<div class="living-energy-copy"><strong class="living-visual-name">'+esc(v.name)+'</strong><small>'+v.count+' 次反馈 · '+(mixed?'变化不定':dominant+' 次'+direction)+'</small><div class="living-energy-median"><strong class="living-visual-number">'+esc(reviewEnergyText(v.median))+'</strong><small>典型变化（中位数）</small></div></div></div>'+(mixed?'<div class="living-energy-legend"><small>恢复 '+v.recovery+' 次</small><small>持平 '+v.neutral+' 次</small><small>消耗 '+v.drain+' 次</small></div>':'');
+ if(v.type==='energy-source'){
+  return '<div class="living-energy-source-list">'+v.items.map(x=>{
+   const label=livingEnergyDirectionLabel(x),icon=x.direction==='recovery'?'<path d="M13 3l-4 8h6l-4 10"/>':'<path d="M8 12h3"/>';
+   const start=selectElement?'<button type="button" class="living-energy-source-row '+x.direction+'" aria-label="'+esc(x.name+' · '+label+' · 查看活动能量档案')+'" onclick="recordTraceInvoke('+selectElement(x.key,x.direction)+')">':'<div class="living-energy-source-row '+x.direction+'">';
+   return start+'<span class="living-energy-source-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4"/>'+icon+'</svg></span><span class="living-energy-source-copy"><strong>'+esc(x.name)+'</strong><small>'+label+' · '+jf(x.before)+' → '+jf(x.current)+' EP</small></span><strong class="living-energy-source-delta">'+reviewDelta(x.delta,0)+' <small>EP</small></strong>'+(selectElement?'<span class="living-chevron" aria-hidden="true"></span></button>':'</div>');
+  }).join('')+'</div>';
  }
  if(v.type==='resonance'){
   return '<div class="living-resonance-head"><strong class="living-visual-name">'+esc(reflectName(v.a))+' · '+esc(reflectName(v.b))+'</strong><small>'+esc(v.dayType)+' · 记录关联</small></div><small>按'+esc(reflectName(v.a))+'投入分组，比较'+esc(reflectName(v.b))+'平均时长</small>'+livingInsightBars([{label:'较少组',value:v.low},{label:'较多组',value:v.high}],Math.max(v.low,v.high),'min')+'<small>两组分别 '+v.lowDays+' / '+v.highDays+' 天 · 非因果</small>';
@@ -1279,6 +1290,14 @@ function livingStructureDetail(r,cat){
  const note=v.comparable?'仅比较两期均有正时长记录的元素，不代表真实总投入或相互挤压。':'两期记录不足或周期不等长，暂不比较投入变化。';
  modal(title,chart+activities+entry+'<p class="living-detail-note">'+esc(note)+'</p>','journal-sheet');
 }
+function livingEnergySourceDetail(r,key,direction,period='current'){
+ const data=livingDetailPeriod(r),p=period==='prior'?data.previous:data.p,other=period==='prior'?data.p:data.previous,find=p=>reviewEnergyAtlas(p.from,p.to,'all').find(g=>normalizeTaskName(g.name)===key),g=find(p),otherGroup=find(other);
+ if(!g){modal('活动能量档案','<p class="muted">该活动在选定周期已无能量记录，请返回总览。</p>','journal-sheet');return}
+ const back=()=>livingEnergySourceDetail(r,key,direction,period),otherPeriod=period==='prior'?'current':'prior';
+ const label=direction==='recovery'?'累计恢复':'累计消耗',value=Math.abs(atlasDirectionTotals(g,direction).total);
+ const comparison='<section class="journal-card living-energy-detail-comparison"><div class="flex between"><span>'+label+' · '+(period==='prior'?'前期':'本期')+'</span><strong>'+jf(value)+' EP</strong></div>'+(otherGroup?recordTraceButton(()=>livingEnergySourceDetail(r,key,direction,otherPeriod),back,'查看'+(otherPeriod==='prior'?'前期':'本期')+'活动记录（'+jf(Math.abs(atlasDirectionTotals(otherGroup,direction).total))+' EP）'):'')+'<small>含全部已记录能量来源；累计变化不代表主观疲劳程度。</small></section>';
+ activityPortraitDetail(g,p,'all','all',back,'','活动能量档案',comparison);
+}
 function livingOtherDetail(r,o){
  const data=livingDetailPeriod(r),current=livingReviewObservations(data).find(x=>x.kind===o.kind&&x.title===o.title);
  if(!current){modal(o.kind,'<p class="muted">原观察已变化，请返回总览查看最新发现。</p>','journal-sheet');return}
@@ -1294,6 +1313,8 @@ function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>per
  const heading=(o,arrow)=>'<div class="living-observation-heading"><small>'+esc(o.kind)+'</small>'+(arrow?'<span class="living-chevron" aria-hidden="true"></span>':'')+'</div>';
  const block=o=>{
   if(o.visual?.type==='structure')return '<section class="living-observation living-observation-visual living-structure-panel">'+heading(o,false)+livingInsightVisual(o,cat=>recordTraceRegister(()=>livingStructureDetail(r,cat),back,'返回旅程复盘'))+'</section>';
+  if(o.visual?.type==='energy-source')return '<section class="living-observation living-observation-visual living-structure-panel">'+heading(o,false)+livingInsightVisual(o,(key,direction)=>recordTraceRegister(()=>livingEnergySourceDetail(r,key,direction),back,'返回旅程复盘'))+'</section>';
+
   const n=recordTraceRegister(()=>livingOtherDetail(r,o),back,'返回旅程复盘');
   return '<button type="button" class="living-observation living-observation-visual living-observation-entry" aria-label="'+esc(o.kind+' · '+o.title+' · 查看详情')+'" onclick="recordTraceInvoke('+n+')">'+heading(o,true)+livingInsightVisual(o)+'</button>';
  };
