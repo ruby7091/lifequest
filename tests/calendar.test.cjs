@@ -1660,7 +1660,7 @@ test('agenda focus label totals saved linked sessions by task and date without e
 
  test('now marker has no horizontal stroke and retains the red clock color',()=>{const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--agenda-now-color:#a52837/);assert.doesNotMatch(css,/\.agenda-now-in-slot\{[^}]*border-top:/);assert.doesNotMatch(css,/\.agenda-marker\.now:after\{/);assert.match(css,/\.agenda-current-slot \.agenda-times \.agenda-now-clock\{[^}]*color:var\(--agenda-now-color\)/)});
 
- test('journey editor groups fields, keeps date inputs native and weekday values intact',()=>{const a=app();a.run('journeyForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/目标设置/);assert.match(html,/旅程设置/);assert.match(html,/data-journey-date-mode="complete"/);assert.match(html,/class="journey-date-control"/);assert.match(html,/type="date" name="start"[^>]* required/);assert.match(html,/type="date" name="target"/);assert.equal((html.match(/name="weekday"/g)||[]).length,7);assert.match(html,/class="weekday-grid" role="group"/);assert.match(html,/name="level"/);const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#jform \.fieldgrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/#jform \.journey-date-control input\[type=date\]\{[^}]*width:100%!important[^}]*min-width:0!important/)});
+ test('journey editor groups fields, keeps date inputs native and weekday values intact',()=>{const a=app();a.run('journeyForm()');const html=a.run("el('modal').innerHTML");assert.match(html,/journey-target-area/);assert.match(html,/journey-preferences/);assert.match(html,/data-journey-date-mode="complete"/);assert.match(html,/class="journey-date-control"/);assert.match(html,/type="date" name="start"[^>]* required/);assert.match(html,/type="date" name="target"/);assert.equal((html.match(/name="weekday"/g)||[]).length,7);assert.match(html,/class="weekday-grid" role="group"/);assert.match(html,/name="level"/);const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/#jform \.fieldgrid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(css,/#jform \.journey-date-control input\[type=date\]\{[^}]*width:100%!important[^}]*min-width:0!important/)});
 
  test('minimal garden card shows six growth stages and reveals species emoji only on completion',()=>{const a=app();a.run("var gp={...journeyDefault('例'),plant:'sunflower',total:8,baseline:6}");let html=a.run('gardenCard(gp)');assert.match(html,/garden-minimal/);assert.match(html,/生长 · 4\/6/);assert.match(html,/下一阶段：含苞/);assert.match(html,/aria-valuenow="4"/);assert.equal((html.match(/class="reached"/g)||[]).length,3);assert.equal((html.match(/class="current"/g)||[]).length,1);assert.doesNotMatch(html,/🌻|garden-illustration|尚无学习记录/);a.run("gp.plant='phoenix'");html=a.run('gardenCard(gp)');assert.match(html,/成形 · 4\/6/);assert.match(html,/下一阶段：蜕变/);assert.doesNotMatch(html,/garden-illustration/);a.run("gp.baseline=8;gp.plant='sunflower'");html=a.run('gardenCard(gp)');assert.match(html,/🌻/);assert.match(html,/盛放 · 6\/6/);assert.match(html,/最终形态已揭晓/);assert.match(html,/aria-valuenow="6"/)});
 
@@ -2708,7 +2708,7 @@ test('today shortcut row stays a constant-size summary and keeps task management
 });
 test('energy event behavior tags follow specific feeling notes',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'sport',name:'运动'}];energyEventForm()");
- const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('name="energyNote"')<html.indexOf('class="energy-event-behaviors"'));assert.ok(html.indexOf('class="energy-event-behaviors"')<html.indexOf('保存能量变化'));
+ const html=a.run("el('modal').innerHTML");assert.ok(html.indexOf('name="energyNote"')<html.indexOf('class="energy-event-behaviors"'));assert.ok(html.indexOf('class="energy-event-behaviors"')<html.indexOf('class="edit-action-bar"'));
 });
 
 
@@ -4433,7 +4433,7 @@ test('focus revision protects spent balances, legacy rewards and storage failure
  const b=a.json('state');a.context.localStorage.setItem=()=>{throw Error('quota')};assert.equal(a.run('focusRevisionApply(id,25)'),false);assert.deepEqual(a.json('state'),b);
 });
 test('focus archive revision entry and deletion preview protect original settlement',()=>{
- const a=app();a.run("state.log=[];state.tasks=[];var id=recordManualFocus({name:'阅读',subject:'',minutes:30,cat:4,reward:true});focusNoteForm(id)");assert.match(a.run("el('modal').innerHTML"),/修订专注时长/);a.run("focusRevisionForm(id)");assert.match(a.run("el('modal').innerHTML"),/金币差额/);assert.match(a.run("el('modal').innerHTML"),/保存修订/);a.run("focusRevisionDeleteForm(id)");assert.match(a.run("el('modal').innerHTML"),/确认删除/);assert.match(a.run("el('modal').innerHTML"),/此操作不可撤销/);
+ const a=app();a.run("state.log=[];state.tasks=[];var id=recordManualFocus({name:'阅读',subject:'',minutes:30,cat:4,reward:true});focusNoteForm(id)");assert.match(a.run("el('modal').innerHTML"),/修订专注时长/);a.run("focusRevisionForm(id)");assert.match(a.run("el('modal').innerHTML"),/金币差额/);assert.match(a.run("el('modal').innerHTML"),/id="focus-revision-save"[^>]*>保存<\/button>/);a.run("focusRevisionDeleteForm(id)");assert.match(a.run("el('modal').innerHTML"),/确认删除/);assert.match(a.run("el('modal').innerHTML"),/此操作不可撤销/);
 });
 
 test('timeline shows real standalone focus intervals and does not duplicate task linked focus',()=>{
@@ -5330,15 +5330,15 @@ test('cumulative journeys use optional advisory deadline and actual cumulative s
  assert.match(a.run('journeyView()'),/积累轨迹/);assert.doesNotMatch(a.run('journeyView()'),/下一次投入|每周 .*计划节奏/);
  a.run("p.target=jfrom(n-1)");assert.equal(a.run('journeyCanRecord(p)'),true);assert.equal(a.run('gardenState(p).missed'),0);assert.match(a.run('journeyView()'),/已超过截止日期/);
 });
-test('habit garden harvests at 30 met days, persists harvests and keeps new cycle active',()=>{
- const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('习惯'),id:'habitnew',goalType:'ongoing',goalPeriod:'day',goalMinutes:30,goalSince:jfrom(n-65),start:jfrom(n-65),total:0,unit:'分钟',records:Array.from({length:30},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:30,quantity:0}))};state.journeys=[p];state.log=[];save()");
+test('habit garden harvests at 21 met days, persists harvests and keeps new cycle active',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('习惯'),id:'habitnew',goalType:'ongoing',goalPeriod:'day',goalMinutes:30,goalSince:jfrom(n-65),start:jfrom(n-65),gardenSince:jfrom(n-65),total:0,unit:'分钟',records:Array.from({length:21},(_,i)=>({id:'r'+i,day:jfrom(n-i),minutes:30,quantity:0}))};state.journeys=[p];state.log=[];save()");
  assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);assert.equal(a.run('gardenComplete(p)'),false);assert.equal(a.run('journeyCanRecord(p)'),true);assert.match(a.run('journeyView()'),/已培育 1 株/);
  a.run("p.records.push({id:'extra',day:jfrom(n-32),minutes:30,quantity:0});save()");assert.equal(a.run('gardenHabitStats(p).units'),1);
  a.run("p.records=[];save()");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);
  const b=app(a.json('state'));assert.equal(b.run('gardenHabitStats(state.journeys[0]).harvested'),1);
 });
-test('habit garden uses four met weeks and retains prior plants on goal changes',()=>{
- const a=app();a.run("var d=date(),n=jord(d),mon=n-(new Date(n*JDAY).getUTCDay()+6)%7,p={...journeyDefault('运动'),id:'habitweek',goalType:'ongoing',goalPeriod:'week',goalMinutes:300,goalSince:jfrom(mon-28),start:jfrom(mon-28),total:0,unit:'分钟',records:Array.from({length:4},(_,i)=>({id:'w'+i,day:jfrom(mon-i*7),minutes:300,quantity:0}))};state.journeys=[p];state.log=[];save()");
+test('habit garden uses three met weeks and retains prior plants on goal changes',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),mon=n-(new Date(n*JDAY).getUTCDay()+6)%7,p={...journeyDefault('运动'),id:'habitweek',goalType:'ongoing',goalPeriod:'week',goalMinutes:300,goalSince:jfrom(mon-28),start:jfrom(mon-28),gardenSince:jfrom(mon-28),total:0,unit:'分钟',records:Array.from({length:3},(_,i)=>({id:'w'+i,day:jfrom(mon-i*7),minutes:300,quantity:0}))};state.journeys=[p];state.log=[];save()");
  assert.equal(a.run('gardenHabitStats(p).harvested'),1);a.run("gardenHabitRebase(p);p.goalPeriod='day';p.goalMinutes=30;p.goalSince=d;save()");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('gardenHabitStats(p).units'),0);
 });
 
@@ -7007,4 +7007,36 @@ test('footprint historical week uses dated totals, distinguishes unknown old tar
  a.run("journeyFootprintHistory('sport',last)");html=a.run("el('modal').innerHTML");assert.match(html,/35 分钟/);assert.doesNotMatch(html,/200 分钟|40 分钟/);
  a.run('journeyShiftFootprint(-1)');assert.equal(a.run('journeyFootprintWeek()'),a.run('last'));assert.equal(a.run('journeyFootprintSelected'),'');assert.equal(a.run('journeyFootprintExpanded'),false);
  a.run('journeyShiftFootprint(0)');assert.equal(a.run('journeyFootprintWeek()'),a.run('m'));assert.match(a.run('journeyView()'),/本周足迹/);assert.deepEqual(a.json('state'),before);
+});
+
+test('new sustained seed only counts actual post-planting days and keeps historical journey dates independent',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('习惯'),goalType:'ongoing',goalPeriod:'day',goalMinutes:30,start:jfrom(n-42),gardenSince:jfrom(n-20),goalSince:jfrom(n-42),habitGarden:{version:2,bank:0,harvested:0,planted:jfrom(n-20),since:''},records:Array.from({length:42},(_,i)=>({id:'r'+i,day:jfrom(n-i-1),minutes:30,quantity:0}))};state.journeys=[p];state.log=[]");
+ assert.equal(a.run('gardenHabitStats(p).units'),20);assert.equal(a.run('gardenHabitStats(p).harvested'),0);
+ a.run("p.records.push({id:'today',day:d,minutes:30,quantity:0});gardenHabitCommit(p)");assert.equal(a.run('gardenHabitStats(p).harvested'),1);
+ a.run("p.start=jfrom(n-90);p.gardenSince=d;gardenHabitCommit(p)");assert.equal(a.run('gardenHabitStats(p).harvested'),1);assert.equal(a.run('p.habitGarden.planted'),a.run('jfrom(n-20)'));
+ assert.equal(a.run("gardenComplete({...journeyDefault(),total:10,baseline:10})"),true);
+ assert.equal(a.run("gardenComplete({...journeyDefault(),goalType:'cumulative',unit:'小时',total:10,baseline:10})"),true);
+});
+test('date range picks past start, rejects earlier end, clears end and avoids duration helper collision',()=>{
+ const a=app();
+ a.run("var cal={dataset:{pick:'start',month:'2026-11'},hidden:false},span={},root={dataset:{journeyDateMode:'cumulative'},querySelector:q=>q==='[data-journey-calendar]'?cal:span},form={elements:{start:{value:'2026-12-26'},target:{value:''},goalType:{value:'cumulative'}},querySelector:q=>q==='[data-journey-calendar]'?cal:root};form.elements.start.form=form;form.elements.target.form=form;journeyCalendarRender(form)");
+ assert.match(a.run('cal.innerHTML'),/2026 年 11 月/);assert.doesNotMatch(a.run('cal.innerHTML'),/disabled/);
+ a.run("journeyCalendarPick(form,'2026-11-05');journeyCalendarPick(form,'2026-11-02')");assert.equal(a.run('form.elements.start.value'),'2026-11-05');assert.equal(a.run('form.elements.target.value'),'');
+ a.run("journeyCalendarPick(form,'2026-11-12')");assert.equal(a.run('form.elements.target.value'),'2026-11-12');assert.equal(a.run('span.textContent'),'7 天');
+ a.run("clearJourneyTarget(form)");assert.equal(a.run('span.textContent'),'');assert.equal(a.run('journeySpanLabel(65)'),'1h 5m');
+});
+test('compact editor action buttons keep explicit delete labels, existing callback and no delete for new objects',()=>{
+ const a=app();const h=a.run("editActionBar("+JSON.stringify("deleteTask('t1')")+",'删除任务')");assert.match(h,/aria-label="删除任务"/);assert.match(h,/deleteTask/);assert.match(h,/type="submit"[^>]*>保存<\/button>/);assert.doesNotMatch(a.run('editActionBar()'),/edit-action-delete/);
+});
+
+test('older habit bank conversion preserves harvested plants and weekly growth excludes preplant minutes',()=>{
+ const a=app();assert.deepEqual(a.json("gardenHabitFields({bank:120,harvested:1,since:'2026-12-01'})"),{bank:840,harvested:1,since:'2026-12-01',planted:'',version:2});
+ a.run("var d=date(),n=jord(d),p={...journeyDefault('习惯'),goalType:'ongoing',goalPeriod:'week',goalMinutes:150,start:jfrom(n-30),gardenSince:d,goalSince:jfrom(n-30),habitGarden:{version:2,bank:0,harvested:0,planted:d,since:''},records:[{id:'before',day:jfrom(n-1),minutes:150,quantity:0},{id:'today',day:d,minutes:70,quantity:0}]};state.log=[]");
+ assert.equal(a.run('gardenHabitStats(p).units'),0);a.run("p.records.push({id:'next',day:d,minutes:80,quantity:0})");assert.equal(a.run('gardenHabitStats(p).units'),1);
+});
+
+test('legacy habit migration preserves previously credited history without granting new-rate preplant growth',()=>{
+ const a=app();a.run("var d=date(),n=jord(d),p={...journeyDefault('旧习惯'),goalType:'ongoing',goalPeriod:'day',goalMinutes:30,start:jfrom(n-20),goalSince:jfrom(n-20),gardenSince:d,habitGarden:{bank:0,harvested:0,since:''},records:Array.from({length:10},(_,i)=>({id:'r'+i,day:jfrom(n-i-1),minutes:30,quantity:0}))};state.log=[];gardenHabitCommit(p,[],true)");
+ assert.equal(a.run('p.habitGarden.bank'),280);assert.equal(a.run('gardenHabitStats(p).units'),7);assert.equal(a.run('p.habitGarden.planted'),a.run('date()'));
+ a.run("gardenHabitCommit(p,[],true)");assert.equal(a.run('p.habitGarden.bank'),280);
 });
