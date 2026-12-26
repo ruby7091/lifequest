@@ -2190,7 +2190,7 @@ test('focus target becomes overtime once, no automatic settlement, and pause/res
   a.run('focusControl();now+=8*60000;tick()');assert.equal(a.run('focusClockText()'),'12:00');assert.equal(a.run('state.timer.remaining'),-720);assert.equal(a.run('valid(state)'),true);
   const b=app(a.json('state'));assert.equal(b.run('focusClockText()'),'12:00');assert.equal(b.run('focusElapsedMinutes()'),37);assert.equal(b.run('state.timer.goalNotified'),true);assert.equal(b.run('valid(state)'),true);
   a.run('focusResume();now+=8*60000;tick();focusEndForm()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.match(a.run("el('modal').innerHTML"),/正常完成专注/);assert.match(a.run("el('modal').innerHTML"),/忘记结束计时/);assert.equal(a.run('state.timer.end'),null);
-  a.run('now+=10*60000;tick()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusConfirmed(45)'),true);assert.equal(a.run('state.focusMinutes-before'),45);assert.equal(a.run('state.log[0].minutes'),45);assert.equal(a.run('state.log[0].plannedMinutes'),25);assert.equal(a.run('tomatoCount()'),1.5);assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('now-10*60000'));assert.equal(a.run('finishFocusConfirmed(45)'),false);assert.equal(a.run('state.timer.goalNotified'),undefined);
+  a.run('now+=10*60000;tick()');assert.equal(a.run('focusElapsedMinutes()'),45);assert.equal(a.run('finishFocusConfirmed(45)'),true);assert.equal(a.run('state.focusMinutes-before'),45);assert.equal(a.run('state.log[0].minutes'),45);assert.equal(a.run('state.log[0].plannedMinutes'),25);assert.equal(a.run('tomatoCount()'),1.5);assert.equal(a.run('state.log[0].sessionEndedAt'),a.run('now-10*60000'));assert.equal(a.run('state.log[0].sessionHadPause'),true);assert.equal(a.run('finishFocusConfirmed(45)'),false);assert.equal(a.run('state.timer.goalNotified'),undefined);
  }finally{a.run('Date.now=oldNow')}
 });
 
@@ -7138,4 +7138,94 @@ test('quick and full new task editors default to today without a start time; exp
  assert.deepEqual(plan,{planDay:today,deadline:'',planTime:'',planInbox:false});
  const recurringPlan=a.json("readPlanning({elements:{planPlacement:{value:'dated'},planDay:{value:date()},deadline:{value:''},planTime:{value:''}}},'daily')");
  assert.equal(recurringPlan.planDay,'');assert.equal(recurringPlan.planInbox,false);
+});
+
+test('continuous overtime preserves real subminute timestamps for ordinary and project tasks, including undo and edit',()=>{
+ for(const child of [false,true]){
+  const a=app(undefined,true);
+  a.run(`var d=date(),s=+new Date(d+'T00:03:50'),e=s+42*60000+20000,t={id:'word',...quickTaskDraft('词法',30),planInbox:false,planDay:d,planTime:'00:03',done:''};state.tasks=[t];var p={id:'parent',...quickTaskDraft('项目',null),subtaskIds:['word'],planInbox:true,done:''};if(${child})state.tasks.push(p);state.log=[{id:'focus1',type:'focus',taskId:'word',date:d,minutes:42,focusTitle:'词法',sessionStartedAt:s,sessionEndedAt:e,coins:0,xp:0,cat:t.cat,text:'专注词法'}];var realNow=Date.now;Date.now=()=>+new Date(d+'T23:59:00')`);
+  try{
+   assert.equal(a.run("completionDurationDefaults(t,d).minutes"),42);
+   assert.deepEqual(a.json("completionFocusPlacement(t,d,42)"),a.json("({start:s,end:e,kind:'focus'})"));
+   a.run("taskCompletionForm('word')");let html=a.run("el('modal').innerHTML");assert.match(html,/name="timeMode" value="focus" checked/);assert.match(html,/00:03:50.*00:46:10/);
+   const v=a.json("actualTimeRead({id:'taskcompletion',dataset:{taskId:'word',completionDay:d},elements:{timeMode:{value:'focus'},minutes:{value:'42'}},querySelector:()=>({dataset:{focusStart:String(s),focusEnd:String(e),focusMinutes:'42'}})},false)");
+   assert.equal(v.minutes,42);assert.equal(v.actualPlacement.kind,'focus');assert.equal(v.actualPlacement.end-v.actualPlacement.start,42*60000+20000);
+   assert.equal(a.run("complete('word',{minutes:42,energy:-3.4,actualPlacement:completionFocusPlacement(t,d,42),actualTimeMode:'focus'})"),true);
+   assert.equal(a.run("completionRecord(t).planSnapshot.minutes"),30);assert.equal(a.run("recordedActual(completionRecord(t)).end"),a.run("e"));
+   html=a.run("agendaTaskContent(t,{flex:true,groupParent:"+ (child?"p":"null")+"})");assert.doesNotMatch(html,/未记录|>42 分钟</);assert.match(html,/专注 42 分钟/);
+   if(child)assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:1,total:1,minutes:42});
+   a.run("editCompletionForm(completionRecord(t).id)");assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="focus" checked/);
+   assert.equal(a.run("editCompletion(completionRecord(t).id,{minutes:42,energy:-3.4,actualPlacement:recordedActual(completionRecord(t)),actualTimeMode:'focus'})"),true);assert.equal(a.run("recordedActual(completionRecord(t)).kind"),'focus');
+   assert.equal(a.run("undoCompletion('word',completionRecord(t).id)"),true);assert.equal(a.run("t.minutes"),30);assert.equal(a.run("agendaFocusMinutes('word',d)"),42);assert.equal(a.run("t.completionDraft.completionDay"),a.run("d"));
+   if(child)assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:0,total:1,minutes:42});
+   a.run("taskCompletionForm('word')");assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="focus" checked/);
+  }finally{a.run("Date.now=realNow")}
+ }
+});
+
+test('paused and segmented linked focus anchor at actual end without inventing continuous actual time',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),t={id:'taskx',...quickTaskDraft('词法',30),planInbox:false,planDay:d,planTime:'00:01',done:''};state.tasks=[t];var realNow=Date.now;Date.now=()=>at('23:59');state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:42,sessionStartedAt:at('00:03'),sessionEndedAt:at('00:45')+20000,sessionHadPause:true,cat:t.cat,text:'专注词法',coins:0,xp:0}]");
+ try{
+  assert.equal(a.run("completionFocusPlacement(t,d,42)"),null);
+  a.run("taskCompletionForm(t.id)");assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="unknown" checked/);
+  assert.equal(a.run("complete(t.id,{minutes:42,energy:-2,actualPlacement:null,actualTimeMode:'unknown'})"),true);
+  assert.equal(a.run("displayedPlacement(t,d).kind"),'focus-session');
+  assert.equal(a.run("displayedPlacement(t,d).start"),a.run("state.log.find(l=>l.type==='focus').sessionEndedAt"));
+  assert.equal(a.run("displayedPlacement(t,d).start===displayedPlacement(t,d).end"),true);
+  assert.equal(a.run("historyPlacement(completionRecord(t),LifeCalendar.bounds(new Date(d+'T12:00:00'))).kind"),'focus-session');
+  a.run("undoCompletion(t.id,completionRecord(t).id);state.log=[{id:'f1',type:'focus',taskId:t.id,date:d,minutes:20,sessionStartedAt:at('00:03'),sessionEndedAt:at('00:23'),cat:t.cat,text:'词法',coins:0,xp:0},{id:'f2',type:'focus',taskId:t.id,date:d,minutes:22,sessionStartedAt:at('00:30'),sessionEndedAt:at('00:52'),cat:t.cat,text:'词法',coins:0,xp:0}]");
+  assert.equal(a.run("completionFocusPlacement(t,d,42)"),null);
+  assert.equal(a.run("linkedTaskFocusPlacement(t.id,d,42).end"),a.run("at('00:52')"));
+ }finally{a.run("Date.now=realNow")}
+});
+
+test('unfinished ordinary and child plans rollover once, preserving history, deadline, same id, rewards and date-scoped undone draft',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),s=+new Date(y+'T11:03:00'),deadline=addPlanDays(d,4),t={id:'word',...quickTaskDraft('词法',30),planInbox:false,planDay:y,planTime:'11:03',deadline,done:'',completionDraft:{minutes:42,energy:-3.4,actualPlacement:null,completionDay:y}},other={id:'other',...quickTaskDraft('阅读',20),planInbox:false,planDay:y,planTime:'09:00',deadline,done:''},p={id:'parent',...quickTaskDraft('项目',null),subtaskIds:['word'],planInbox:true,deadline,done:''};state.tasks=[p,t,other];state.log=[{id:'f1',type:'focus',taskId:t.id,date:y,minutes:42,focusTitle:'词法',sessionStartedAt:s,sessionEndedAt:s+42*60000,coins:0,xp:0,cat:t.cat,text:'专注词法'}];save();var before=JSON.stringify([state.log,state.coins,state.xp,state.focusMinutes,state.completions])");
+ assert.equal(a.run("rolloverUnfinishedTasks()"),true);
+ assert.equal(a.run("rolloverUnfinishedTasks()"),false);
+ assert.deepEqual(a.json("[t,other].map(x=>[x.id,x.planInbox,x.planDay,x.planTime,x.minutes,x.deadline,x.done])"),a.json("[['word',true,'','',null,deadline,''],['other',true,'','',null,deadline,'']]"));
+ assert.equal(a.run("before"),a.run("JSON.stringify([state.log,state.coins,state.xp,state.focusMinutes,state.completions])"));
+ assert.equal(a.run("state.taskPlanHistory.length"),2);assert.equal(a.run("taskArchivedPlan(t,y).plan.minutes"),30);assert.equal(a.run("taskArchivedPlan(t,y).completionDraft.minutes"),42);
+ assert.equal(a.run("t.completionDraft"),undefined);assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:0,total:1,minutes:42});
+ assert.match(a.run("historyTimeline(y)"),/当日原计划（曾顺延）/);assert.match(a.run("historyTimeline(y)"),/专注词法|词法/);
+ assert.deepEqual(a.json("inboxTaskGroups().waiting.map(x=>x.id)"),['word','other']);
+ assert.equal(a.run("openTaskGroupChildScheduling('parent','word')"),true);
+ let html=a.run("el('modal').innerHTML");assert.match(html,/name="start"[^>]*value=""/);assert.match(html,/name="minutes"[^>]*value=""/);
+ a.run("closeModal();addTaskToday('word')");assert.equal(a.run("t.minutes"),null);assert.equal(a.run("t.planTime"),'');
+ a.run("state.log.unshift({id:'f2',type:'focus',taskId:t.id,date:d,minutes:20,focusTitle:'词法',cat:t.cat,text:'词法',coins:0,xp:0});save()");
+ assert.equal(a.run("completionDurationDefaults(t,d).minutes"),20);
+ assert.equal(a.run("complete('word',{minutes:20,energy:-1,actualPlacement:null,actualTimeMode:'unknown'})"),true);
+ assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:1,total:1,minutes:62});
+ const b=app(a.json('state'));assert.deepEqual(b.json("taskGroupProgress(state.tasks.find(x=>x.id==='parent'))"),{completed:1,total:1,minutes:62});assert.equal(b.run("state.taskPlanHistory.length"),2);
+});
+
+test('rollover excludes calendar, repeats, future, active timer and pending backfill, and rolls back a failed write',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),s=+new Date(y+'T09:00:00'),base={...quickTaskDraft('未完',30),planInbox:false,planDay:y,planTime:'09:00',done:''};state.tasks=[{...base,id:'normal'},{...base,id:'calendar',calendarKey:'fixed'},{...base,id:'repeat',repeat:'daily',planDay:''},{...base,id:'future',planDay:addPlanDays(d,1)},{...base,id:'timer'},{...base,id:'pending',actualDraft:{day:y,start:s,end:s+30*60000,minutes:30,kind:'backfill'}}];state.timer.task='timer';state.timer.sessionStartedAt=Date.now()-60000;state.timer.remaining=state.timer.duration*60-60;save();var before=JSON.stringify(state)");
+ a.context.localStorage.setItem=()=>{throw new Error('write failure')};
+ assert.equal(a.run("rolloverUnfinishedTasks()"),false);assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);a.run("storageIssue='';storageConflict=false");
+ assert.equal(a.run("rolloverUnfinishedTasks()"),true);assert.deepEqual(a.json("state.tasks.filter(t=>t.planInbox).map(t=>t.id)"),['normal']);assert.equal(a.run("state.taskPlanHistory.length"),1);
+});
+
+test('direct ordinary and project completion default to duration only, while explicit plan confirmation remains available',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),t={id:'ordinary',...quickTaskDraft('词法',30),planDay:d,planTime:'00:03',planInbox:false,done:''};state.tasks=[t];state.log=[];var realNow=Date.now;Date.now=()=>+new Date(d+'T23:59:00')");
+ try{
+  a.run("taskCompletionForm(t.id)");assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="unknown" checked/);assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="plan"/);
+  a.run("state.tasks.push({id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:[t.id]});taskCompletionForm(t.id)");
+  assert.match(a.run("el('modal').innerHTML"),/name="timeMode" value="unknown" checked/);
+ }finally{a.run("Date.now=realNow")}
+});
+
+test('project detail left open across midnight schedules a clean next day while archiving the prior plan',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:y,planTime:'11:03'};state.tasks=[p,t];state.log=[];save();taskGroupForm('parent')");
+ assert.equal(a.run("rolloverUnfinishedTasks()"),false,'active modal is protected');
+ assert.equal(a.run("openTaskGroupChildScheduling('parent','word')"),true);
+ assert.equal(a.run("t.planInbox"),true);assert.equal(a.run("taskArchivedPlan(t,y).plan.minutes"),30);
+ assert.match(a.run("el('modal').innerHTML"),/name="start"[^>]*value=""/);
+ assert.match(a.run("el('modal').innerHTML"),/name="minutes"[^>]*value=""/);
 });
