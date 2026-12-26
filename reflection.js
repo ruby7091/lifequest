@@ -1029,6 +1029,48 @@ function investmentActivityPortrait(name,cat,period){
  const identity='<div class="pattern-identity"><h3>'+esc(name)+'</h3><small>'+esc(reflectName(cat))+' · '+reportDateRange(period)+'</small></div>';
  modal('活动画像',identity+activityPortraitMarkup(name,period.from,period.to,element,back)+'<section class="journal-card"><h3>能量反馈</h3><p class="muted">本期该元素下暂无同名活动的主观反馈。没有反馈不代表能量持平，也不影响投入统计。</p><small>未归属或其他元素的反馈不自动合并到此元素。</small></section>','activity-pattern-sheet');
 }
+// Reclassify the original ledger rows, never the derived report totals or reward receipts.
+function reviewReclassifyRows(spec,scope='period'){
+ if(!spec||!Number.isInteger(spec.cat)||spec.cat<0||spec.cat>6||!normalizeTaskName(spec.name))return [];
+ const name=normalizeTaskName(spec.name),inScope=l=>scope==='all'||reflectIn(l.date,spec.from,spec.to);
+ const candidates=state.log.filter(l=>['task','focus'].includes(l.type)&&l.cat===spec.cat&&validPlanDay(l.date)&&l.date<=date()&&inScope(l)&&(!spec.taskId||l.taskId===spec.taskId));
+ // A completed task may hide its linked focus in the deduplicated report. Move both together.
+ const seeds=candidates.filter(l=>normalizeTaskName(l.type==='focus'?focusRecordTitle(l):l.text)===name),selected=new Set(seeds),keys=new Set(seeds.filter(l=>l.taskId).map(l=>l.taskId+':'+l.date));
+ return candidates.filter(l=>selected.has(l)||l.taskId&&keys.has(l.taskId+':'+l.date));
+}
+function reviewReclassifyFutureTasks(spec){
+ const key=normalizeTaskName(spec.name);return state.tasks.filter(t=>!isTaskGroup(t)&&(!done(t)||recurring(t))&&t.cat===spec.cat&&normalizeTaskName(t.name)===key&&(!spec.taskId||t.id===spec.taskId));
+}
+function reviewReclassifyActivity(spec,target,scope='period',future=true){
+ if(!spec||!Number.isInteger(target)||target<0||target>6||target===spec.cat||!['period','all'].includes(scope))return false;
+ const rows=reviewReclassifyRows(spec,scope),tasks=future?reviewReclassifyFutureTasks(spec):[];
+ if(!rows.length||rows.some(l=>!Number.isSafeInteger(l.xp??0)||(l.xp??0)<0))return false;
+ if(focusLocked()&&tasks.some(t=>t.id===state.timer.task)){toast('请先结束此任务的专注。');return false}
+ const xp=rows.reduce((n,l)=>n+(l.xp||0),0),old=state.attr[spec.cat],next=state.attr[target];
+ if(!Number.isSafeInteger(xp)||!Number.isSafeInteger(old)||old<xp||!Number.isSafeInteger(next+xp)){toast('元素经验余额不匹配，未调整记录。');return false}
+ const before=JSON.stringify(state);
+ for(const l of rows)l.cat=target;
+ state.attr[spec.cat]-=xp;state.attr[target]+=xp;
+ if(future){
+  const remembered=rememberedTaskMatch(spec.name),sample=tasks[0]||state.tasks.find(t=>normalizeTaskName(t.name)===normalizeTaskName(spec.name)),type=remembered?.rewardType||(sample?rewardType(sample)[0]:activityTypes().some(r=>r[0]===rows[0].activityType)?rows[0].activityType:rewardType({name:spec.name,cat:target})[0]);
+  for(const t of tasks){t.cat=target;if(taskParent(t))t.inheritParentCat=false;t.matchUpdatedAt=Date.now();if(state.timer.task===t.id&&!focusLocked())state.timer.cat=target}
+  if(!rememberTaskMatch(spec.name,target,type)){restoreStateSnapshot(before);return false}
+ }
+ return saveStateOrRollback(before);
+}
+function reviewReclassifyForm(spec){
+ const initial=reviewReclassifyRows(spec);
+ if(!initial.length){toast('没有可调整的任务或专注记录。');return}
+ modal('调整所属元素','<p>'+esc(spec.name)+' · '+esc(reflectName(spec.cat))+'</p><form id="review-reclassify"><label class="field">调整至<select name="target" required><option value="">请选择元素</option>'+state.cats.map((name,i)=>i===spec.cat?'':'<option value="'+i+'">'+esc(name)+'</option>').join('')+'</select></label><label class="field">历史范围<select name="scope"><option value="period">本期 · '+esc(spec.from)+' 至 '+esc(spec.to)+'</option><option value="all">全部历史</option></select></label><div id="review-reclassify-summary" class="card"></div><label class="flex"><input type="checkbox" name="future" checked> 同步修正未来同名任务与匹配</label><small class="muted">时长、能量、随记和已获得的金币经验不变；仅转移对应元素经验。</small><button class="primary full" type="submit">确认调整</button></form>');
+ const f=el('review-reclassify'),update=()=>{const rows=reviewReclassifyRows(spec,f.elements.scope.value||'period'),xp=rows.reduce((n,l)=>n+(l.xp||0),0);el('review-reclassify-summary').textContent=rows.length+' 条关联记录 · '+xp+' XP'};
+ f.elements.scope.onchange=update;update();
+ f.onsubmit=e=>{e.preventDefault();const target=f.elements.target.value;if(target===''||!reviewReclassifyActivity(spec,Number(target),f.elements.scope.value,!!f.elements.future.checked))return;closeModal();render();toast('所属元素已调整')};
+}
+function reviewReclassifyEntry(g,cat,period,back,nested){
+ if(!period||cat<0||cat>6||!g.records.some(r=>['task','focus'].includes(r.source)||['task','focus'].includes(r.ref?.type)))return '';
+ const spec={name:g.name,cat,from:period.from,to:period.to,...(nested&&g.records[0].taskId?{taskId:g.records[0].taskId}:{})};
+ return recordTraceButton(()=>reviewReclassifyForm(spec),back,'调整所属元素');
+}
 function reviewInvestmentMarkup(cat,rows,metric,back,period){
  const groups=reviewInvestmentGroups(rows);
  if(!groups.length)return '';
@@ -1041,7 +1083,7 @@ function reviewInvestmentMarkup(cat,rows,metric,back,period){
    '<strong class="review-activity-group-duration">'+value+'</strong>'+
    '<small class="review-activity-group-share" aria-label="占'+(nested?'本项目':'本元素')+shareLabel+' '+share+'%">'+share+'%</small>'+
    '<span class="review-activity-group-arrow" aria-hidden="true"></span><span class="review-activity-share-track" data-element="'+cat+'" aria-hidden="true"><i style="width:'+(denominator?g.amount/denominator*100:0)+'%"></i></span></summary>'+
-   (g.projectId?'<div class="review-activity-groups review-project-children">'+children.map(child=>renderGroup(child,g.amount,prefix+':'+g.key,true)).join('')+'</div>':recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):''))+'</details>';
+   (g.projectId?'<div class="review-activity-groups review-project-children">'+children.map(child=>renderGroup(child,g.amount,prefix+':'+g.key,true)).join('')+'</div>':recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.some(r=>r.source!=='overlap')?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+reviewReclassifyEntry(g,cat,period,back,nested))+'</details>';
  };
  const groupsMarkup=groups.map(g=>renderGroup(g)).join('');
  return '<div class="review-activity-groups" data-review-activity-element="'+cat+'">'+groupsMarkup+'</div>';

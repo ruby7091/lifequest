@@ -7353,3 +7353,42 @@ test('review folds project children without duplicating totals and keeps closed 
  assert.match(html,/review-project-children/);assert.match(html,/project:parent:child:word/);assert.match(html,/project:parent:child:syntax/);assert.match(html,/占本项目时长/);
  assert.doesNotMatch(html,/data-trace-detail="[^"]*project:parent" open/);
 });
+
+test('review reclassification moves matching task and focus records, balances and future recurrence without changing totals',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),t={id:'words',...quickTaskDraft('百词斩',30,'daily'),cat:1,done:d,planDay:d,planInbox:false},o={id:'other',...quickTaskDraft('Speakout',20),cat:1,done:''};state.tasks=[t,o];state.log=[{id:'c1',type:'task',taskId:t.id,date:d,text:'百词斩',cat:1,minutes:30,coins:4,xp:6,energy:-2,note:'累'},{id:'f1',type:'focus',taskId:t.id,date:d,text:'专注30分钟',cat:1,minutes:30,coins:0,xp:2},{id:'old',type:'focus',taskId:t.id,date:y,focusTitle:'百词斩',cat:1,minutes:20,coins:1,xp:3},{id:'other',type:'task',taskId:o.id,date:d,text:'Speakout',cat:1,minutes:20,coins:4,xp:2}];state.attr[1]=13;state.attr[4]=5;state.xp=18;state.coins=9;save();var spec={name:'百词斩',cat:1,from:d,to:d},before=JSON.stringify([state.xp,state.coins,state.focusMinutes,state.completions,reflectElements(d,d).totalMinutes]);");
+ assert.equal(a.run("reviewReclassifyRows(spec).length"),2);
+ assert.match(a.run("reviewInvestmentMarkup(1,recordTraceInvestmentRows(d,d,'minutes'),'minutes',()=>{},{from:d,to:d})"),/调整所属元素/);
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'period',true)"),true);
+ assert.deepEqual(a.json("state.log.map(l=>l.cat)"),[4,4,1,1]);
+ assert.deepEqual(a.json("[state.attr[1],state.attr[4]]"),[5,13]);
+ assert.equal(a.run("state.log[0].note"),'累');
+ assert.equal(a.run("state.log[0].energy"),-2);
+ assert.equal(a.run("t.cat"),4);
+ assert.equal(a.run("smartMatch('百词斩').cat"),4);
+ assert.equal(a.run("o.cat"),1);
+ assert.equal(a.run("reflectElements(d,d).values[4].minutes"),30);
+ assert.equal(a.run("JSON.stringify([state.xp,state.coins,state.focusMinutes,state.completions,reflectElements(d,d).totalMinutes])"),a.run("before"));
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'all',false)"),true);
+ assert.deepEqual(a.json("state.log.map(l=>l.cat)"),[4,4,4,1]);
+ assert.deepEqual(a.json("[state.attr[1],state.attr[4]]"),[2,16]);
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'all',false)"),false);
+ const b=app(a.json('state'));assert.deepEqual(b.json("state.log.map(l=>l.cat)"),[4,4,4,1]);
+});
+
+test('review reclassification limits project children and rolls back when storage fails',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),p={id:'p',...quickTaskDraft('项目',null),cat:1,subtaskIds:['a','b'],done:''},t={id:'a',...quickTaskDraft('词法',20),cat:1,inheritParentCat:true,done:''},u={id:'b',...quickTaskDraft('词法',20),cat:1,done:''};state.tasks=[p,t,u];state.log=[{id:'l1',type:'focus',taskId:'a',date:d,text:'词法',cat:1,minutes:20,xp:2,coins:0},{id:'l2',type:'focus',taskId:'b',date:d,text:'词法',cat:1,minutes:30,xp:3,coins:0}];state.attr[1]=5;state.xp=5;save();var spec={name:'词法',cat:1,taskId:'a',from:d,to:d},before=JSON.stringify(state)");
+ assert.equal(a.run("reviewReclassifyRows(spec,'all').length"),1);
+ a.context.localStorage.setItem=()=>{throw new Error('write failure')};
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'all',true)"),false);
+ assert.equal(a.run("JSON.stringify(state)"),a.run("before"));
+});
+
+test('journey goal lock note is separate from the three-option picker',()=>{
+ const a=app(undefined,true);
+ const html=a.run("journeyGoalChoice({goalType:'ongoing'},true)");
+ assert.match(html,/<\/fieldset><small class="muted journey-goal-lock-note">已有历史记录/);
+ assert.equal((html.match(/name="goalType"/g)||[]).length,3);
+ assert.doesNotMatch(a.run("journeyGoalChoice({goalType:'ongoing'},false)"),/journey-goal-lock-note/);
+});
