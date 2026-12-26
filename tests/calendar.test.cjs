@@ -1858,11 +1858,11 @@ test('energy event editing preserves previous numeric value and advanced input i
 
 test('energy timeline markers split visual intervals without changing task or gap actions and retain chronological order',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,task={start:at(9),end:at(11),cat:0,html:'UNIQUE_TASK'},events=[{id:'a',type:'energy_event',date:b.day,time:at(9,10),text:'FIRST',energy:2},{id:'b',type:'energy_event',date:b.day,time:at(9,10),text:'SECOND',energy:-1},{id:'c',type:'energy_event',date:b.day,time:at(10,15),text:'THIRD',energy:0},{id:'d',type:'energy_event',date:b.day,time:at(11,10),text:'GAP',energy:5}];state.log=events.slice().reverse();state.rhythm.days[b.day]={initial:20,cap:40,adjust:0}");
- const html=a.run('agendaTimelineRows([task],b,true,at(11,30))');
+ const html=a.run("agendaTimelineRows([task,{...task,html:'OVERLAP_TASK'}],b,true,at(11,30))");
  assert.equal((html.match(/UNIQUE_TASK/g)||[]).length,1);assert.match(html,/09:00 – 11:00/);assert.match(html,/aria-label="未排程 20分"/);assert.equal((html.match(/data-energy-id=/g)||[]).length,4);
  for(const [x,y] of [['UNIQUE_TASK','FIRST'],['FIRST','SECOND'],['SECOND','THIRD'],['THIRD','GAP']])assert.ok(html.indexOf(x)<html.indexOf(y),x+' before '+y);
  assert.match(html,/agenda-energy-continuation/);assert.match(html,/energy-neutral/);assert.match(html,/20 → 22 EP/);assert.match(html,/22 → 21 EP/);
- const during=a.run('agendaTimelineRows([task],b,true,at(10,30))');assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
+ const during=a.run("agendaTimelineRows([task,{...task,html:'OVERLAP_TASK'}],b,true,at(10,30))");assert.equal((during.match(/class="agenda-now-in-slot"/g)||[]).length,1);assert.ok(during.indexOf('THIRD')<during.indexOf('class="agenda-now-in-slot"'));
  assert.equal(a.run('agendaSegments([task],b).filter(x=>x.kind==="task").length'),1);
  a.run("var oldNow=Date.now;Date.now=()=>at(12)");try{assert.match(a.run('historyTimeline(b.day)'),/FIRST/)}finally{a.run('Date.now=oldNow')}
 });
@@ -3475,11 +3475,11 @@ test('fixed calendar energy events fold by time without splitting the capsule or
  for(let i=0;i<20;i++){a.run('node.open=true;rememberAgendaFixedEnergy(node)');assert.match(a.run('agendaTimelineRows([fixed],b,true,now)'),/class="agenda-fixed-energy-fold"[^>]* open /);a.run('node.open=false;rememberAgendaFixedEnergy(node)');assert.equal(a.run('agendaTimelineRows([fixed],b,true,now)'),html)}
  assert.deepEqual(a.json('state'),before);
 });
-test('fixed energy groups reject overlapping schedules, crossing intervals and ending boundaries; normal tasks keep standalone events',()=>{
+test('timed energy groups reject overlapping schedules, crossing intervals and ending boundaries; normal tasks fold unique events',()=>{
  const a=app();a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,now=at(18),fixed={start:at(14),end:at(17),cat:0,fixed:true,foldKey:'course',html:'COURSE'},event=(id,h,m=0,start=null)=>({id,type:'energy_event',date:b.day,time:at(h,m),energy:1,text:id,energyStartedAt:start});state.log=[event('inside',15),event('crossing',14,10,at(13,50)),event('boundary',17)]");
  let html=a.run('agendaTimelineRows([fixed],b,false,now)');assert.match(html,/期间能量事件 1 项/);assert.match(html,/data-energy-id="crossing"/);assert.match(html,/data-energy-id="boundary"/);assert.doesNotMatch(html,/data-energy-id="inside"/);
  html=a.run("agendaTimelineRows([fixed,{...fixed,foldKey:'other'}],b,false,now)");assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
- html=a.run('agendaTimelineRows([{...fixed,fixed:false}],b,false,now)');assert.doesNotMatch(html,/agenda-fixed-energy-fold/);assert.match(html,/data-energy-id="inside"/);
+ html=a.run('agendaTimelineRows([{...fixed,fixed:false}],b,false,now)');assert.match(html,/期间能量事件 1 项/);assert.doesNotMatch(html,/data-energy-id="inside"/);assert.match(html,/data-energy-id="crossing"/);assert.match(html,/data-energy-id="boundary"/);
  html=a.run('agendaTimelineRows([],b,false,now)');assert.match(html,/data-energy-id="inside"/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.agenda-fixed-energy-list\{[^}]*width:fit-content/);assert.match(css,/\.agenda-fixed-energy-child:after\{[^}]*border-bottom-left-radius:10px/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*grid-template-columns:auto minmax\(0,1fr\) auto/);assert.match(css,/\.agenda-fixed-energy-chip\{[^}]*background:transparent;box-shadow:none/);
 });
@@ -7459,4 +7459,20 @@ test('explicit focus finish click does not rely on browser submitter and final c
   assert.match(a.run("agendaTaskItem(t,d).node"),/node-completed/);
   const before=a.json("[state.coins,state.xp,state.completions]");a.run("cf.onsubmit({preventDefault(){},target:input})");assert.deepEqual(a.json("[state.coins,state.xp,state.completions]"),before);
  }
+});
+
+test('ordinary task and reliable focus energy groups reuse the calendar fold while preserving shortcuts, uncertain records and the ledger',()=>{
+ const a=app(undefined,true);
+ a.run("var b=LifeCalendar.bounds(),at=(h,m=0)=>b.start+(h*60+m)*60000,now=at(18),d=b.day,originalNow=Date.now;Date.now=()=>now;var t={id:'word',...quickTaskDraft('词法',60),done:'',planDay:d,planTime:'12:00',planInbox:false};state.tasks=[t];state.log=[{id:'lunch',type:'energy_event',date:d,time:at(12,27),energy:2,text:'吃饭'},{id:'focus',type:'focus',date:d,time:at(15),sessionStartedAt:at(14),sessionEndedAt:at(15),minutes:60,text:'自由专注',focusTitle:'自由专注',cat:4,coins:0,xp:0},{id:'rest',type:'energy_event',date:d,time:at(14,30),energy:1,text:'休息'},{id:'boundary',type:'energy_event',date:d,time:at(15),energy:1,text:'边界'},{id:'outside',type:'energy_event',date:d,time:at(16),energy:1,text:'独立'}];save();var task=agendaTaskItem(t,d),focus=agendaRecordedActivities(d).timed.find(x=>x.source==='focus')");
+ const before=a.json('state'),html=a.run('agendaTimelineRows([task,focus],b,true,now)');
+ assert.equal((html.match(/期间能量事件 1 项/g)||[]).length,2);
+ assert.match(html,/taskFocusEntry\('word'\)/);
+ for(const summary of html.match(/<summary[^>]*>[\s\S]*?<\/summary>/g)||[])assert.doesNotMatch(summary,/taskFocusEntry\('word'\)/);
+ assert.match(html,/energyEventForm\('lunch'\)/);assert.match(html,/energyEventForm\('rest'\)/);
+ assert.match(html,/data-energy-id="boundary"/);assert.match(html,/data-energy-id="outside"/);
+ assert.doesNotMatch(html,/data-energy-id="lunch"|data-energy-id="rest"|agenda-energy-continuation/);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log.find(l=>l.id==='focus').sessionHadPause=true;focus=agendaRecordedActivities(d).timed.find(x=>x.source==='focus')");
+ assert.match(a.run('agendaTimelineRows([task,focus],b,true,now)'),/data-energy-id="rest"/);
+ assert.match(a.run("agendaTimelineRows([task,{start:at(12,10),end:null,cat:1,html:'UNKNOWN'}],b,true,now)"),/data-energy-id="lunch"/);
 });
