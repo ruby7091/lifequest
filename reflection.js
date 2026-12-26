@@ -1230,11 +1230,14 @@ function livingInsightBars(items,max,unit,extra=''){
  const denom=Math.max(1,max);
  return '<div class="living-chart-bars '+extra+'">'+items.map((v,i)=>'<div class="living-chart-row"><small>'+esc(v.label)+'</small><span class="living-chart-track" aria-hidden="true"><i class="'+(i===0?'prior':'current')+'" style="width:'+Math.max(0,Math.min(100,v.value/denom*100))+'%"></i></span><strong>'+jf(v.value)+' <small>'+unit+'</small></strong></div>').join('')+'</div>';
 }
-function livingInsightVisual(o){
+function livingInsightVisual(o,selectElement=null){
  const v=o.visual;
  if(!v)return '<strong class="living-visual-name">'+esc(o.title)+'</strong>';
  if(v.type==='structure'){
-  return '<div class="living-structure-grid">'+v.items.map(x=>'<div class="living-structure-tile" data-element="'+x.cat+'"><div class="living-structure-label"><i aria-hidden="true"></i><span>'+esc(reflectName(x.cat))+' · '+(x.delta>0?'增加':'减少')+'</span></div><strong class="living-visual-number">'+reviewDelta(x.delta,0)+' <small>min</small></strong>'+(x.activity?'<small class="living-activity-note">'+esc(x.activity.name)+' '+reviewDelta(x.activity.now,x.activity.before,' min')+'</small>':'')+'</div>').join('')+'</div>';
+  return '<div class="living-structure-grid">'+v.items.map(x=>{
+   const start=selectElement?'<button type="button" class="living-structure-tile" data-element="'+x.cat+'" aria-label="'+esc('查看'+reflectName(x.cat)+'生活结构详情')+'" onclick="recordTraceInvoke('+selectElement(x.cat)+')">':'<div class="living-structure-tile" data-element="'+x.cat+'">';
+   return start+'<div class="living-structure-label"><i aria-hidden="true"></i><span>'+esc(reflectName(x.cat))+' · '+(x.delta>0?'增加':'减少')+'</span>'+(selectElement?'<span class="living-chevron" aria-hidden="true"></span>':'')+'</div><strong class="living-visual-number">'+reviewDelta(x.delta,0)+' <small>min</small></strong>'+(x.activity?'<small class="living-activity-note">'+esc(x.activity.name)+' '+reviewDelta(x.activity.now,x.activity.before,' min')+'</small>':'')+(selectElement?'</button>':'</div>');
+  }).join('')+'</div>';
  }
  if(v.type==='frequency'){
   return '<div class="living-frequency-head"><div class="living-growth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M12 13C5 13 3 9 3 4c6 0 9 3 9 9ZM12 15c0-6 3-9 9-9 0 5-3 9-9 9Z"/></svg></div><div class="living-frequency-name"><strong class="living-visual-name">'+esc(v.name)+'</strong><small>记录更频繁</small></div><span class="living-growth-count"><span>'+v.before+'</span><span aria-hidden="true">→</span><strong>'+v.now+'</strong><small>天</small></span></div>'+livingInsightBars([{label:'前期',value:v.before},{label:'本期',value:v.now}],v.days,'天','living-frequency-bars');
@@ -1253,17 +1256,47 @@ function livingInsightVisual(o){
  }
  return '<strong class="living-visual-name">'+esc(o.title)+'</strong>';
 }
-function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>periodReview(r.mode)){
- const sources=o=>{
-  if(!o.sourceRows?.length)return '';
-  const show=()=>{
-   const current=livingReviewObservations(reviewData(r.mode)).find(x=>x.kind===o.kind&&x.title===o.title);
-   recordTraceRows(o.title+' · 观察依据',current?.sourceRows||[],show);
-  };
-  return recordTraceButton(show,back,'查看依据记录');
+// Open a focused detail sheet rather than expanding all evidence into the overview.
+function livingDetailPeriod(r){
+ const anchor=r.mode.startsWith('last')?addPlanDays(r.p.to,1):r.p.to;
+ return reviewData(r.mode,anchor,false);
+}
+function livingDetailDuration(n){return n>0?reviewActivityDuration(n):'未记录'}
+function livingDetailDelta(n){return n===0?'0m':(n>0?'+':'−')+reviewActivityDuration(Math.abs(n))}
+function livingStructureData(r,cat){
+ const current=r.activityRows||livingActivityRows(r.p),prior=r.previousRows||livingActivityRows(r.previous);
+ const now=livingActivitySummary(current,cat).minutes,before=livingActivitySummary(prior,cat).minutes,comparable=r.days===r.previousDays&&now>0&&before>0;
+ return {now,before,comparable,activities:comparable?livingActivityChanges(current,prior,cat):[],sources:[...livingSourceRows(current.filter(x=>x.cat===cat&&x.minutes>0),'本期'),...livingSourceRows(prior.filter(x=>x.cat===cat&&x.minutes>0),'前期')]};
+}
+function livingStructureDetail(r,cat){
+ if(!Number.isInteger(cat)||cat<0||cat>=7)return;
+ const data=livingDetailPeriod(r),v=livingStructureData(data,cat),title=reflectName(cat)+' · 生活结构',back=()=>livingStructureDetail(r,cat);
+ const max=Math.max(1,v.now,v.before),row=(label,n,p,cls)=>'<div class="living-detail-bar"><div class="living-detail-bar-head"><small>'+label+' · '+esc(reportDateRange(p))+'</small><strong>'+esc(livingDetailDuration(n))+'</strong></div><span class="living-chart-track" aria-hidden="true">'+(n>0?'<i class="'+cls+'" style="width:'+n/max*100+'%"></i>':'')+'</span></div>';
+ const chart='<section class="journal-card living-element-detail" data-element="'+cat+'">'+row('前期',v.before,data.previous,'prior')+row('本期',v.now,data.p,'current')+'</section>';
+ const activities=v.activities.length?'<section class="journal-card living-activity-detail"><h3>主要活动变化</h3><div class="living-detail-table"><div class="living-detail-table-head"><small>活动</small><small>前期</small><small>本期</small><small>变化</small></div>'+v.activities.map(x=>'<div class="living-detail-table-row"><strong>'+esc(x.name)+'</strong><span>'+esc(livingDetailDuration(x.before))+'</span><span>'+esc(livingDetailDuration(x.now))+'</span><strong>'+esc(livingDetailDelta(x.now-x.before))+'</strong></div>').join('')+'</div></section>':'';
+ const sources=()=>recordTraceRows(title+' · 依据记录',livingStructureData(livingDetailPeriod(r),cat).sources,sources);
+ const entry=v.sources.length?recordTraceButton(sources,back,'查看依据记录'):'';
+ const note=v.comparable?'仅比较两期均有正时长记录的元素，不代表真实总投入或相互挤压。':'两期记录不足或周期不等长，暂不比较投入变化。';
+ modal(title,chart+activities+entry+'<p class="living-detail-note">'+esc(note)+'</p>','journal-sheet');
+}
+function livingOtherDetail(r,o){
+ const data=livingDetailPeriod(r),current=livingReviewObservations(data).find(x=>x.kind===o.kind&&x.title===o.title);
+ if(!current){modal(o.kind,'<p class="muted">原观察已变化，请返回总览查看最新发现。</p>','journal-sheet');return}
+ const back=()=>livingOtherDetail(r,o),sources=()=>{
+  const updated=livingReviewObservations(livingDetailPeriod(r)).find(x=>x.kind===o.kind&&x.title===o.title);
+  recordTraceRows(o.kind+' · 依据记录',updated?.sourceRows||[],sources);
  };
+ const entry=current.sourceRows?.length?recordTraceButton(sources,back,'查看依据记录'):'';
+ modal(o.kind,'<p class="report-date-range">'+esc(current.visual?.type==='resonance'?current.evidence[0]:reportDateRange(data.p))+'</p><section class="journal-card living-observation-detail"><h3>'+esc(current.title)+'</h3><p>'+esc(current.body)+'</p></section>'+entry+'<p class="living-detail-note">'+esc(current.note)+'</p>','journal-sheet');
+}
+function deepReviewInsightMarkup(r,rows=livingReviewObservations(r),back=()=>periodReview(r.mode)){
  if(!rows.length)return '';
- const block=o=>'<details class="living-observation living-observation-visual"><summary aria-label="'+esc(o.kind+' · '+o.title+' · 查看观察依据')+'"><div class="living-observation-heading"><small>'+esc(o.kind)+'</small><span class="living-chevron" aria-hidden="true"></span></div>'+livingInsightVisual(o)+'</summary><div class="living-observation-evidence"><strong>'+esc(o.title)+'</strong><p>'+esc(o.body)+'</p>'+o.evidence.map(t=>'<div class="statline"><small>'+esc(t)+'</small></div>').join('')+sources(o)+'<p><small class="muted">'+esc(o.note)+'</small></p></div></details>';
+ const heading=(o,arrow)=>'<div class="living-observation-heading"><small>'+esc(o.kind)+'</small>'+(arrow?'<span class="living-chevron" aria-hidden="true"></span>':'')+'</div>';
+ const block=o=>{
+  if(o.visual?.type==='structure')return '<section class="living-observation living-observation-visual living-structure-panel">'+heading(o,false)+livingInsightVisual(o,cat=>recordTraceRegister(()=>livingStructureDetail(r,cat),back,'返回旅程复盘'))+'</section>';
+  const n=recordTraceRegister(()=>livingOtherDetail(r,o),back,'返回旅程复盘');
+  return '<button type="button" class="living-observation living-observation-visual living-observation-entry" aria-label="'+esc(o.kind+' · '+o.title+' · 查看详情')+'" onclick="recordTraceInvoke('+n+')">'+heading(o,true)+livingInsightVisual(o)+'</button>';
+ };
  return '<div class="deep-review-insights">'+rows.map(block).join('')+'</div>';
 }
 // A calendar-month portrait is a read-only projection, not a saved or inferred life story.
