@@ -4142,10 +4142,11 @@ test('elemental resonance excludes unknown, future and current days and requires
  a.run("state.log=state.log.filter(x=>!(x.date==='2026-12-11'&&x.cat===4))");
  assert.equal(a.run("livingResonance({to:'2026-12-14'},'2026-12-14')"),null);
 });
-test('living energy observations use subjective samples and include zero and mixed feedback honestly',()=>{
- const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [4,5,0].entries())state.log.push({type:'energy_event',id:'lv'+i,date:'2026-12-08',text:'散步',cat:3,energy});");
- const rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')");
- const e=rows.find(x=>x.kind==='能量节律');assert.ok(e);assert.match(e.body,/3 次主动反馈中，恢复 2 次、持平 1 次、消耗 0 次/);assert.equal(e.evidence.length,3);
+test('living energy source observations use all saved EP, separate gross recovery and drain, and ignore missing activities',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,d,name,energy] of [[1,'2026-12-01','散步',4],[2,'2026-12-08','散步',4],[3,'2026-12-08','散步',4],[4,'2026-12-08','散步',-2],[5,'2026-12-08','仅本期',99],[6,'2026-12-01','仅前期',-99],[7,'2026-12-01','备课',-5],[8,'2026-12-08','备课',-5],[9,'2026-12-08','备课',-5]])state.log.push({type:'energy_event',id:'lv'+i,date:d,text:name,energy});");
+ const rows=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13')"),e=rows.find(x=>x.kind==='能量节律');
+ assert.deepEqual(e.visual.items.map(v=>[v.name,v.direction,v.before,v.current,v.delta]),[['散步','recovery',4,8,4],['备课','drain',5,10,5]]);
+ assert.match(e.body,/恢复增加/);assert.match(e.body,/消耗增加/);assert.doesNotMatch(e.body,/仅本期|仅前期/);
 });
 
 test('journal imprints count each literal term once per note, support Chinese and English, and exclude saved reviews',()=>{
@@ -4523,17 +4524,17 @@ test('behavior association sources keep the selected ranges and validate linked 
  assert.equal(a.run("behaviorAssociationSource(b,{...entry,day:addPlanDays(day,-1)})"),null);
  assert.equal(a.run("behaviorAssociationSource(b,{...entry,id:'task:source'})"),null);
 });
-test('living energy everyday evidence opens the original and returns to the same review metric',()=>{
+test('living energy source activity opens the reused atlas detail, switches prior period and returns to review metric',()=>{
  const a=app();
- a.run("var day=date();state.log=[1,2,3].map(i=>({id:'event'+i,type:'energy_event',date:day,text:'散步',energy:2+i}));periodReview('month','xp','overview')");
- let h=a.run("el('modal').innerHTML");const detail=Number(h.match(/class="living-observation living-observation-visual living-observation-entry" aria-label="能量节律[^"]*" onclick="recordTraceInvoke\((\d+)\)"/)[1]);
- assert.equal(a.run('recordTraceInvoke('+detail+')'),true);h=a.run("el('modal').innerHTML");assert.match(h,/living-observation-detail/);
- const action=Number(h.match(/recordTraceInvoke\((\d+)\)">查看依据记录/)[1]);
- assert.equal(a.run('recordTraceInvoke('+action+')'),true);
- h=a.run("el('modal').innerHTML");assert.equal((h.match(/查看原记录/g)||[]).length,3);
- const original=Number(h.match(/recordTraceInvoke\((\d+)\)">查看原记录/)[1]);
- assert.equal(a.run('recordTraceInvoke('+original+')'),true);assert.match(a.run("el('modal').innerHTML"),/修改能量事件/);
- a.run('closeModal();closeModal();closeModal()');h=a.run("el('modal').innerHTML");assert.match(h,/生活发现/);assert.match(h,/periodReview\('month','xp','effort'\)/);
+ a.run("var r=reviewData('lastweek');state.log=[];state.journeys=[];state.behaviors=[];for(const [i,d,name,energy] of [[1,r.previous.from,'散步',2],[2,r.p.from,'散步',2],[3,r.p.from,'散步',2],[4,r.previous.from,'备课',-3],[5,r.p.from,'备课',-3],[6,r.p.from,'备课',-3]])state.log.push({type:'energy_event',id:'event'+i,date:d,text:name,energy});periodReview('lastweek','xp','overview')");
+ const html=()=>a.run("el('modal').innerHTML"),click=rx=>{const m=html().match(rx);assert.ok(m,rx);assert.equal(a.run('recordTraceInvoke('+Number(m[1])+')'),true)};
+ click(/class="living-energy-source-row recovery" aria-label="散步[^"]*" onclick="recordTraceInvoke\((\d+)\)"/);
+ let h=html();assert.match(h,/activity-pattern-sheet/);assert.match(h,/散步/);assert.match(h,/累计恢复 · 本期/);assert.doesNotMatch(h,/备课/);
+ click(/recordTraceInvoke\((\d+)\)">查看前期活动记录/);h=html();assert.match(h,/累计恢复 · 前期/);assert.match(h,/2 EP/);
+ click(/recordTraceInvoke\((\d+)\)">查看原记录/);assert.match(html(),/修改能量事件/);
+ a.run('closeModal();closeModal();closeModal()');assert.match(html(),/periodReview\('lastweek','xp','effort'\)/);
+ click(/class="living-energy-source-row drain" aria-label="备课[^"]*" onclick="recordTraceInvoke\((\d+)\)"/);assert.match(html(),/累计消耗 · 本期/);assert.doesNotMatch(html(),/散步/);
+ a.run('closeModal()');assert.match(html(),/生活发现/);
 });
 test('imprint original save returns to a historical term with updated matches',()=>{
  const a=app();
@@ -4961,9 +4962,12 @@ test('subjective energy insights distinguish equal averages, neutral feedback an
 });
 
 
-test('living energy insight agrees with majority direction even when an extreme sample reverses the average',()=>{
- const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [1,1,1,-20].entries())state.log.push({type:'energy_event',id:'major'+i,date:'2026-12-08',text:'阅读',energy})");
- const before=a.json('state'),e=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13').find(x=>x.kind==='能量节律')");assert.match(e.title,/恢复/);assert.match(e.body,/3 次为恢复（75%）/);assert.match(e.body,/中位数/);assert.deepEqual(a.json('state'),before);
+test('living energy source comparison handles reductions, fixed estimates and unchanged totals without mutating records',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,d,name,energy] of [[1,'2026-12-01','阅读',-2],[2,'2026-12-01','阅读',-2],[3,'2026-12-08','阅读',-2],[4,'2026-12-01','午休',4],[5,'2026-12-08','午休',4],[6,'2026-12-08','午休',4]])state.log.push({type:'task',id:'major'+i,date:d,text:name,energy,energySource:'estimate'});");
+ const before=a.json('state'),v=a.json("livingEnergySourceChanges(reviewData('week','2026-12-13'))");
+ assert.deepEqual(v.map(x=>[x.direction,x.delta]),[['recovery',4],['drain',-2]]);
+ assert.deepEqual(a.json('state'),before);
+ a.run("state.log=state.log.filter(x=>!['major2','major6'].includes(x.id))");assert.deepEqual(a.json("livingEnergySourceChanges(reviewData('week','2026-12-13'))"),[]);
 });
 test('ledger insight excludes missing budget and empty days, includes current overdraft but not current low remaining',()=>{
  const a=app();const x=a.json("energyTrendInsight([{day:'2026-12-10',known:true,entries:1,low:-2,raw:3,initial:30},{day:'2026-12-11',known:true,entries:0,low:0,raw:0,initial:30},{day:'2026-12-12',known:false,entries:1,low:-2,raw:0,initial:30},{day:'2026-12-13',known:true,entries:1,low:-1,raw:-1,initial:30},{day:'2026-12-14',known:true,entries:1,low:-1,raw:-1,initial:30}],'2026-12-13')");assert.equal(x.observed,2);assert.deepEqual(x.over,['2026-12-10','2026-12-13']);assert.equal(x.complete,1);assert.deepEqual(x.low,['2026-12-10']);
@@ -7073,14 +7077,13 @@ test('journey review shows totals first and visualizes comparable living facts w
  assert.deepEqual(a.json('state'),before);
 });
 
-test('living feedback ring renders actual proportion and median including mixed feedback, without treating missing samples as zero',()=>{
- const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,energy] of [1,1,1,-20].entries())state.log.push({type:'energy_event',id:'v'+i,date:'2026-12-08',text:'阅读',energy});");
- const v=a.json("livingReviewObservations(reviewData('week','2026-12-13'),'2026-12-13').find(x=>x.kind==='能量节律').visual");
- assert.deepEqual([v.count,v.recovery,v.neutral,v.drain,v.median],[4,3,0,1,1]);
- let h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");assert.match(h,/--recover:75%;--neutral-end:75%/);assert.match(h,/75%<\/strong><small>恢复/);assert.match(h,/\+1 EP/);
- a.run("state.log=[4,5,0].map((energy,i)=>({type:'energy_event',id:'mx'+i,date:'2026-12-08',text:'散步',energy}))");
- h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");assert.match(h,/living-energy-visual mixed/);assert.match(h,/恢复 2 次、持平 1 次、消耗 0 次/);assert.match(h,/living-energy-legend/);
- a.run("state.log=state.log.slice(0,2)");assert.doesNotMatch(a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))"),/living-energy-ring/);
+test('living energy source rows represent magnitude changes with no feedback ring and no redundant structure dots',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];state.journeys=[];for(const [i,d,name,energy] of [[1,'2026-12-01','阅读',-3],[2,'2026-12-08','阅读',-1],[3,'2026-12-01','散步',2],[4,'2026-12-08','散步',2],[5,'2026-12-08','散步',2]])state.log.push({type:'energy_event',id:'v'+i,date:d,text:name,energy});");
+ let h=a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))");
+ assert.match(h,/living-energy-source-row recovery/);assert.match(h,/恢复增加 · 2 → 4 EP/);assert.match(h,/living-energy-source-row drain/);assert.match(h,/消耗减少 · 3 → 1 EP/);assert.doesNotMatch(h,/living-energy-ring|中位数/);
+ h=a.run("livingInsightVisual({visual:{type:'structure',items:[{cat:0,delta:-30}]}})");assert.doesNotMatch(h,/living-structure-label"><i/);
+ assert.deepEqual(a.json("livingEnergySourceChanges({...reviewData('week','2026-12-13'),previousDays:6})"),[]);
+ a.run("state.log=state.log.filter(x=>x.date==='2026-12-08')");assert.doesNotMatch(a.run("deepReviewInsightMarkup(reviewData('week','2026-12-13'))"),/living-energy-source-row/);
 });
 
 test('living insight alternate visuals retain resonance sample groups and long-term progress count',()=>{
