@@ -7323,3 +7323,33 @@ test('fully credited visits have no extra final energy or fake neutral sample, u
  assert.equal(a.run("projectSessionEnergyCredit(t.id,d)"),30);
  assert.equal(a.run("state.log.filter(l=>Number.isFinite(l.energy)).length"),1);
 });
+
+test('cross-day project child rewards use all prior focus plus completion day actual, preserving EP and exact reversal',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),z=addPlanDays(d,-2),p={id:'parent',...quickTaskDraft('教材修订',null),done:'',subtaskIds:['word'],planInbox:true},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:d,planTime:'',rewardMode:'auto',randomMode:'off',energyMode:'auto'};state.tasks=[p,t];state.log=[{id:'f1',taskId:t.id,type:'focus',date:y,minutes:42,cat:t.cat,text:'词法',coins:4,xp:3,taskSessionEnded:true,taskSessionFeedbackId:'f1',energy:-2,energyModel:1,energyFeedbackLevel:-2},{id:'f0',taskId:t.id,type:'focus',date:z,minutes:18,cat:t.cat,text:'词法',coins:2,xp:1},{id:'f2',taskId:t.id,type:'focus',date:d,minutes:30,cat:t.cat,text:'词法',coins:0,xp:0}];save();var expectedReceipt=completionReceipt(t,d),raw=baseReceiptAmount({...expectedReceipt,priorFocusMinutes:0},90),expected={coins:Math.max(0,raw.coins-6),xp:Math.max(0,raw.xp-4)},ep=completionFeelingEnergy(-1,30);var before=[state.coins,state.xp]");
+ assert.equal(a.run("expectedReceipt.priorFocusMinutes"),60);
+ assert.deepEqual(a.json("taskRewardRange(t,30,d)"),a.json("({coins:[expected.coins,expected.coins],xp:[expected.xp,expected.xp]})"));
+ assert.equal(a.run("complete(t.id,{minutes:30,...taskCompletionEnergyResult(t,30,'-1',{},d),actualPlacement:null})"),true);
+ assert.deepEqual(a.json("({coins:completionRecord(t).coins,xp:completionRecord(t).xp})"),a.json("expected"));
+ assert.equal(a.run("completionRecord(t).energy"),a.run("ep"));
+ assert.equal(a.run("completionRecord(t).minutes"),30);
+ assert.equal(a.run("completionRecord(t).rewardReceipt.priorFocusMinutes"),60);
+ assert.deepEqual(a.json("taskGroupProgress(p)"),{completed:1,total:1,minutes:90});
+ assert.deepEqual(a.json("correctedReward(completionRecord(t),30)"),a.json("expected"));
+ assert.equal(a.run("undoCompletion(t.id,completionRecord(t).id)"),true);
+ assert.deepEqual(a.json("[state.coins,state.xp]"),a.json("before"));
+ assert.equal(a.run("state.log.filter(l=>l.type==='focus').length"),3);
+});
+
+test('review folds project children without duplicating totals and keeps closed projects, period, metrics and same-name ordinary tasks separate',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),p={id:'parent',...quickTaskDraft('教材修订',null),done:d,subtaskIds:['word','syntax'],planInbox:true},t={id:'word',...quickTaskDraft('词法',30),done:d},u={id:'syntax',...quickTaskDraft('句法',30),done:d},o={id:'other',...quickTaskDraft('教材修订',20),done:d};state.tasks=[p,t,u,o];state.log=[{id:'f1',taskId:t.id,type:'focus',date:y,minutes:40,cat:t.cat,text:'词法',coins:0,xp:0},{id:'f2',taskId:t.id,type:'focus',date:d,minutes:30,cat:t.cat,text:'词法',coins:0,xp:0},{id:'c1',taskId:t.id,type:'task',date:d,minutes:30,cat:t.cat,text:'词法',coins:0,xp:8},{id:'c2',taskId:u.id,type:'task',date:d,minutes:20,cat:t.cat,text:'句法',coins:0,xp:5},{id:'c3',taskId:o.id,type:'task',date:d,minutes:10,cat:t.cat,text:'教材修订',coins:0,xp:2}];save()");
+ assert.deepEqual(a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'minutes')).map(g=>[g.key,g.amount])"),[['project:parent',50],['教材修订',10]]);
+ assert.deepEqual(a.json("reviewInvestmentGroups(recordTraceInvestmentRows(y,d,'minutes')).map(g=>[g.key,g.amount])"),[['project:parent',90],['教材修订',10]]);
+ assert.deepEqual(a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'tasks')).map(g=>[g.key,g.amount])"),[['project:parent',2],['教材修订',1]]);
+ assert.deepEqual(a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'xp')).map(g=>[g.key,g.amount])"),[['project:parent',13],['教材修订',2]]);
+ assert.equal(a.run("reflectElements(d,d).totalMinutes"),60);
+ const html=a.run("reviewInvestmentMarkup(t.cat,recordTraceInvestmentRows(d,d,'minutes'),'minutes',()=>{})");
+ assert.match(html,/review-project-children/);assert.match(html,/project:parent:child:word/);assert.match(html,/project:parent:child:syntax/);assert.match(html,/占本项目时长/);
+ assert.doesNotMatch(html,/data-trace-detail="[^"]*project:parent" open/);
+});
