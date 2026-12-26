@@ -47,8 +47,8 @@ function focusJournalCard(l){
  const label=has?'编辑想法':'写下想法',edit=typeof l.id==='string'&&/^[a-z0-9]+$/i.test(l.id)?'<button type="button" class="life-card-edit focus-compact-edit" aria-label="'+label+'" title="'+label+'" onclick="focusNoteForm(\''+l.id+'\')">'+journalIcon('pencil')+'</button>':'';
  return journalInlineCard(focusRecordTitle(l),edit,meta,metrics,journalFocusDetail(l),journalInlineTags(l.tags),l.note);
 }
-function journeyWeekRecordCard(p,r,back,backLabel='返回本周记录'){
- const logType=r.sourceType==='task'||r.sourceType==='energy_event'?r.sourceType:r.focusId?'focus':'';
+function journeyRecordIdentity(p,r){
+ const logType=['task','energy_event','focus'].includes(r.sourceType)?r.sourceType:r.focusId?'focus':'';
  const logId=r.sourceId||r.focusId;
  const log=logType?state.log.find(l=>l.type===logType&&l.id===logId&&l.date===r.day):null;
  const behavior=r.sourceType==='behavior'?behaviorById(r.behaviorId):null;
@@ -57,6 +57,10 @@ function journeyWeekRecordCard(p,r,back,backLabel='返回本周记录'){
   !logType&&!r.sourceId?recordTraceRef('journey',r.id,p.id):null;
  const source=({task:'完成任务',energy_event:'能量事件',focus:'专注'})[logType]||(r.sourceType==='behavior'?'手动行为':'手动投入');
  const title=behavior?.name||(log?.type==='focus'?focusRecordTitle(log):log?.text)||p.name;
+ return {title:String(title||'未命名记录').trim()||'未命名记录',source,log,ref};
+}
+function journeyWeekRecordCard(p,r,back,backLabel='返回本周记录'){
+ const {title,source,log,ref}=journeyRecordIdentity(p,r);
  const duration=r.minutes>0?journeyWeekDuration(r.minutes):'';
  const quantity=journeyLinkUnit(p)==='quantity'&&r.quantity>0?jf(r.quantity)+' '+p.unit:'';
  const available=recordTraceExists(ref);

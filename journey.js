@@ -469,22 +469,68 @@ function journeyStart(id){
 function journeyRecordForm(id){let p=jproject(id);if(!p||p.paused||!p.total&&!journeyOngoing(p))return;let f=jforecast(p),timeGoal=journeyTimeGoal(p);modal('手动记录投入','<form id="jrform">'+field('投入日期','day',date(),'date','max="'+date()+'" min="'+p.start+'"')+field('实际时长（分钟）','minutes',timeGoal?p.sessionMinutes:Math.max(1,Math.ceil(f.next*f.perUnit)),'number','min="1" max="1440" step="1"')+(timeGoal?'':field('实际完成量（'+esc(p.unit)+'）','quantity',f.next,'number','min="0" max="'+f.remaining+'" step="0.01"'))+'<label class="field">想法与内容<textarea name="note" rows="4" maxlength="10000" style="width:100%"></textarea></label><p class="muted">手动记录只统计实际投入时长与进度，不补发金币、经验或 EP；已在七境记录的同一次活动请勿重复录入。</p><button class="primary full">保存</button></form>');el('jrform').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target);if(!journeyAddManual(p,{day:f.get('day'),minutes:Number(f.get('minutes')),quantity:Number(f.get('quantity')||0),note:f.get('note')}))return;imprintAfterSave('journey',jproject(id).records.at(-1).id,()=>{closeModal();render();toast('投入记录已更新。')},id)}}
 function journeyAddManual(p,v){p=jproject(p?.id);if(!p)return false;const q=journeyTimeGoal(p)?0:v.quantity,m=v.minutes,d=v.day;if(p.paused||!Number.isFinite(q)||q<0||!journeyTimeGoal(p)&&q>p.total-jdone(p)+1e-8||!Number.isInteger(m)||m<1||m>1440||!validPlanDay(d)||d<p.start||d>date())return false;if(journeyRecords(p).some(r=>r.day===d&&r.minutes===m)&&!confirm('该旅程已有同日、同时长的记录。确认这是另一次独立活动？'))return false;const before=JSON.stringify(state);p.records.push({id:uid(),day:d,minutes:m,quantity:q,note:jtxt(v.note,10000),focusId:'',energy:0,rewarded:false,activityType:rewardType({name:p.name,cat:p.cat,energyLevel:p.level,rewardMode:'auto'})[0]});return saveStateOrRollback(before)}
 
-function journeyHistory(id,scope='all'){
- const p=jproject(id);
- if(!p)return;
- const weekly=scope==='week',records=journeyRecords(p),w=weekly?journeyWeek(p,date(),records):null;
- const rows=weekly?w.rows:records,back=()=>journeyHistory(id,'week');
- const action=target=>'journeyHistory('+JSON.stringify(id)+','+JSON.stringify(target)+')';
- const range=weekly?'<p class="report-date-range">'+reportDateRange(w)+'</p>':'';
+// History views only read the existing deduplicated investment records.
+function journeyHistoryRecords(p,records=journeyRecords(p),today=date()){
+ return records.filter(r=>validPlanDay(r.day)&&r.day>=p.start&&r.day<=today);
+}
+function journeyHistoryTotals(rows){
+ return {rows,days:new Set(rows.map(r=>r.day)).size,minutes:rows.reduce((sum,r)=>sum+reflectMinutes(r.minutes),0),quantity:jround(rows.reduce((sum,r)=>sum+Math.max(0,Number(r.quantity)||0),0))};
+}
+function journeyHistoryWeek(p,weekStart='',selectedDay='',today=date(),records=journeyRecords(p)){
+ const latest=bweek(today),earliest=validPlanDay(p.start)?[bweek(p.start),latest].sort()[0]:latest;
+ const from=validPlanDay(weekStart)?[earliest,[bweek(weekStart),latest].sort()[0]].sort()[1]:latest,to=addPlanDays(from,6);
+ const rows=journeyHistoryRecords(p,records,today).filter(r=>r.day>=from&&r.day<=to&&(r.minutes>0||r.quantity>0));
+ const days=Array.from({length:7},(_,i)=>{const day=addPlanDays(from,i);return {day,...journeyHistoryTotals(rows.filter(r=>r.day===day)),enabled:day<=today&&day>=p.start}});
+ const active=days.find(d=>d.enabled&&d.day===selectedDay)||days.slice().reverse().find(d=>d.rows.length)||days.slice().reverse().find(d=>d.enabled)||days.find(d=>d.day===today)||days[0];
+ return {from,to,earliest,latest,...journeyHistoryTotals(rows),day:active.day,calendarDays:days};
+}
+function journeyHistoryArg(id,scope,week='',day=''){
+ return esc('journeyHistory('+[id,scope,week,day].map(x=>JSON.stringify(x)).join(',')+')');
+}
+function journeyHistoryWeekMarkup(p,w){
+ const quantity=journeyLinkUnit(p)==='quantity'&&w.quantity>0,metric=d=>quantity?d.quantity:d.minutes,max=Math.max(1,...w.calendarDays.map(metric));
+ const nav=(offset,label,glyph,disabled)=>'<button type="button" class="ghost" aria-label="'+label+'" '+(disabled?'disabled':'onclick="'+journeyHistoryArg(p.id,'week',addPlanDays(w.from,offset))+'"')+'>'+glyph+'</button>';
+ const period='<div class="journey-history-nav">'+nav(-7,'上一周','‹',w.from<=w.earliest)+'<span>'+esc(reportDateRange(w))+'</span>'+nav(7,'下一周','›',w.from>=w.latest)+'</div>';
+ const days=w.calendarDays.map((d,i)=>{
+  const selected=d.day===w.day,v=metric(d),value=v>0?jf(v)+(quantity?'':'m'):'—',desc=quantity?jf(d.quantity)+' '+p.unit:journeyWeekDuration(d.minutes);
+  return '<button type="button" class="journey-history-day'+(selected?' active':'')+(d.enabled?'':' unavailable')+(d.rows.length?'':' empty')+'" aria-pressed="'+selected+'" aria-label="'+esc(reportDateText(d.day)+' · '+(d.rows.length?desc:'无记录'))+'" '+(d.enabled?'onclick="'+journeyHistoryArg(p.id,'week',w.from,d.day)+'"':'disabled')+'><small>'+['MON','TUE','WED','THU','FRI','SAT','SUN'][i]+'</small><span class="journey-history-day-number">'+Number(d.day.slice(8))+'</span><span class="journey-history-bar" aria-hidden="true"><span style="height:'+Math.max(v>0?8:3,v/max*100)+'%"></span></span><span class="journey-history-day-value">'+esc(value)+'</span></button>';
+ }).join('');
+ const d=w.calendarDays.find(x=>x.day===w.day),back=()=>journeyHistory(p.id,'week',w.from,w.day),detail=d.rows.length?d.rows.map(r=>journeyWeekRecordCard(p,r,back)).join(''):'<p class="journal-empty">当日暂无投入</p>';
+ return period+(w.rows.length?'<div class="journey-week-totals">'+journeyWeekTotals(p,w)+(journeyLinkUnit(p)==='quantity'?'<small>有记录 '+w.days+' 天</small>':'')+'</div>':'<p class="journal-empty">本周暂无记录。</p>')+'<div class="journey-history-matrix" role="group" aria-label="每周投入">'+days+'</div><section class="journey-history-day-detail"><div class="journey-history-detail-head"><strong>'+esc(reportDateText(d.day))+'</strong><small>'+esc(d.rows.length?journeyWeekDuration(d.minutes)+(quantity&&d.quantity?' · '+jf(d.quantity)+' '+p.unit:''):'')+'</small></div><div class="journey-record-week">'+detail+'</div></section>';
+}
+function journeyHistoryActivities(p,rows=journeyHistoryRecords(p)){
+ const groups=new Map();
+ for(const r of rows){const title=journeyRecordIdentity(p,r).title;if(!groups.has(title))groups.set(title,[]);groups.get(title).push(r)}
+ return [...groups].map(([title,rows])=>({title,...journeyHistoryTotals(rows)})).sort((a,b)=>b.minutes-a.minutes||b.quantity-a.quantity||a.title.localeCompare(b.title));
+}
+function journeyHistoryActivityCards(p,rows){
+ if(!rows.length)return '<p class="journal-empty">暂无投入记录。</p>';
+ const total=journeyHistoryTotals(rows),quantity=journeyLinkUnit(p)==='quantity'&&total.quantity>0,metric=g=>quantity?g.quantity:g.minutes,denominator=metric(total)||1;
+ const cards=journeyHistoryActivities(p,rows).map(g=>{
+  const value=quantity?jf(g.quantity)+' '+p.unit:journeyWeekDuration(g.minutes),extra=quantity&&g.minutes>0?journeyWeekDuration(g.minutes):'';
+  const action=recordTraceRegister(()=>journeyHistoryActivity(p.id,g.title),()=>journeyHistory(p.id,'all'),'返回全部记录');
+  return '<button type="button" class="journey-history-activity" aria-label="'+esc(g.title+' · '+value+' · '+g.rows.length+' 次投入，查看记录')+'" onclick="recordTraceInvoke('+action+')"><span class="journey-history-activity-name">'+esc(g.title)+'</span><strong class="journey-history-activity-value">'+esc(value)+'</strong>'+(extra?'<small>'+esc(extra)+'</small>':'')+'<span class="journey-history-activity-track" aria-hidden="true"><span style="width:'+Math.min(100,metric(g)/denominator*100)+'%"></span></span><span class="journey-history-activity-foot"><small>'+g.rows.length+' 次投入</small><span aria-hidden="true">›</span></span></button>';
+ }).join('');
+ return '<div class="journey-week-totals"><span>累计投入 </span>'+journeyWeekTotals(p,total)+'</div><div class="journey-history-activity-grid">'+cards+'</div>';
+}
+function journeyHistoryActivity(id,title){
+ const p=jproject(id);if(!p)return;
+ const group=journeyHistoryActivities(p).find(g=>g.title===title),back=()=>journeyHistoryActivity(id,title);
+ const detail=group?'<div class="journey-week-totals">'+journeyWeekTotals(p,group)+' · '+group.rows.length+' 次投入</div><div class="journal-list journey-record-week">'+journalGroups(group.rows,r=>r.day,r=>journeyWeekRecordCard(p,r,back,'返回活动记录'))+'</div>':'<p class="journal-empty">暂无投入记录。</p>';
+ modal(title+' · 投入记录',detail+'<button class="ghost full" type="button" onclick="closeModal()">返回全部记录</button>','journey-history-sheet');
+}
+function journeyHistory(id,scope='all',weekStart='',selectedDay=''){
+ const p=jproject(id);if(!p)return;
+ const weekly=scope==='week',records=journeyRecords(p),w=weekly?journeyHistoryWeek(p,weekStart,selectedDay,date(),records):null,all=weekly?[]:journeyHistoryRecords(p,records);
+ const action=target=>journeyHistoryArg(id,target);
  const overview=weekly?'':journeyOngoing(p)?journeyPeriodChart(journeyPeriodStats(p)):journeyGoalType(p)==='cumulative'?journeyCumulativeChart(p):'';
- const totals=weekly&&rows.length?'<div class="journey-week-totals">'+journeyWeekTotals(p,w)+(journeyLinkUnit(p)==='quantity'?'<small>有记录 '+w.days+' 天</small>':'')+'</div>':'';
- const empty=rows.length?'':'<p class="journal-empty">'+(weekly?'本周暂无记录。':'暂无投入记录。')+'</p>';
- modal(p.name+(weekly?' · 本周记录':' · 投入记录'),
-  reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+range+totals+overview+journeyLinkedTaskMarkup(p)+
-  '<div class="journal-list'+(weekly?' journey-record-week':'')+'">'+journalGroups(rows,r=>r.day,r=>weekly?journeyWeekRecordCard(p,r,back):journeyJournalCard(p,r))+'</div>'+empty+
-  (weekly?'':'<p class="journal-empty">历史进度可以修订；修订不会重新结算奖励。</p>')+
+ modal(p.name+(weekly?' · '+(w.from===w.latest?'本周':'历史周')+'记录':' · 投入记录'),
+  reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+
+  (weekly?journeyHistoryWeekMarkup(p,w):journeyHistoryActivityCards(p,all))+
+  journeyLinkedTaskMarkup(p)+(overview?'<details class="journey-plan journey-history-trend"><summary>投入趋势</summary>'+overview+'</details>':'')+
   '<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journey-history-sheet');
 }
+
 function journeyEditRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId)return;modal('编辑手动记录','<form id="jedit">'+field('实际分钟','minutes',r.minutes,'number','min="1" max="1440" step="1"')+(journeyTimeGoal(p)?'':field('实际完成量','quantity',r.quantity,'number','min="0" max="'+jround(p.total-jdone(p)+r.quantity)+'" step="0.01"'))+'<label class="field">想法<textarea name="note" rows="5" maxlength="10000" style="width:100%">'+esc(r.note)+'</textarea></label>'+editActionBar('journeyDeleteRecord(\''+id+'\',\''+rid+'\')','删除手动记录')+'</form>');el('jedit').onsubmit=e=>{e.preventDefault();const current=jproject(id),record=current?.records.find(x=>x.id===rid);if(!record||record.focusId)return;let f=new FormData(e.target),q=journeyTimeGoal(current)?0:+f.get('quantity'),minutes=+f.get('minutes');if(!Number.isFinite(q)||q<0||!journeyTimeGoal(current)&&q>current.total-jdone(current)+record.quantity+1e-8||!Number.isInteger(minutes)||minutes<1||minutes>1440)return;const before=JSON.stringify(state);Object.assign(record,{minutes,quantity:q,note:jtxt(f.get('note'),10000)});if(!saveStateOrRollback(before))return;imprintAfterSave('journey',rid,()=>{closeModal();render()},id)}}
 function journeyDeleteRecord(id,rid){let p=jproject(id),r=p?.records.find(x=>x.id===rid);if(!r||r.focusId||!confirm('删除此手动记录？'))return false;const before=JSON.stringify(state);p.records=p.records.filter(x=>x!==r);if(!saveStateOrRollback(before))return false;closeModal();render();return true}
 function journeyFocusPanel(){let t=state.timer,draft=t.noteDraft||'';return '<div class="focus-notes"><details class="focus-note-fold"><summary><span>'+journalIcon('pencil')+' 专注随手记</span><small><span data-focus-note-status>'+(draft?'已有草稿':'选填')+'</span><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg></small></summary><textarea aria-label="专注随手记" rows="3" maxlength="10000" oninput="focusDraft(this.value);this.closest('+"\'details\'"+').querySelector('+"\'[data-focus-note-status]\'"+').textContent=this.value.trim()?'+"\'已有草稿\'"+':'+"\'选填\'"+'" placeholder="记录想法、灵感或下一步行动">'+esc(draft)+'</textarea><small class="focus-note-autosave">自动保存</small></details></div>'}

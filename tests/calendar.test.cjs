@@ -717,7 +717,10 @@ test('focus, journey and daily notes use shared typography without changing save
  const a=app();a.run("state.log=[{id:'focus',type:'focus',text:'专注 30 分钟',date:date(),minutes:30,note:'<idea>',tags:'学习，阅读',focusMood:'心流',cat:1,coins:1,xp:1}];state.journeys=[{...journeyDefault('学习'),id:'project',total:8,records:[{id:'manual',day:date(),minutes:30,quantity:1,note:'学习心得',focusId:''},{id:'linked',day:date(),minutes:30,quantity:1,note:'',focusId:'focus'}]}];state.rhythm.days[date()]={...dayRecord(),notes:'状态良好'}");
  const before=a.json('state');a.run('focusArchive()');let v=a.run("el('modal').innerHTML");
  assert.match(v,/&lt;idea&gt;/);assert.match(v,/#学习/);assert.match(v,/心流/);assert.match(v,/focusNoteForm\('focus'\)/);assert.doesNotMatch(v,/focusNoteTask\('focus'\)/);assert.match(v,/exportFocusNotes\(\)/);
- a.run("journeyHistory('project')");v=a.run("el('modal').innerHTML");assert.match(v,/学习心得/);assert.match(v,/&lt;idea&gt;/);assert.match(v,/journeyEditRecord\('project','manual'\)/);assert.match(v,/focusNoteForm\('focus'\)/);
+ a.run("journeyHistory('project')");v=a.run("el('modal').innerHTML");assert.match(v,/journey-history-activity-grid/);
+ a.run("journeyHistoryActivity('project','学习')");v=a.run("el('modal').innerHTML");assert.match(v,/学习心得/);assert.match(v,/查看原记录 · 学习/);
+ const manualTrace=Number(v.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+manualTrace+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑手动记录/);a.run('closeModal()');
+ a.run("journeyHistoryActivity('project','自由专注')");v=a.run("el('modal').innerHTML");assert.match(v,/&lt;idea&gt;/);const focusTrace=Number(v.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+focusTrace+')'),true);assert.match(a.run("el('modal').innerHTML"),/fnform/);a.run('closeModal()');
  a.run('rhythmStateArchive()');assert.match(a.run("el('modal').innerHTML"),/class="journal-note">状态良好/);assert.deepEqual(a.json('state'),before);
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(html,/\.journal-card\{[^}]*background:var\(--paper\)[^}]*box-shadow:none/);assert.match(html,/\.journal-note\{font-size:14px;[^}]*color:var\(--ink\)/);assert.match(html,/\.journal-actions\{display:flex;justify-content:space-between/);assert.match(html,/\.journal-action\{[^}]*min-height:44px;[^}]*font-size:12px/);
 });
@@ -3271,7 +3274,7 @@ test('linked energy events and tasks advance the same project without duplicate 
   assert.equal(a.run("journeyEventDefault('看书')"),'read');
   assert.equal(a.run("complete('taskread',{minutes:30,energy:-2})"),true);
   assert.equal(a.run('jdone(p)'),90);assert.equal(a.run('journeyDailyMinutes(p)'),90);assert.equal(a.run('reflectElements(day,day).totalMinutes'),90);assert.equal(a.run('p.records.length'),0);
-  assert.match(a.run('journeyView()'),/90 \/ 120 分钟/);a.run("journeyHistory('read')");assert.match(a.run("el('modal').innerHTML"),/能量事件/);
+  assert.match(a.run('journeyView()'),/90 \/ 120 分钟/);a.run("journeyHistory('read')");assert.match(a.run("el('modal').innerHTML"),/journey-history-activity-grid/);a.run("journeyHistoryActivity('read','看书')");assert.match(a.run("el('modal').innerHTML"),/能量事件/);
   assert.equal(a.run("energyEventPut('readone',day,'看书',3,'custom','10:00','09:30')"),true);assert.equal(a.run('jdone(p)'),60);
   assert.equal(a.run("energyEventPut('point',day,'看书',0,'neutral','11:00',null,'',[],'read')"),true);assert.equal(a.run('jdone(p)'),60);
   const b=app(a.json('state'));assert.equal(b.run('jdone(state.journeys[0])'),60);
@@ -4458,7 +4461,9 @@ test('manual behavior links preserve one original across time, timeline, reports
  a.run("var eid=b.entries[0].id,lid=b.entries[0].logId");
  assert.deepEqual(a.json("[journeyDailyMinutes(p),journeyPeriodStats(p).current.minutes,reflectElements(day,day).totalMinutes,agendaDayData(day).untimedActivities.length,p.records.length,state.log.length,state.coins,state.xp]"),[30,30,30,1,0,1,0,0]);
  assert.equal(a.run("journeyRecords(p)[0].sourceId"),a.run('eid'));
- a.run("journeyHistory('active')");assert.match(a.run("el('modal').innerHTML"),/散步 · 行为投入/);
+ a.run("journeyHistory('active')");assert.match(a.run("el('modal').innerHTML"),/散步 · 30 分钟 · 1 次投入/);
+ const groupAction=Number(a.run("el('modal').innerHTML").match(/recordTraceInvoke\((\d+)\)/)[1]);
+ assert.equal(a.run('recordTraceInvoke('+groupAction+')'),true);assert.match(a.run("el('modal').innerHTML"),/手动行为/);
  const action=Number(a.run("el('modal').innerHTML").match(/recordTraceInvoke\((\d+)\)/)[1]);
  assert.equal(a.run('recordTraceInvoke('+action+')'),true);
  assert.match(a.run("el('modal').innerHTML"),/编辑行为记录/);assert.match(a.run("el('modal').innerHTML"),/每周运动/);
@@ -4566,7 +4571,8 @@ test('journey weekly summary uses original linked quantities and durations once,
  assert.match(week,/有记录 1 天/);assert.doesNotMatch(week,/75 分钟|80 分钟/);
  a.run("journeyHistory('book')");
  assert.match(a.run("el('modal').innerHTML"),/投入记录/);
- assert.match(a.run("el('modal').innerHTML"),/75 分钟/);
+ assert.match(a.run("el('modal').innerHTML"),/journey-history-activity-grid/);
+ a.run("journeyHistoryActivity('book','英文阅读')");assert.match(a.run("el('modal').innerHTML"),/1 小时 15 分钟/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/1 小时 20 分钟/);
 });
 test('journey weekly original links return to the same scope and recalculate a revised behavior',()=>{
  const a=app();
@@ -7475,4 +7481,24 @@ test('ordinary task and reliable focus energy groups reuse the calendar fold whi
  a.run("state.log.find(l=>l.id==='focus').sessionHadPause=true;focus=agendaRecordedActivities(d).timed.find(x=>x.source==='focus')");
  assert.match(a.run('agendaTimelineRows([task,focus],b,true,now)'),/data-energy-id="rest"/);
  assert.match(a.run("agendaTimelineRows([task,{start:at(12,10),end:null,cat:1,html:'UNKNOWN'}],b,true,now)"),/data-energy-id="lunch"/);
+});
+
+test('journey history week matrix selects exact dates, navigates full weeks and preserves trace return and data',()=>{
+ const a=app();a.run("var now=date(),mon=bweek(now),prev=addPlanDays(mon,-7),sun=addPlanDays(mon,6),p={...journeyDefault('英语积累'),id:'english',goalType:'ongoing',start:prev,total:0,records:[{id:'past',day:prev,minutes:18,quantity:0,focusId:'',note:'前周记录'},{id:'manual',day:mon,minutes:12,quantity:0,focusId:'',note:'选中周一'}]};state.journeys=[p];state.log=[]");
+ const before=a.json('state');
+ assert.equal(a.run("journeyHistoryWeek(p).calendarDays.length"),7);
+ assert.equal(a.run("journeyHistoryWeek(p).to"),a.run('sun'));
+ assert.equal(a.run("journeyHistoryWeek(p).minutes"),12);
+ assert.equal(a.run("journeyHistoryWeek(p,prev).minutes"),18);
+ a.run("journeyHistory('english','week',prev,prev)");let html=a.run("el('modal').innerHTML");assert.match(html,/历史周记录/);assert.match(html,/前周记录/);assert.doesNotMatch(html,/选中周一/);assert.match(html,/aria-label="上一周" disabled/);assert.match(html,/onclick="journeyHistory\(&quot;english&quot;,&quot;week&quot;/);
+ const id=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+id+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑手动记录/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/前周记录/);
+ a.run("journeyHistory('english','week',mon,mon)");html=a.run("el('modal').innerHTML");assert.match(html,/选中周一/);assert.doesNotMatch(html,/前周记录/);assert.match(html,/aria-label="下一周" disabled/);assert.equal((html.match(/class="journey-history-day(?: |")/g)||[]).length,7);
+ assert.deepEqual(a.json('state'),before);
+});
+test('journey all history aggregates the same activity across source types and restores activity drill-down',()=>{
+ const a=app();a.run("var day=date(),p={...journeyDefault('积累'),id:'allgroup',goalType:'ongoing',start:addPlanDays(day,-7),records:[{id:'direct',day,minutes:12,quantity:0,focusId:'f1'}]};state.journeys=[p];state.log=[{id:'f1',type:'focus',date:day,minutes:12,focusTitle:'百词斩',note:'专注感受'},{id:'t1',type:'task',date:day,text:'百词斩',minutes:15,linkedJourneyId:'allgroup',note:'完成感受'},{id:'t2',type:'task',date:day,text:'阅读',minutes:6,linkedJourneyId:'allgroup'}]");
+ const before=a.json('state');const groups=a.json("journeyHistoryActivities(p).map(g=>[g.title,g.minutes,g.rows.length])");assert.deepEqual(groups,[['百词斩',27,2],['阅读',6,1]]);
+ a.run("journeyHistory('allgroup')");let html=a.run("el('modal').innerHTML");assert.match(html,/百词斩 · 27 分钟 · 2 次投入/);assert.match(html,/阅读 · 6 分钟 · 1 次投入/);assert.doesNotMatch(html,/专注感受/);
+ const group=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+group+')'),true);html=a.run("el('modal').innerHTML");assert.match(html,/专注感受/);assert.match(html,/完成感受/);assert.doesNotMatch(html,/查看原记录 · 阅读/);
+ a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/journey-history-activity-grid/);assert.deepEqual(a.json('state'),before);
 });
