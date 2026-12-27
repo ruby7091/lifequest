@@ -1368,12 +1368,12 @@ test('agenda shared boundaries show once; tasks, journey markers and current lin
 });
 test('rhythm adjustment scrolls to existing daily state form without rerendering unsaved fields',()=>{
  const a=app();a.run("page='rhythm';render();var heading=el('daily-state-heading'),scrolls=0,focuses=0;heading.scrollIntoView=o=>{if(o.block==='start')scrolls++};heading.focus=o=>{if(o.preventScroll)focuses++};el('dayform').unsaved='keep';var savedRender=render,rerenders=0;render=()=>rerenders++");
- try{assert.match(a.run('rhythmCard()'),/onclick="openDailyState\(\)"/);assert.match(a.run('rhythmView()'),/id="daily-state-heading"/);a.run('openDailyState()');assert.equal(a.run('scrolls'),1);assert.equal(a.run('focuses'),1);assert.equal(a.run('rerenders'),0);assert.equal(a.run("el('dayform').unsaved"),'keep')}finally{a.run('render=savedRender')}
+ try{assert.match(a.run('rhythmCard()'),/onclick="openDailyState\(\)"/);assert.match(a.run('rhythmView()'),/id="daily-state-heading"/);a.run('openDailyState()');assert.equal(a.run('scrolls'),1);assert.equal(a.run('focuses'),1);assert.equal(a.run('rhythmTab'),'energy');assert.equal(a.run('heading.open'),true);assert.equal(a.run('rerenders'),0);assert.equal(a.run("el('dayform').unsaved"),'keep')}finally{a.run('render=savedRender')}
 });
 
-test('rhythm retains shared EP crystal and reflection menu has seven distinct outline icons',()=>{
+test('rhythm uses shared EP spirit and reflection menu has seven distinct outline icons',()=>{
  const a=app(),ep=a.run("resourceIcon('ep')"),rhythm=a.run('rhythmCard()'),history=a.run('reflectionLinks()');
- assert.match(ep,/class="resource-icon resource-ep"/);assert.match(ep,/#B9ABD1/);
+ assert.match(ep,/class="resource-icon resource-ep"/);assert.match(ep,/#CFC2E8/);
  assert.ok(rhythm.includes('<strong>'+ep+' 今日能量</strong>'));
  assert.deepEqual([...history.matchAll(/data-reflection-icon="([^"]+)"/g)].map(m=>m[1]),['review','portrait','atlas','journal','behavior','tasks','rewards']);
  assert.equal((history.match(/stroke-width="1.6"/g)||[]).length,7);assert.equal((history.match(/aria-hidden="true"/g)||[]).length,7);assert.ok(!history.includes(ep));assert.match(history,/data-reflection-icon="journal"[^>]*>[\s\S]*?<\/svg><\/span><div><strong>人生手记<\/strong>/);
@@ -2283,12 +2283,12 @@ test('rhythm energy trend displays recorded aggregates and ledger is on demand',
  a.run("state.log=[];energyLedgerModal()");assert.match(a.run("el('modal').innerHTML"),/今日暂无能量记录/);
 });
 
-test('rhythm category panels preserve forms and separate archives',()=>{
+test('rhythm categories default to seasons and reuse energy adjustment without a duplicate archive',()=>{
  const a=app();a.run("page='rhythm';render()");let v=a.run('rhythmView()');
- assert.match(v,/id="rhythm-tab-body"[^>]*aria-pressed="true"/);assert.match(v,/id="rhythm-panel-energy"[^>]*hidden/);assert.deepEqual([...v.matchAll(/id="rhythm-tab-(body|season|behavior|energy)"/g)].map(m=>m[1]),['body','season','behavior','energy']);
- assert.match(v,/rhythmStateArchive\(\)/);assert.match(v,/rhythmCycleArchive\(\)|开启周期记录/);
- a.run("el('dayform').unsaved='keep';rhythmSelectTab('body');rhythmSelectTab('season');rhythmSelectTab('body')");
- assert.equal(a.run('rhythmTab'),'body');assert.equal(a.run("el('dayform').unsaved"),'keep');
+ assert.match(v,/id="rhythm-tab-season"[^>]*aria-pressed="true"/);assert.doesNotMatch(v,/id="rhythm-(?:tab|panel)-body"/);assert.match(v,/id="rhythm-panel-energy"[^>]*hidden/);assert.deepEqual([...v.matchAll(/id="rhythm-tab-(body|season|behavior|energy)"/g)].map(m=>m[1]),['season','behavior','energy']);
+ assert.doesNotMatch(v,/rhythmStateArchive\(\)|身心记录档案/);assert.match(v,/<details class="rhythm-energy-adjust"[^>]*ontoggle=/);assert.match(v,/rhythmCycleArchive\(\)|开启周期记录/);
+ a.run("el('dayform').unsaved='keep';rhythmSelectTab('energy');rhythmSelectTab('season');rhythmSelectTab('energy')");
+ assert.equal(a.run('rhythmTab'),'energy');assert.equal(a.run("el('dayform').unsaved"),'keep');
 });
 test('season date estimates have unequal ranges and follow configured cycle length',()=>{
  const a=app();
@@ -2572,9 +2572,9 @@ test('inner seasons show phase-specific advice inside card and move disclaimer i
 });
 
 
-test('rhythm opens body by default when navigating from another main page',()=>{
+test('rhythm opens seasons by default when navigating from another main page',()=>{
  const a=app();a.run("switchPage('rhythm');rhythmSelectTab('energy');switchPage('tasks');switchPage('rhythm')");
- assert.equal(a.run('rhythmTab'),'body');
+ assert.equal(a.run('rhythmTab'),'season');
 });
 
 
@@ -2605,11 +2605,11 @@ test('saved body state compresses lower spacing without changing font sizes',()=
 
 
 
-test('rhythm uses four aligned card headers and keeps embedded behavior controls',()=>{
+test('rhythm uses three aligned category tabs and keeps embedded behavior controls',()=>{
  const a=app(),css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  a.run("state.rhythm.cycle.enabled=true");
  const v=a.run('rhythmView()');
- assert.match(v,/<div class="card rhythm-state-panel" id="daily-state-heading"/);
+ assert.match(v,/<details class="rhythm-energy-adjust" id="daily-state-heading"/);assert.doesNotMatch(v,/<div class="card rhythm-state-panel"/);
  assert.doesNotMatch(v,/<h2[^>]*>今日状态<\/h2>|<h2>近期状态记录<\/h2>/);
  assert.match(v,/class="card season-card"[^>]*><div class="rhythm-season-heading"><div class="big">[^<]+<\/div><button type="button" class="ghost" onclick="cycleForm\(\)">周期设置/);
  assert.doesNotMatch(v,/近三周趋势|<small>本周记录<\/small>/);
@@ -4025,10 +4025,10 @@ test('character growth panel combines statistics and seven attributes, preservin
  assert.deepEqual(a.json('state'),before);
 });
 
-test('experience starlight is distinct from energy crystal, coin and timeline focus sprout',()=>{
+test('experience starlight is distinct from energy spirit, coin and timeline focus sprout',()=>{
  const a=app(),xp=a.run("resourceIcon('xp')"),ep=a.run("resourceIcon('ep')"),coin=a.run("resourceIcon('coin')"),focus=a.run("timelineSproutIcon()");
  assert.match(xp,/resource-icon resource-xp/);assert.match(xp,/M32 5 40 22 59 32/);assert.match(xp,/#8FBBB9/);assert.match(xp,/cx="32" cy="32" r="4.5"/);assert.doesNotMatch(xp,/M32 54V29/);
- assert.match(ep,/M32 4 49 21/);assert.match(coin,/fill="#E9C575"/);assert.match(focus,/M32 56Q35 37 31 23/);
+ assert.match(ep,/M24 3 C37 17 42 24 34 36/);assert.match(coin,/fill="#E9C575"/);assert.match(focus,/M32 56Q35 37 31 23/);
  assert.match(a.run("taskEditorRewardPreview()"),/resource-xp[^>]*>.*M32 5 40 22 59 32/);
 });
 
@@ -5526,7 +5526,7 @@ test('home timeline and rhythm use larger scoped typography without changing nav
  assert.match(css,/\.rhythm-tabs>button\{font-size:16px\}/);
  assert.match(css,/\.rhythm-panel \.rhythm-entry,\.rhythm-panel \.rhythm-behavior-name strong\{font-size:15px\}/);
  assert.match(home,/<h2>时间线<\/h2>/);assert.match(home,/jumpToNow\(\)/);assert.match(home,/任务管理/);
- const rhythm=a.run('rhythmView()');for(const id of ['body','season','behavior','energy'])assert.ok(rhythm.includes('id="rhythm-panel-'+id+'"'));
+ const rhythm=a.run('rhythmView()');for(const id of ['season','behavior','energy'])assert.ok(rhythm.includes('id="rhythm-panel-'+id+'"'));
  assert.deepEqual(a.json('state'),before);
 });
 
@@ -7519,4 +7519,15 @@ test('journey activity cards share existing name normalization while retaining o
  const a=app();a.run("var d=date(),p={...journeyDefault('英文'),id:'eng',goalType:'ongoing',start:d,records:[]};state.journeys=[p];state.log=[{id:'t1',type:'task',date:d,text:'Speakout 3rd Edition',minutes:10,linkedJourneyId:'eng'},{id:'t2',type:'task',date:d,text:'ＳＰＥＡＫＯＵＴ  3rd Edition',minutes:20,linkedJourneyId:'eng'},{id:'t3',type:'task',date:d,text:'Speakout 3rd Edition',minutes:60,linkedJourneyId:''}]");
  const before=a.json('state');assert.deepEqual(a.json("journeyHistoryActivities(p).map(g=>[g.key,g.minutes,g.rows.length])"),[['speakout 3rd edition',30,2]]);
  a.run("journeyHistoryActivity('eng','speakout 3rd edition')");assert.match(a.run("el('modal').innerHTML"),/10 分钟/);assert.match(a.run("el('modal').innerHTML"),/20 分钟/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/60 分钟/);assert.deepEqual(a.json('state'),before);
+});
+
+test('energy adjustment is collapsed by default, keeps its disclosure on editing, and preserves historical notes',()=>{
+ const a=app();a.run("state.rhythm.days={};state.rhythm.days[addPlanDays(date(),-1)]={...dayRecord(),notes:'昨日记录',initial:30,cap:50};var historical=JSON.stringify(state.rhythm.days[addPlanDays(date(),-1)])");
+ let v=a.run('rhythmView()');assert.match(v,/<details class="rhythm-energy-adjust" id="daily-state-heading" tabindex="-1" ontoggle=/);assert.match(v,/<details class="rhythm-state-note">/);
+ a.run("openDailyState()");assert.match(a.run('rhythmView()'),/id="daily-state-heading" tabindex="-1" open /);
+ a.run("saveRhythmDay({cap:50,initial:30,notes:'今日记录'})");v=a.run('rhythmView()');assert.match(v,/dailyModeForm\(\)/);assert.match(v,/rhythm-state-saved-note">今日记录/);
+ a.run("rhythmStateEdit('advanced')");assert.match(a.run('rhythmView()'),/<details class="rhythm-state-advanced" open>/);a.run('rhythmStateCancel()');
+ assert.equal(a.run("JSON.stringify(state.rhythm.days[addPlanDays(date(),-1)])===historical"),true);
+ assert.match(a.run('rhythmJournal()'),/昨日记录/);
+ a.run("el('daily-state-heading').open=false;rhythmEnergyAdjustChanged(el('daily-state-heading'))");assert.doesNotMatch(a.run('rhythmView()'),/id="daily-state-heading" tabindex="-1" open /);
 });
