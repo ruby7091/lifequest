@@ -176,9 +176,12 @@ function journeySaveFolds(){let prefs=journeyFoldPreferences(),ids=new Set(state
 function journeyFoldLabel(root){let button=root?.querySelector('[data-journey-fold-all]'),cards=[...(root?.querySelectorAll('[data-journey-fold]')||[])];if(button){const label=cards.some(c=>c.open)?'全部折叠':'全部展开';button.textContent=label;button.setAttribute?.('aria-label',label);button.setAttribute?.('title',label)}}
 function journeyFoldChanged(node){if(!node.isConnected||node.dataset.foldOpen===String(node.open))return;node.dataset.foldOpen=String(node.open);journeyFoldPreferences().set(node.dataset.journeyFold,node.open);journeySaveFolds();journeyFoldLabel(node.closest('.journey-page'))}
 function journeyFoldAll(button){let root=button.closest('.journey-page'),cards=[...root.querySelectorAll('[data-journey-fold]')],open=!cards.some(c=>c.open),prefs=journeyFoldPreferences();for(const c of cards){c.open=open;c.dataset.foldOpen=String(open);prefs.set(c.dataset.journeyFold,open)}journeySaveFolds();journeyFoldLabel(root)}
+function journeyRecordTotals(rows){
+ return {rows,days:new Set(rows.map(r=>r.day)).size,minutes:rows.reduce((sum,r)=>sum+reflectMinutes(r.minutes),0),quantity:jround(rows.reduce((sum,r)=>sum+(Number(r.quantity)||0),0))};
+}
 function journeyWeek(p,today=date(),records=journeyRecords(p)){
  const from=bweek(today),rows=records.filter(r=>reflectIn(r.day,from,today)&&r.day>=p.start&&(r.minutes>0||r.quantity>0));
- return {from,to:today,rows,days:new Set(rows.map(r=>r.day)).size,minutes:rows.reduce((sum,r)=>sum+reflectMinutes(r.minutes),0),quantity:jround(rows.reduce((sum,r)=>sum+(Number(r.quantity)||0),0))};
+ return {from,to:today,...journeyRecordTotals(rows)};
 }
 function journeyWeekDuration(minutes){
  const hours=Math.floor(minutes/60),rest=jround(minutes%60);
@@ -327,9 +330,8 @@ function journeyFootprintStatusIcon(status){
  return '<svg class="footprint-status-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="'+label+'"><circle cx="12" cy="12" r="9"/>'+mark+'</svg>';
 }
 function journeyFootprintHistory(id,day){
- const p=jproject(id);if(!p||!validPlanDay(day)||day>date())return;
- const rows=journeyRecords(p).filter(r=>r.day===day&&(r.minutes>0||r.quantity>0));
- modal(p.name+' · '+day,'<div class="journal-list">'+rows.map(r=>journeyWeekRecordCard(p,r,()=>journeyFootprintHistory(id,day),'返回当日足迹')).join('')+'</div>'+(!rows.length?'<p class="journal-empty">当日暂无投入记录。</p>':'')+'<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journal-sheet');
+ const p=jproject(id);if(!p||!validPlanDay(day)||day<p.start||day>date())return;
+ return journeyHistory(id,'week',bweek(day),day);
 }
 function journeyFootprintMarkup(){
  const today=date(),sources=journeyFootprintSources(today),bounds=journeyFootprintBounds(today,sources),week=journeyFootprintWeek(today,bounds);
@@ -473,16 +475,13 @@ function journeyAddManual(p,v){p=jproject(p?.id);if(!p)return false;const q=jour
 function journeyHistoryRecords(p,records=journeyRecords(p),today=date()){
  return records.filter(r=>validPlanDay(r.day)&&r.day>=p.start&&r.day<=today);
 }
-function journeyHistoryTotals(rows){
- return {rows,days:new Set(rows.map(r=>r.day)).size,minutes:rows.reduce((sum,r)=>sum+reflectMinutes(r.minutes),0),quantity:jround(rows.reduce((sum,r)=>sum+Math.max(0,Number(r.quantity)||0),0))};
-}
 function journeyHistoryWeek(p,weekStart='',selectedDay='',today=date(),records=journeyRecords(p)){
  const latest=bweek(today),earliest=validPlanDay(p.start)?[bweek(p.start),latest].sort()[0]:latest;
  const from=validPlanDay(weekStart)?[earliest,[bweek(weekStart),latest].sort()[0]].sort()[1]:latest,to=addPlanDays(from,6);
- const rows=journeyHistoryRecords(p,records,today).filter(r=>r.day>=from&&r.day<=to&&(r.minutes>0||r.quantity>0));
- const days=Array.from({length:7},(_,i)=>{const day=addPlanDays(from,i);return {day,...journeyHistoryTotals(rows.filter(r=>r.day===day)),enabled:day<=today&&day>=p.start}});
+ const week=journeyWeek(p,to<today?to:today,records),rows=week.rows;
+ const days=Array.from({length:7},(_,i)=>{const day=addPlanDays(from,i);return {day,...journeyRecordTotals(rows.filter(r=>r.day===day)),enabled:day<=today&&day>=p.start}});
  const active=days.find(d=>d.enabled&&d.day===selectedDay)||days.slice().reverse().find(d=>d.rows.length)||days.slice().reverse().find(d=>d.enabled)||days.find(d=>d.day===today)||days[0];
- return {from,to,earliest,latest,...journeyHistoryTotals(rows),day:active.day,calendarDays:days};
+ return {...week,from,to,earliest,latest,day:active.day,calendarDays:days};
 }
 function journeyHistoryArg(id,scope,week='',day=''){
  return esc('journeyHistory('+[id,scope,week,day].map(x=>JSON.stringify(x)).join(',')+')');
@@ -500,12 +499,12 @@ function journeyHistoryWeekMarkup(p,w){
 }
 function journeyHistoryActivities(p,rows=journeyHistoryRecords(p)){
  const groups=new Map();
- for(const r of rows){const title=journeyRecordIdentity(p,r).title;if(!groups.has(title))groups.set(title,[]);groups.get(title).push(r)}
- return [...groups].map(([title,rows])=>({title,...journeyHistoryTotals(rows)})).sort((a,b)=>b.minutes-a.minutes||b.quantity-a.quantity||a.title.localeCompare(b.title));
+ for(const r of rows){const title=journeyRecordIdentity(p,r).title,key=reflectInvestmentKey(title);if(!groups.has(key))groups.set(key,{key,title,rows:[]});groups.get(key).rows.push(r)}
+ return [...groups.values()].map(g=>({key:g.key,title:g.title,...journeyRecordTotals(g.rows)})).sort((a,b)=>b.minutes-a.minutes||b.quantity-a.quantity||a.title.localeCompare(b.title));
 }
 function journeyHistoryActivityCards(p,rows){
  if(!rows.length)return '<p class="journal-empty">暂无投入记录。</p>';
- const total=journeyHistoryTotals(rows),quantity=journeyLinkUnit(p)==='quantity'&&total.quantity>0,metric=g=>quantity?g.quantity:g.minutes,denominator=metric(total)||1;
+ const total=journeyRecordTotals(rows),quantity=journeyLinkUnit(p)==='quantity'&&total.quantity>0,metric=g=>quantity?g.quantity:g.minutes,denominator=metric(total)||1;
  const cards=journeyHistoryActivities(p,rows).map(g=>{
   const value=quantity?jf(g.quantity)+' '+p.unit:journeyWeekDuration(g.minutes),extra=quantity&&g.minutes>0?journeyWeekDuration(g.minutes):'';
   const action=recordTraceRegister(()=>journeyHistoryActivity(p.id,g.title),()=>journeyHistory(p.id,'all'),'返回全部记录');
@@ -515,7 +514,7 @@ function journeyHistoryActivityCards(p,rows){
 }
 function journeyHistoryActivity(id,title){
  const p=jproject(id);if(!p)return;
- const group=journeyHistoryActivities(p).find(g=>g.title===title),back=()=>journeyHistoryActivity(id,title);
+ const group=journeyHistoryActivities(p).find(g=>g.key===reflectInvestmentKey(title)),back=()=>journeyHistoryActivity(id,title);
  const detail=group?'<div class="journey-week-totals">'+journeyWeekTotals(p,group)+' · '+group.rows.length+' 次投入</div><div class="journal-list journey-record-week">'+journalGroups(group.rows,r=>r.day,r=>journeyWeekRecordCard(p,r,back,'返回活动记录'))+'</div>':'<p class="journal-empty">暂无投入记录。</p>';
  modal(title+' · 投入记录',detail+'<button class="ghost full" type="button" onclick="closeModal()">返回全部记录</button>','journey-history-sheet');
 }
@@ -523,11 +522,10 @@ function journeyHistory(id,scope='all',weekStart='',selectedDay=''){
  const p=jproject(id);if(!p)return;
  const weekly=scope==='week',records=journeyRecords(p),w=weekly?journeyHistoryWeek(p,weekStart,selectedDay,date(),records):null,all=weekly?[]:journeyHistoryRecords(p,records);
  const action=target=>journeyHistoryArg(id,target);
- const overview=weekly?'':journeyOngoing(p)?journeyPeriodChart(journeyPeriodStats(p)):journeyGoalType(p)==='cumulative'?journeyCumulativeChart(p):'';
  modal(p.name+(weekly?' · '+(w.from===w.latest?'本周':'历史周')+'记录':' · 投入记录'),
   reportSegments([['week','本周'],['all','全部']],weekly?'week':'all',action,'report-periods')+
   (weekly?journeyHistoryWeekMarkup(p,w):journeyHistoryActivityCards(p,all))+
-  journeyLinkedTaskMarkup(p)+(overview?'<details class="journey-plan journey-history-trend"><summary>投入趋势</summary>'+overview+'</details>':'')+
+  journeyLinkedTaskMarkup(p)+
   '<button class="ghost full" type="button" onclick="closeModal()">返回旅程</button>','journey-history-sheet');
 }
 

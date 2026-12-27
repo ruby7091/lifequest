@@ -7016,7 +7016,11 @@ test('footprint historical week uses dated totals, distinguishes unknown old tar
  a.run('journeyShiftFootprint(-1);journeySelectFootprint(last)');let html=a.run('journeyView()');
  assert.match(html,/上周足迹/);assert.equal((html.match(/class="ghost journey-footprint-record footprint-/g)||[]).length,3);assert.match(html,/查看全部 5 项/);assert.match(html,/旧周期目标未保存/);
  a.run('journeyToggleFootprintDetails()');html=a.run('journeyView()');assert.equal((html.match(/class="ghost journey-footprint-record footprint-/g)||[]).length,5);
- a.run("journeyFootprintHistory('sport',last)");html=a.run("el('modal').innerHTML");assert.match(html,/35 分钟/);assert.doesNotMatch(html,/200 分钟|40 分钟/);
+ a.run("journeyFootprintHistory('sport',last)");html=a.run("el('modal').innerHTML");assert.match(html,/运动 · 历史周记录/);assert.match(html,/journey-history-matrix/);assert.match(html,/aria-pressed="true" aria-label="[^"]+35 分钟/);
+ let detail=html.split('class="journey-history-day-detail"')[1];assert.match(detail,/35 分钟/);assert.doesNotMatch(detail,/200 分钟|40 分钟/);assert.doesNotMatch(html,/200 分钟/);
+ const trace=Number(detail.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+trace+')'),true);assert.match(a.run("el('modal').innerHTML"),/编辑手动记录/);
+ a.run('closeModal()');html=a.run("el('modal').innerHTML");assert.match(html,/历史周记录/);assert.match(html,/aria-pressed="true" aria-label="[^"]+35 分钟/);
+ a.run('closeModal()');assert.equal(a.run('journeyFootprintSelected'),a.run('last'));assert.match(a.run('journeyView()'),/journey-footprint-detail/);
  a.run('journeyShiftFootprint(-1)');assert.equal(a.run('journeyFootprintWeek()'),a.run('last'));assert.equal(a.run('journeyFootprintSelected'),'');assert.equal(a.run('journeyFootprintExpanded'),false);
  a.run('journeyShiftFootprint(0)');assert.equal(a.run('journeyFootprintWeek()'),a.run('m'));assert.match(a.run('journeyView()'),/本周足迹/);assert.deepEqual(a.json('state'),before);
 });
@@ -7501,4 +7505,18 @@ test('journey all history aggregates the same activity across source types and r
  a.run("journeyHistory('allgroup')");let html=a.run("el('modal').innerHTML");assert.match(html,/百词斩 · 27 分钟 · 2 次投入/);assert.match(html,/阅读 · 6 分钟 · 1 次投入/);assert.doesNotMatch(html,/专注感受/);
  const group=Number(html.match(/recordTraceInvoke\((\d+)\)/)[1]);assert.equal(a.run('recordTraceInvoke('+group+')'),true);html=a.run("el('modal').innerHTML");assert.match(html,/专注感受/);assert.match(html,/完成感受/);assert.doesNotMatch(html,/查看原记录 · 阅读/);
  a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/journey-history-activity-grid/);assert.deepEqual(a.json('state'),before);
+});
+
+test('journey records reuse the project weekly totals and keep trend charts only in project details',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('运动'),id:'ongoing',goalType:'ongoing',goalPeriod:'week',goalMinutes:100,start:addPlanDays(bweek(d),-7),records:[{id:'r1',day:d,minutes:20,quantity:0,note:'运动随记'}]},q={...journeyDefault('阅读'),id:'cum',goalType:'cumulative',unit:'小时',total:30,start:addPlanDays(bweek(d),-7),records:[{id:'r2',day:d,minutes:60,quantity:0}]};state.journeys=[p,q];state.log=[]");
+ const before=a.json('state');
+ assert.deepEqual(a.json("((w)=>[w.minutes,w.quantity,w.days])(journeyHistoryWeek(p))"),a.json("((w)=>[w.minutes,w.quantity,w.days])(journeyWeek(p))"));
+ assert.match(a.run('journeyView()'),/近4周投入/);assert.match(a.run('journeyView()'),/积累轨迹/);
+ for(const id of ['ongoing','cum'])for(const scope of ['week','all']){a.run("journeyHistory("+JSON.stringify(id)+","+JSON.stringify(scope)+")");const html=a.run("el('modal').innerHTML");assert.doesNotMatch(html,/投入趋势|积累轨迹|journey-stat-chart/)}
+ assert.deepEqual(a.json('state'),before);
+});
+test('journey activity cards share existing name normalization while retaining only linked records',()=>{
+ const a=app();a.run("var d=date(),p={...journeyDefault('英文'),id:'eng',goalType:'ongoing',start:d,records:[]};state.journeys=[p];state.log=[{id:'t1',type:'task',date:d,text:'Speakout 3rd Edition',minutes:10,linkedJourneyId:'eng'},{id:'t2',type:'task',date:d,text:'ＳＰＥＡＫＯＵＴ  3rd Edition',minutes:20,linkedJourneyId:'eng'},{id:'t3',type:'task',date:d,text:'Speakout 3rd Edition',minutes:60,linkedJourneyId:''}]");
+ const before=a.json('state');assert.deepEqual(a.json("journeyHistoryActivities(p).map(g=>[g.key,g.minutes,g.rows.length])"),[['speakout 3rd edition',30,2]]);
+ a.run("journeyHistoryActivity('eng','speakout 3rd edition')");assert.match(a.run("el('modal').innerHTML"),/10 分钟/);assert.match(a.run("el('modal').innerHTML"),/20 分钟/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/60 分钟/);assert.deepEqual(a.json('state'),before);
 });
