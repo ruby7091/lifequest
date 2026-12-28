@@ -7624,3 +7624,26 @@ test('five-day summer shares phase boundaries with theme, garden and historical 
  }
  assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:11})'),[{i:0,from:1,to:11},{i:1,from:12,to:12},{i:2,from:13,to:16},{i:3,from:17,to:28}]);
 });
+
+test('count history can switch to a new measurement unit without relabeling historical count records',()=>{
+ const a=app();a.run("var w=bweek(),obs={...bdefault(),id:'countmeasurement',name:'体重',unit:'个',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'})],entries:[{id:'old',day:addPlanDays(w,-7),count:3,minutes:0,quantity:0}]};state.behaviors=[obs];behaviorForm(obs.id);var form={elements:{name:{value:'体重'},icon:{value:'⚖️'},cat:{value:'2'},direction:{value:'observe'},metric:{value:'measurement'},unit:{value:'kg'}}}");
+ a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('obs.unit'),'kg');assert.equal(a.run('behaviorRecordMetric(obs,bnext(date()))'),'measurement');
+ assert.equal(a.run("behaviorRecordMetric(obs,addPlanDays(w,-7))"),'count');assert.equal(a.run("behaviorValue(obs,obs.entries[0].count,'count')"),'3 次');assert.equal(a.run('obs.entries[0].measurement'),undefined);
+ const b=app(a.json('state'));assert.equal(b.run("behaviorById('countmeasurement').unit"),'kg');
+ a.run("obs.entries.push({id:'actual',day:w,count:1,measurement:67,quantity:0});behaviorForm(obs.id);form.elements.unit.value='lb';el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('obs.unit'),'kg');
+});
+
+test('project history merges explicit segmented visits while preserving separate visits and original logs',()=>{
+ const a=app(undefined,true);a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f2',type:'focus',taskId:t.id,date:d,minutes:20,cat:t.cat,text:'词法',coins:0,xp:0,time:2,note:'第二段',energy:-2},{id:'f1',type:'focus',taskId:t.id,date:d,minutes:10,cat:t.cat,text:'词法',coins:0,xp:0,time:1,note:'第一段',energy:-1}];save()");
+ assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);
+ assert.equal(a.run('state.log[0].taskSessionGroupId===state.log[1].taskSessionGroupId'),true);
+ assert.equal(a.run('taskGroupFeedbackRows(p).length'),1);assert.equal(a.run('taskGroupFeedbackRows(p)[0].minutes'),30);assert.equal(a.run('taskGroupFeedbackRows(p)[0].energy'),-3);
+ assert.match(a.run('taskGroupFeedbackMarkup(p)'),/1 条/);assert.match(a.run('taskGroupFeedbackMarkup(p)'),/30 分钟/);assert.match(a.run('taskGroupFeedbackMarkup(p)'),/第一段[\s\S]*第二段/);
+ assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'11:00',15)"),true);
+ a.run("state.log.unshift({id:'f3',type:'focus',taskId:t.id,date:d,minutes:15,cat:t.cat,text:'词法',coins:0,xp:0,time:3});save()");
+ assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);assert.equal(a.run('taskGroupFeedbackRows(p).length'),2);
+ assert.equal(a.run('state.log.length'),3);assert.deepEqual(a.json('state.log.map(l=>l.minutes)'),[15,20,10]);
+ const b=app(a.json('state'));assert.equal(b.run("taskGroupFeedbackRows(state.tasks[0]).length"),2);
+ a.run("for(const l of state.log)delete l.taskSessionGroupId;state.log[1].taskSessionFeedbackId='f2';state.log[2].taskSessionFeedbackId='f2'");
+ assert.equal(a.run('taskGroupFeedbackRows(p).length'),2);assert.equal(a.run('taskGroupFeedbackRows(p)[1].minutes'),30);
+});

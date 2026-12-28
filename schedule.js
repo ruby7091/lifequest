@@ -611,7 +611,7 @@ function endProjectTaskSession(id,day=date(),feedback=null){
   Object.assign(t,{planDay:'',planTime:'',minutes:null,planInbox:true});
  }else if(t.completionDraft&&Object.keys(draft).length){archiveTaskPlanRow(t,day).completionDraft={...draft,completionDay:day}}
  if(t.completionDraft&&Object.keys(draft).length)delete t.completionDraft;
- for(const l of state.log)if(l.type==='focus'&&l.taskId===id&&l.date===day&&Number.isInteger(l.minutes)&&l.minutes>0&&!l.taskSessionEnded)l.taskSessionEnded=true;
+ const visitId=uid();for(const l of records){l.taskSessionEnded=true;l.taskSessionGroupId=visitId;}
  if(!saveStateOrRollback(before))return false;
  const after=()=>{closeModal();switchPage('tasks');setHomeMode('timeline');toast('本次投入已记录，可再次安排')};if(feedbackRecord&&feedback?.note?.trim())imprintAfterSave('focus',feedbackRecord.id,after);else after();return true;
 }
@@ -1266,8 +1266,28 @@ function taskGroupChildActions(p,t,sorting,i,count,finished,canComplete,action,l
 function taskGroupDateControl(name,label,value,extra=''){
  return '<label class="field">'+esc(label)+'<span class="repeat-date-control task-group-date-control"><span data-repeat-date-value aria-hidden="true">'+esc(value||'选择日期')+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><input type="date" name="'+name+'" aria-label="'+esc(label)+'" value="'+esc(value||'')+'" '+extra+' oninput="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'" onchange="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'"></span></label>';
 }
+// Only group explicitly identified visits; same-day independent visits remain separate.
+function taskGroupFeedbackRows(p,logs=state.log){
+ const ids=new Set(p.subtaskIds||[]),raw=logs.filter(l=>ids.has(l.taskId)&&(l.type==='focus'&&l.taskSessionEnded||l.type==='task')).sort((a,b)=>b.date.localeCompare(a.date)||(b.time||b.sessionEndedAt||0)-(a.time||a.sessionEndedAt||0));
+ const groups=new Map(),rows=[];
+ for(const l of raw){
+  if(l.type!=='focus'){rows.push(l);continue}
+  const visit=jid(l.taskSessionGroupId)?'visit:'+l.taskSessionGroupId:jid(l.taskSessionFeedbackId)?'feedback:'+l.taskSessionFeedbackId:'';
+  if(!visit){rows.push(l);continue}
+  const key=JSON.stringify([l.taskId,l.date,visit]);
+  if(!groups.has(key)){const group=[];groups.set(key,group);rows.push(group)}
+  groups.get(key).push(l);
+ }
+ return rows.map(row=>{
+  if(!Array.isArray(row))return row;
+  if(row.length===1)return row[0];
+  const chronological=row.slice().reverse(),sum=key=>{const values=row.map(l=>l[key]).filter(Number.isFinite);return values.length?jround(values.reduce((n,v)=>n+v,0)):undefined};
+  const feelings=[...new Set(row.filter(l=>l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel)).map(l=>l.energyFeedbackLevel))];
+  return {...row[0],minutes:sum('minutes'),energy:sum('energy'),estimatedEnergy:sum('estimatedEnergy'),energyModel:feelings.length===1?1:undefined,energyFeedbackLevel:feelings.length===1?feelings[0]:undefined,note:chronological.map(l=>String(l.note||'').trim()).filter(Boolean).join('\n\n')};
+ });
+}
 function taskGroupFeedbackMarkup(p){
- const ids=new Set(p.subtaskIds||[]),rows=state.log.filter(l=>ids.has(l.taskId)&&(l.type==='focus'&&l.taskSessionEnded||l.type==='task')).sort((a,b)=>b.date.localeCompare(a.date)||(b.time||b.sessionEndedAt||0)-(a.time||a.sessionEndedAt||0));
+ const rows=taskGroupFeedbackRows(p);
  if(!rows.length)return '';
  const html=rows.map(l=>{
   const name=l.type==='focus'?focusRecordTitle(l):l.text,feeling=l.energyModel===1?completionFeelings.find(([v])=>v===l.energyFeedbackLevel)?.[1]:'',minutes=l.type==='focus'?l.minutes:l.taskEnergyMinutes??l.minutes;
