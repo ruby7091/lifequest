@@ -785,19 +785,19 @@ test('manual linked focus awards no duplicate task rewards and nourishes a journ
  assert.equal(a.run('gardenState(state.journeys[0]).health'),'healthy');assert.equal(a.run('state.log[0].energy'),-3);assert.equal(a.run('valid(state)'),true);
 });
 
-test('behavior weekly regulation rewards improvements, caps penalties and never changes EP or deducts XP',()=>{
+test('behavior weekly regulation rewards improvements without deductions, XP or EP changes',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'observe',name:'游戏',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'count',reward:10,xp:5,penalty:8})],entries:[{day:'2026-11-03',count:7},{day:'2026-11-10',count:4},{day:'2026-11-17',count:6}]}];state.coins=3;var e=energyToday().raw,x=state.xp");
  assert.equal(a.run("settleBehavior('observe','2026-11-02',true,'2026-11-09')"),true);assert.equal(a.run("state.behaviors[0].reviews[0].status"),'baseline');
- assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[13,5,0]);
+ assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[13,0,0]);
  assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),false);
- a.run("state.coins=3");assert.equal(a.run("settleBehavior('observe','2026-11-16',true,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[0,5,0]);assert.equal(a.run('state.log[0].type'),'behavior_week');assert.equal(a.run('state.log[0].energy'),undefined);
+ a.run("state.coins=3");assert.equal(a.run("settleBehavior('observe','2026-11-16',true,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins,state.xp-x,energyToday().raw-e]'),[3,0,0]);assert.equal(a.run('state.behaviors[0].reviews.at(-1).status'),'worse');assert.equal(a.run('state.behaviors[0].reviews.at(-1).coins'),0);assert.equal(a.run('state.log[0].type'),'behavior_week');assert.equal(a.run('state.log[0].energy'),undefined);
 });
 test('behavior missing weeks are not zero baselines, targets protect stable success, skip has no penalty',()=>{
  const a=app();a.run("state.behaviors=[{...bdefault(),id:'observe',name:'游戏',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'count',target:3,maintain:true,reward:10,xp:5,penalty:8})],entries:[{day:'2026-11-03',count:1},{day:'2026-11-10',count:2},{day:'2026-11-17',count:8}]}];var c=state.coins,x=state.xp");
  assert.equal(a.run("settleBehavior('observe','2026-11-02',true,'2026-11-09')"),true);
  assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-09','2026-11-16').status"),'maintained');
  assert.equal(a.run("settleBehavior('observe','2026-11-09',true,'2026-11-16')"),true);
- assert.equal(a.run("settleBehavior('observe','2026-11-16',false,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins-c,state.xp-x]'),[10,5]);
+ assert.equal(a.run("settleBehavior('observe','2026-11-16',false,'2026-11-23')"),true);assert.deepEqual(a.json('[state.coins-c,state.xp-x]'),[10,0]);
  assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-23','2026-11-30').status"),'baseline');
  assert.equal(a.run("behaviorPreview(state.behaviors[0],'2026-11-30','2026-11-30')"),null);
 });
@@ -806,7 +806,7 @@ test('behavior records track time, count and quantity independently; real EP onl
  assert.equal(a.run("behaviorAdd('sample',{count:1})"),false);
  assert.equal(a.run("behaviorAdd('sample',{count:2,minutes:30,quantity:5,energy:-1,note:'真实感受'})"),true);
  assert.deepEqual(a.json("[behaviorSum(state.behaviors[0],date(),date(),'count'),behaviorSum(state.behaviors[0],date(),date(),'minutes'),behaviorSum(state.behaviors[0],date(),date(),'quantity'),state.coins-c,state.xp-x,energyToday().raw-e]"),[2,30,5,0,0,-1]);
- assert.match(a.run('behaviorView()'),/行为观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/每日行为记录趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/热力图|日均记录/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
+ assert.match(a.run('behaviorView()'),/日常观察/);a.run("behaviorHistory('sample')");assert.match(a.run("el('modal').innerHTML"),/每日行为记录趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/热力图|日均记录/);assert.match(a.run("el('modal').innerHTML"),/真实感受/);
  const b=app(a.json('state'));assert.equal(b.run("state.behaviors[0].entries.length"),1);assert.equal(b.run("behaviorRemove('sample',state.behaviors[0].entries[0].id)"),true);assert.equal(b.run("state.log.some(l=>l.type==='behavior_activity')"),false);
  assert.equal(a.run('valid(state)'),true);
 });
@@ -1192,7 +1192,7 @@ test('create directly in a gap preserves unknown duration and rejects overlap',(
 
 test('behavior observation lives in rhythm and profile, not import tools',()=>{
  const a=app();a.run("var observed=bdefault();observed.name='观察阅读';state.behaviors=[observed]");
- assert.match(a.run('rhythmView()'),/行为观察/);assert.match(a.run('rhythmBehaviorSummary()'),/观察阅读/);assert.match(a.run('rhythmBehaviorSummary()'),/本周/);assert.match(a.run('reflectionLinks()'),/行为观察/);a.run('homeSources()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/行为观察/);
+ assert.match(a.run('rhythmView()'),/日常观察/);assert.match(a.run('rhythmBehaviorSummary()'),/观察阅读/);assert.match(a.run('rhythmBehaviorSummary()'),/本周/);assert.match(a.run('reflectionLinks()'),/日常观察/);a.run('homeSources()');assert.doesNotMatch(a.run("el('modal').innerHTML"),/日常观察/);
  a.run("openBehaviorFrom('profile')");assert.match(a.run('behaviorView()'),/返回角色/);a.run("openBehaviorFrom('rhythm')");assert.match(a.run('behaviorView()'),/返回节律/);
 });
 test('elapsed same-day gaps backfill without automatic reward or repeat settlement',()=>{
@@ -1483,7 +1483,7 @@ test('ordinary and poison tomatoes share custom SVG silhouette and render consis
 
 test('home add menu and journey heading create journeys without duplicate manual focus or Apple reminders import',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');let v=a.run("el('modal').innerHTML");
- assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);assert.match(v,/记录行为/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
+ assert.match(v,/新建任务/);assert.doesNotMatch(v,/补录专注|manualFocusForm/);assert.match(v,/onclick="energyEventForm\(\)">[\s\S]*?<span>记录能量<\/span>/);assert.match(v,/记录观察/);assert.match(v,/onclick="journeyForm\(\)">[\s\S]*?<span>新建旅程<\/span>/);assert.doesNotMatch(v,/苹果提醒事项|reminderView/);
  assert.match(a.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);
  const empty=app();empty.run('state.journeys=[]');assert.match(empty.run('journeyView()'),/class="ghost journey-add" onclick="journeyForm\(\)" aria-label="新建旅程"/);assert.doesNotMatch(empty.run('journeyView()'),/data-journey-fold-all/);
  a.run('journeyForm()');assert.match(a.run("el('modal').innerHTML"),/新建旅程/);assert.match(a.run("el('modal').innerHTML"),/保存旅程/);
@@ -2612,9 +2612,9 @@ test('rhythm uses three aligned category tabs and keeps embedded behavior contro
  assert.match(v,/<details class="rhythm-energy-adjust" id="daily-state-heading"/);assert.doesNotMatch(v,/<div class="card rhythm-state-panel"/);
  assert.doesNotMatch(v,/<h2[^>]*>今日状态<\/h2>|<h2>近期状态记录<\/h2>/);
  assert.match(v,/class="card season-card"[^>]*><div class="rhythm-season-heading"><div class="big">[^<]+<\/div><button type="button" class="ghost" onclick="cycleForm\(\)">周期设置/);
- assert.doesNotMatch(v,/近三周趋势|<small>本周记录<\/small>/);
- assert.match(v,/<h2>行为观察<\/h2><button type="button" class="ghost" onclick="behaviorForm\(\)">新建行为/);
- assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近三周趋势/);
+ assert.doesNotMatch(v,/近期变化|<small>本周记录<\/small>/);
+ assert.match(v,/<h2>日常观察<\/h2><button type="button" class="ghost" onclick="behaviorForm\(\)">新建观察/);
+ assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近期变化/);
  assert.match(css,/\.rhythm-panel \.rhythm-state-summary strong,\.rhythm-panel \.rhythm-season-heading \.big,\.rhythm-panel \.behavior-compact-heading h2,\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{font-size:20px;font-weight:600;/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="rhythm-season-heading"><div class="big">内在四季<\/div><button[^>]*>开启周期记录/);
 });
@@ -3682,8 +3682,8 @@ test('compact cycle settings switch and inline controls preserve validation, sav
 
 test('quick add labels use consistent action names and retain original destinations',()=>{
  const a=app(),before=a.json('state');a.run('quickAddMenu()');const html=a.run("el('modal').innerHTML");
- assert.deepEqual([...html.matchAll(/<span>(新建任务|记录能量|记录行为|新建旅程)<\/span>/g)].map(m=>m[1]),['新建任务','记录能量','记录行为','新建旅程']);
- assert.doesNotMatch(html,/<span>(能量调整|行为观察|开启旅程)<\/span>/);
+ assert.deepEqual([...html.matchAll(/<span>(新建任务|记录能量|记录观察|新建旅程)<\/span>/g)].map(m=>m[1]),['新建任务','记录能量','记录观察','新建旅程']);
+ assert.doesNotMatch(html,/<span>(能量调整|日常观察|开启旅程)<\/span>/);
  assert.match(html,/onclick="quickTaskForm\(\)"/);assert.match(html,/onclick="energyEventForm\(\)"/);assert.match(html,/onclick="journeyForm\(\)"/);assert.match(html,/switchPage\([^)]*behavior[^)]*\)/);
  assert.deepEqual(a.json('state'),before);
 });
@@ -3941,10 +3941,10 @@ test('profile review cards share settings geometry and observation page has one 
  assert.match(css,/\.profile-tab-panel \.reflection-links strong\{font-size:14px;font-weight:650;line-height:1\.5\}/);
  const menu=a.run("profileView('review')");assert.match(menu,/openBehaviorFrom\('profile'\)/);
  a.run("openBehaviorFrom('profile')");let html=a.run('behaviorView()');
- assert.equal((html.match(/行为观察/g)||[]).length,1);
- assert.equal((html.match(/新建行为/g)||[]).length,1);
+ assert.equal((html.match(/日常观察/g)||[]).length,1);
+ assert.equal((html.match(/新建观察/g)||[]).length,1);
  assert.match(html,/behavior-page-top[\s\S]*返回角色/);
- assert.match(html,/behavior-page-heading[\s\S]*近三周趋势/);
+ assert.match(html,/behavior-page-heading[\s\S]*近期变化/);
  assert.match(html,/onclick="behaviorArchive\(\)"/);
  assert.match(a.run('behaviorCompactList(true)'),/behavior-compact-heading/);
  a.run("openBehaviorFrom('rhythm')");assert.match(a.run('behaviorView()'),/返回节律/);
@@ -7530,4 +7530,38 @@ test('energy adjustment is collapsed by default, keeps its disclosure on editing
  assert.equal(a.run("JSON.stringify(state.rhythm.days[addPlanDays(date(),-1)])===historical"),true);
  assert.match(a.run('rhythmJournal()'),/昨日记录/);
  a.run("el('daily-state-heading').open=false;rhythmEnergyAdjustChanged(el('daily-state-heading'))");assert.doesNotMatch(a.run('rhythmView()'),/id="daily-state-heading" tabindex="-1" open /);
+});
+
+test('observation changes compare completed like periods and honor direction without treating missing as zero',()=>{
+ const a=app();
+ a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有下降空间');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 156 分钟');
+ a.run("obs.rules[0].direction='increase';obs.entries[1].minutes=200");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有提升空间');
+ a.run("obs.rules[0].direction='observe'");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'上周较上上周');
+ a.run("obs.entries.splice(0,1)");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'—');
+});
+test('observation status uses frozen completed records, sustained progress, and no mini chart in compact card',()=>{
+ const a=app();
+ a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],reviews:[{week:'2026-11-09',status:'baseline',metric:'minutes',value:500,linked:[]},{week:'2026-11-16',status:'improved',metric:'minutes',value:400,linked:[]},{week:'2026-11-23',status:'improved',metric:'minutes',value:300,linked:[]}]};state.behaviors=[obs]");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'持续改善');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↓ 100 分钟');
+ assert.doesNotMatch(a.run('behaviorCard(obs)'),/behavior-mini-chart/);
+ assert.match(a.run('behaviorCard(obs)'),/behavior-compact-change/);
+ a.run("obs.reviews[2].status='skipped'");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'观察中');
+});
+test('new observation rewards distinguish achievement from improvement, never double-settle or penalize',()=>{
+ const a=app();
+ a.run("var obs={...bdefault(),id:'positive',created:'2026-11-02',resumeFrom:'2026-11-02',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180,reward:2,goalReward:3,xp:10,penalty:10})],entries:[{day:'2026-11-03',minutes:344,count:1},{day:'2026-11-10',minutes:260,count:1},{day:'2026-11-17',minutes:180,count:1},{day:'2026-11-24',minutes:500,count:1}]};state.behaviors=[obs];var coins=state.coins,xp=state.xp");
+ assert.equal(a.run("settleBehavior('positive','2026-11-02',true,'2026-11-09')"),true);
+ assert.equal(a.run("settleBehavior('positive','2026-11-09',true,'2026-11-16')"),true);
+ assert.equal(a.run("settleBehavior('positive','2026-11-16',true,'2026-11-23')"),true);
+ assert.equal(a.run("settleBehavior('positive','2026-11-16',true,'2026-11-23')"),false);
+ assert.equal(a.run("settleBehavior('positive','2026-11-23',true,'2026-11-30')"),true);
+ assert.deepEqual(a.json('[state.coins-coins,state.xp-xp,obs.reviews.map(r=>r.coins)]'),[5,0,[0,2,3,0]]);
+ assert.equal(a.run('behaviorStatusText(obs,obs.reviews.at(-1))'),'还有下降空间');
 });
