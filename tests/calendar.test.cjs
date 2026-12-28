@@ -2292,8 +2292,8 @@ test('rhythm categories default to seasons and reuse energy adjustment without a
 });
 test('season date estimates have unequal ranges and follow configured cycle length',()=>{
  const a=app();
- assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:5})'),[{i:0,from:1,to:5},{i:1,from:6,to:12},{i:2,from:13,to:15},{i:3,from:16,to:28}]);
- assert.deepEqual(a.json('rhythmCycleRanges({length:32,bleed:5})').find(x=>x.i===2),{i:2,from:17,to:19});
+ assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:5})'),[{i:0,from:1,to:5},{i:1,from:6,to:11},{i:2,from:12,to:16},{i:3,from:17,to:28}]);
+ assert.deepEqual(a.json('rhythmCycleRanges({length:32,bleed:5})').find(x=>x.i===2),{i:2,from:16,to:20});
  assert.equal(a.run('rhythmCycleRanges({length:15,bleed:10})'),null);
  a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-32),length:32,bleed:5};state.rhythm.days[date()]={...dayRecord(),season:'auto'}");
  assert.equal(a.run('cycleInfo().i'),-1);
@@ -2324,7 +2324,7 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  assert.match(html,/周期第 37 天/);
  assert.doesNotMatch(html,/rhythm-season-range|预计各阶段长度/);
  assert.doesNotMatch(html,/通常 28 天周期|经期 7 天/);
- assert.match(html,/周期设置/);assert.match(html,/第 16–28 天/);
+ assert.match(html,/周期设置/);assert.match(html,/第 17–28 天/);
  assert.doesNotMatch(html,/不用于避孕、备孕或诊断/);
  assert.doesNotMatch(a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})"),/周期第 0 天|通常 28 天周期/);
  a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/>周期长度</);assert.match(a.run("el('modal').innerHTML"),/>经期长度</);
@@ -7614,4 +7614,13 @@ test('measurement cannot be projected from linked tasks or energy events, and hi
  assert.match(a.run("energyEventBehaviorMarkup(state.log[0],false,addPlanDays(w,-1))"),/体重/);
  assert.equal(a.run("behaviorAdd('measure',{day:addPlanDays(w,-1),measurement:68})"),false);
  a.run("behaviorAssociationReport(obs.id)");assert.match(a.run("el('modal').innerHTML"),/测量值趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/aria-label="行为分析"/);
+});
+
+test('five-day summer shares phase boundaries with theme, garden and historical rhythm',()=>{
+ const a=app();
+ for(const [day,phase,theme] of [[11,1,'spring'],[12,2,'summer'],[16,2,'summer'],[17,3,'autumn']]){
+  a.run(`var start=addPlanDays(date(),${1-day});state.rhythm.cycle={enabled:true,start,length:28,bleed:5};state.rhythm.starts=[start];state.rhythm.ends={[start]:addPlanDays(start,4)};state.themeMode='auto'`);
+  assert.equal(a.run('cycleInfo().i'),phase);assert.equal(a.run('activeTheme()'),theme);assert.equal(a.run('gardenSeedSeason()'),phase);assert.equal(a.run('patternInnerPhase(date()).i'),phase);
+ }
+ assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:11})'),[{i:0,from:1,to:11},{i:1,from:12,to:12},{i:2,from:13,to:16},{i:3,from:17,to:28}]);
 });
