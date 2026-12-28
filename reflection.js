@@ -1742,7 +1742,7 @@ function behaviorAssociationFeedback(r,records=''){
 }
 
 function behaviorAssociationReport(id,days=30,trendDays=7){
- const b=behaviorById(id);if(!b)return;
+ const b=behaviorById(id);if(!b)return;if(behaviorActiveRule(b).metric==='measurement'){behaviorHistory(id,trendDays,'trend',days);return}
  const r=patternBehaviorAssociation(b,days,date(),null,'report'),t=r.totals,colors={occurred:'var(--green)',absent:'#aab5bd',unknown:'var(--line)',outside:'transparent'},labels=Object.fromEntries(behaviorAssociationStatuses);
  const nav=behaviorAnalysisTabs(id,'association',trendDays,r.days)+reportSegments([['30','近30天'],['60','近60天'],['90','近90天']],String(r.days),v=>"behaviorAssociationReport('"+id+"',"+v+","+trendDays+")",'report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
  const legend='<div class="association-legend association-coverage-values">'+behaviorAssociationStatuses.filter(([k])=>k!=='outside'||t.outside).map(([k,n])=>'<span><strong>'+t[k]+'<small> 天</small></strong><small><i class="association-status-'+k+'" style="background:'+colors[k]+'"></i>'+n+'</small></span>').join('')+'</div>';

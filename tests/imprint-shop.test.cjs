@@ -130,3 +130,28 @@ test('life notes use a compact header with bookmark and edit together, without c
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.journal-card\.life-note-compact\{padding:8px 12px;gap:3px\}/);
 });
+
+test('one-time shop item is removed only after redemption and the image and voucher survive reload',()=>{
+ const a=app();a.run("state.coins=100;state.shop=[{id:'once',name:'耳机',icon:'🎁',image:'data:image/png;base64,AAAA',price:10,desc:'',once:true},{id:'repeat',name:'普通',icon:'🎁',price:10,desc:''}];save()");
+ assert.match(a.run('shopView()'),/一次性商品/);
+ a.run("shopForm('once')");assert.match(a.run("el('modal').innerHTML"),/name="once"[^>]*checked/);
+ a.run("shopForm('repeat')");assert.doesNotMatch(a.run("el('modal').innerHTML"),/name="once"[^>]*checked/);
+ a.context.confirm=()=>false;assert.equal(a.run("buy('once')"),undefined);assert.equal(a.run('state.coins'),100);
+ a.context.confirm=()=>true;assert.equal(a.run("buy('once')"),true);assert.equal(a.run("buy('once')"),undefined);
+ assert.equal(a.run('state.coins'),90);assert.equal(a.run('state.inventory.length'),1);assert.equal(a.run('state.shop.length'),1);
+ assert.equal(a.run("shopImageData(state.inventory[0])"),'data:image/png;base64,AAAA');
+ const b=app(a.json('state'));assert.equal(b.run('valid(state)'),true);assert.equal(b.run("buy('once')"),undefined);
+ assert.equal(b.run("buy('repeat')"),true);assert.equal(b.run("buy('repeat')"),true);assert.equal(b.run('state.shop.length'),1);
+});
+test('one-time redemption rolls back balance, item, voucher, log and image on save failure',()=>{
+ const a=app();a.run("state.coins=100;state.shop=[{id:'once',name:'耳机',icon:'🎁',price:10,desc:'',once:true,image:'data:image/png;base64,AAAA'}];shopCompactImages();save()");
+ const before=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("buy('once')"),false);assert.deepEqual(a.json('state'),before);
+});
+test('toast repositions above lower actions in ordinary, focus and open modal contexts',()=>{
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/\.toast\{position:fixed;z-index:30;bottom:calc\(133px/);
+ assert.match(css,/body\.global-focus-visible\.task-screen \.toast\{bottom:calc\(228px/);
+ assert.match(css,/#modal:not\(:empty\) ~ #toast \.toast\{top:calc\(18px \+ env\(safe-area-inset-top\)\);bottom:auto\}/);
+ assert.match(css,/\.toast\{pointer-events:none\}/);assert.match(css,/\.toast \.task-delete-undo\{pointer-events:auto\}/);
+});

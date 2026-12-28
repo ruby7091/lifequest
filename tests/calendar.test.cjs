@@ -2292,8 +2292,8 @@ test('rhythm categories default to seasons and reuse energy adjustment without a
 });
 test('season date estimates have unequal ranges and follow configured cycle length',()=>{
  const a=app();
- assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:5})'),[{i:0,from:1,to:5},{i:1,from:6,to:12},{i:2,from:13,to:15},{i:3,from:16,to:28}]);
- assert.deepEqual(a.json('rhythmCycleRanges({length:32,bleed:5})').find(x=>x.i===2),{i:2,from:17,to:19});
+ assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:5})'),[{i:0,from:1,to:5},{i:1,from:6,to:11},{i:2,from:12,to:16},{i:3,from:17,to:28}]);
+ assert.deepEqual(a.json('rhythmCycleRanges({length:32,bleed:5})').find(x=>x.i===2),{i:2,from:16,to:20});
  assert.equal(a.run('rhythmCycleRanges({length:15,bleed:10})'),null);
  a.run("state.rhythm.cycle={enabled:true,start:addPlanDays(date(),-32),length:32,bleed:5};state.rhythm.days[date()]={...dayRecord(),season:'auto'}");
  assert.equal(a.run('cycleInfo().i'),-1);
@@ -2324,7 +2324,7 @@ test('season overview shows actual cycle day without repeating settings',()=>{
  assert.match(html,/周期第 37 天/);
  assert.doesNotMatch(html,/rhythm-season-range|预计各阶段长度/);
  assert.doesNotMatch(html,/通常 28 天周期|经期 7 天/);
- assert.match(html,/周期设置/);assert.match(html,/第 16–28 天/);
+ assert.match(html,/周期设置/);assert.match(html,/第 17–28 天/);
  assert.doesNotMatch(html,/不用于避孕、备孕或诊断/);
  assert.doesNotMatch(a.run("rhythmSeasonPanel({enabled:true,length:28,bleed:7},{i:-1,day:0,label:'请记录月经开始日'},null,{season:'auto'})"),/周期第 0 天|通常 28 天周期/);
  a.run("cycleForm()");assert.match(a.run("el('modal').innerHTML"),/>周期长度</);assert.match(a.run("el('modal').innerHTML"),/>经期长度</);
@@ -7535,10 +7535,10 @@ test('energy adjustment is collapsed by default, keeps its disclosure on editing
 test('observation changes compare completed like periods and honor direction without treating missing as zero',()=>{
  const a=app();
  a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有下降空间');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
  assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 156 分钟');
  a.run("obs.rules[0].direction='increase';obs.entries[1].minutes=200");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有提升空间');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
  a.run("obs.rules[0].direction='observe'");
  assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'上周较上上周');
  a.run("obs.entries.splice(0,1)");
@@ -7563,5 +7563,87 @@ test('new observation rewards distinguish achievement from improvement, never do
  assert.equal(a.run("settleBehavior('positive','2026-11-16',true,'2026-11-23')"),false);
  assert.equal(a.run("settleBehavior('positive','2026-11-23',true,'2026-11-30')"),true);
  assert.deepEqual(a.json('[state.coins-coins,state.xp-xp,obs.reviews.map(r=>r.coins)]'),[5,0,[0,2,3,0]]);
- assert.equal(a.run('behaviorStatusText(obs,obs.reviews.at(-1))'),'还有下降空间');
+ assert.equal(a.run('behaviorStatusText(obs,obs.reviews.at(-1))'),'反向努力');
+});
+
+test('measurement stores distinct readings, compares latest values, and never rewards changes',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'weight',name:'体重',unit:'kg',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'measurement',direction:'reduce',target:65,reward:2,goalReward:3})]};state.behaviors=[obs];var c=state.coins,x=state.xp");
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-7),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-6),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-5),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:w,measurement:68})"),true);
+ assert.equal(a.run("behaviorSum(obs,addPlanDays(w,-7),addPlanDays(w,-1),'measurement')"),67);
+ assert.equal(a.run("behaviorChangeSummary(obs,day).delta"),'↑ 1 kg');
+ assert.equal(a.run("behaviorChangeSummary(obs,day).tone"),'neutral');
+ assert.equal(a.run("behaviorActiveRule(obs).direction"),'observe');
+ assert.equal(a.run("behaviorPreview(obs,addPlanDays(w,-7),day)"),null);
+ assert.equal(a.run("settleBehavior('weight',addPlanDays(w,-7),true,day)"),false);
+ assert.equal(a.run("behaviorAdd('weight',{measurement:''})"),false);
+ assert.deepEqual(a.json('[state.coins-c,state.xp-x]'),[0,0]);
+ assert.match(a.run('behaviorCard(obs)'),/最新 68 kg/);
+ const trend=a.json("behaviorTrendData(obs,30,day)");
+ assert.equal(trend.sum,68);assert.ok(trend.series.some(r=>r.value===null));
+ const restored=app(a.json('state'));assert.equal(restored.run("behaviorById('weight').entries.at(-1).measurement"),68);
+ assert.match(restored.run("behaviorCard(behaviorById('weight'))"),/最新 68 kg/);
+});
+test('metric change leaves incompatible earlier records blank without modifying old detail',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'changed',name:'阅读',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'}),brule({from:w,metric:'minutes'})],entries:[{id:'old',day:addPlanDays(w,-1),count:3,minutes:0,quantity:0},{id:'new',day:w,count:1,minutes:30,quantity:0}]};state.behaviors=[obs]");
+ const before=a.json('state'),trend=a.json('behaviorTrendData(obs,30,day)');
+ const old=trend.series.find(r=>r.day===a.run('addPlanDays(w,-1)'));
+ assert.equal(old.status,'incompatible');assert.equal(old.value,null);
+ assert.equal(trend.sum,30);
+ assert.equal(a.run("behaviorWeeklySeries(obs,day)[1].value"),null);
+ assert.equal(a.run("behaviorRecordMetric(obs,addPlanDays(w,-1))"),'count');
+ a.run("behaviorDetails(obs.id)");assert.match(a.run("el('modal').innerHTML"),/3 次/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('measurement settings explicitly convert manually-entered quantity history while keeping original fields and ledger',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'oldweight',name:'体重',unit:'kg',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'quantity',direction:'reduce',reward:2})],entries:[{id:'p',day:addPlanDays(w,-7),count:1,quantity:67,minutes:0},{id:'q',day:w,count:1,quantity:68,minutes:0}]};state.behaviors=[obs];behaviorForm(obs.id);var form={elements:{name:{value:'体重'},icon:{value:'⚖️'},cat:{value:'2'},direction:{value:'reduce'},metric:{value:'measurement'},unit:{value:'kg'}}}");
+ a.context.confirm=()=>false;a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('behaviorActiveRule(obs).metric'),'quantity');
+ a.context.confirm=()=>true;a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");
+ assert.equal(a.run('behaviorActiveRule(obs).metric'),'measurement');assert.equal(a.run('obs.entries[0].quantity'),67);assert.equal(a.run('obs.entries[0].measurement'),67);
+ assert.equal(a.run('behaviorChangeSummary(obs,day).delta'),'↑ 1 kg');
+ assert.equal(a.run("behaviorPreview(obs,addPlanDays(w,-7),day)"),null);
+});
+
+test('measurement cannot be projected from linked tasks or energy events, and historical associations stay scoped',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'measure',name:'体重',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'}),brule({from:w,metric:'measurement'})]};state.behaviors=[obs];state.log=[{id:'prior',type:'energy_event',date:addPlanDays(w,-1),text:'称重',behaviorIds:['measure'],energy:0},{id:'today',type:'energy_event',date:w,text:'称重',behaviorIds:['measure'],energy:0}]");
+ assert.deepEqual(a.json("blEntries(obs).map(e=>e.day)"),[a.run('addPlanDays(w,-1)')]);
+ assert.equal(a.run("blSet(obs,{sources:['energy_event'],energyNames:['称重']})"),false);
+ assert.doesNotMatch(a.run("energyEventBehaviorMarkup(null,false,day)"),/体重/);
+ assert.match(a.run("energyEventBehaviorMarkup(state.log[0],false,addPlanDays(w,-1))"),/体重/);
+ assert.equal(a.run("behaviorAdd('measure',{day:addPlanDays(w,-1),measurement:68})"),false);
+ a.run("behaviorAssociationReport(obs.id)");assert.match(a.run("el('modal').innerHTML"),/测量值趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/aria-label="行为分析"/);
+});
+
+test('five-day summer shares phase boundaries with theme, garden and historical rhythm',()=>{
+ const a=app();
+ for(const [day,phase,theme] of [[11,1,'spring'],[12,2,'summer'],[16,2,'summer'],[17,3,'autumn']]){
+  a.run(`var start=addPlanDays(date(),${1-day});state.rhythm.cycle={enabled:true,start,length:28,bleed:5};state.rhythm.starts=[start];state.rhythm.ends={[start]:addPlanDays(start,4)};state.themeMode='auto'`);
+  assert.equal(a.run('cycleInfo().i'),phase);assert.equal(a.run('activeTheme()'),theme);assert.equal(a.run('gardenSeedSeason()'),phase);assert.equal(a.run('patternInnerPhase(date()).i'),phase);
+ }
+ assert.deepEqual(a.json('rhythmCycleRanges({length:28,bleed:11})'),[{i:0,from:1,to:11},{i:1,from:12,to:12},{i:2,from:13,to:16},{i:3,from:17,to:28}]);
+});
+
+test('count history can switch to a new measurement unit without relabeling historical count records',()=>{
+ const a=app();a.run("var w=bweek(),obs={...bdefault(),id:'countmeasurement',name:'体重',unit:'个',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'})],entries:[{id:'old',day:addPlanDays(w,-7),count:3,minutes:0,quantity:0}]};state.behaviors=[obs];behaviorForm(obs.id);var form={elements:{name:{value:'体重'},icon:{value:'⚖️'},cat:{value:'2'},direction:{value:'observe'},metric:{value:'measurement'},unit:{value:'kg'}}}");
+ a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('obs.unit'),'kg');assert.equal(a.run('behaviorRecordMetric(obs,bnext(date()))'),'measurement');
+ assert.equal(a.run("behaviorRecordMetric(obs,addPlanDays(w,-7))"),'count');assert.equal(a.run("behaviorValue(obs,obs.entries[0].count,'count')"),'3 次');assert.equal(a.run('obs.entries[0].measurement'),undefined);
+ const b=app(a.json('state'));assert.equal(b.run("behaviorById('countmeasurement').unit"),'kg');
+ a.run("obs.entries.push({id:'actual',day:w,count:1,measurement:67,quantity:0});behaviorForm(obs.id);form.elements.unit.value='lb';el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('obs.unit'),'kg');
+});
+
+test('project history merges explicit segmented visits while preserving separate visits and original logs',()=>{
+ const a=app(undefined,true);a.run("var d=date(),p={id:'parent',...quickTaskDraft('项目',null),planInbox:true,done:'',subtaskIds:['word']},t={id:'word',...quickTaskDraft('词法',30),done:'',planInbox:false,planDay:d,planTime:'09:00'};state.tasks=[p,t];state.log=[{id:'f2',type:'focus',taskId:t.id,date:d,minutes:20,cat:t.cat,text:'词法',coins:0,xp:0,time:2,note:'第二段',energy:-2},{id:'f1',type:'focus',taskId:t.id,date:d,minutes:10,cat:t.cat,text:'词法',coins:0,xp:0,time:1,note:'第一段',energy:-1}];save()");
+ assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);
+ assert.equal(a.run('state.log[0].taskSessionGroupId===state.log[1].taskSessionGroupId'),true);
+ assert.equal(a.run('taskGroupFeedbackRows(p).length'),1);assert.equal(a.run('taskGroupFeedbackRows(p)[0].minutes'),30);assert.equal(a.run('taskGroupFeedbackRows(p)[0].energy'),-3);
+ assert.match(a.run('taskGroupFeedbackMarkup(p)'),/1 条/);assert.match(a.run('taskGroupFeedbackMarkup(p)'),/30 分钟/);assert.match(a.run('taskGroupFeedbackMarkup(p)'),/第一段[\s\S]*第二段/);
+ assert.equal(a.run("saveTaskGroupChildSchedule(p.id,t.id,d,'11:00',15)"),true);
+ a.run("state.log.unshift({id:'f3',type:'focus',taskId:t.id,date:d,minutes:15,cat:t.cat,text:'词法',coins:0,xp:0,time:3});save()");
+ assert.equal(a.run("endProjectTaskSession(t.id,d)"),true);assert.equal(a.run('taskGroupFeedbackRows(p).length'),2);
+ assert.equal(a.run('state.log.length'),3);assert.deepEqual(a.json('state.log.map(l=>l.minutes)'),[15,20,10]);
+ const b=app(a.json('state'));assert.equal(b.run("taskGroupFeedbackRows(state.tasks[0]).length"),2);
+ a.run("for(const l of state.log)delete l.taskSessionGroupId;state.log[1].taskSessionFeedbackId='f2';state.log[2].taskSessionFeedbackId='f2'");
+ assert.equal(a.run('taskGroupFeedbackRows(p).length'),2);assert.equal(a.run('taskGroupFeedbackRows(p)[1].minutes'),30);
 });

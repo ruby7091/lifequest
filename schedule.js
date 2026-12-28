@@ -611,7 +611,7 @@ function endProjectTaskSession(id,day=date(),feedback=null){
   Object.assign(t,{planDay:'',planTime:'',minutes:null,planInbox:true});
  }else if(t.completionDraft&&Object.keys(draft).length){archiveTaskPlanRow(t,day).completionDraft={...draft,completionDay:day}}
  if(t.completionDraft&&Object.keys(draft).length)delete t.completionDraft;
- for(const l of state.log)if(l.type==='focus'&&l.taskId===id&&l.date===day&&Number.isInteger(l.minutes)&&l.minutes>0&&!l.taskSessionEnded)l.taskSessionEnded=true;
+ const visitId=uid();for(const l of records){l.taskSessionEnded=true;l.taskSessionGroupId=visitId;}
  if(!saveStateOrRollback(before))return false;
  const after=()=>{closeModal();switchPage('tasks');setHomeMode('timeline');toast('本次投入已记录，可再次安排')};if(feedbackRecord&&feedback?.note?.trim())imprintAfterSave('focus',feedbackRecord.id,after);else after();return true;
 }
@@ -830,15 +830,15 @@ function energyEventBehaviorIds(value,old=null){
 function energyEventBehaviorDefaults(name,day=date(),old=null){
  if(Array.isArray(old?.behaviorIds))return energyEventBehaviorIds(old.behaviorIds,old);
  const key=blEnergyName(name);if(!key)return [];
- if(!old){const recent=state.log.filter(l=>l.type==='energy_event'&&Array.isArray(l.behaviorIds)&&blEnergyName(l.text)===key).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0))[0];if(recent)return energyEventBehaviorIds(recent.behaviorIds);}
- return state.behaviors.filter(b=>!b.archived&&blRule(b,day)?.sources.includes('energy_event')&&blRule(b,day)?.energyNames?.includes(key)).map(b=>b.id);
+ if(!old){const recent=state.log.filter(l=>l.type==='energy_event'&&Array.isArray(l.behaviorIds)&&blEnergyName(l.text)===key).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0))[0];if(recent)return energyEventBehaviorIds(recent.behaviorIds).filter(id=>behaviorRecordMetric(behaviorById(id),day)!=='measurement');}
+ return state.behaviors.filter(b=>!b.archived&&behaviorRecordMetric(b,day)!=='measurement'&&blRule(b,day)?.sources.includes('energy_event')&&blRule(b,day)?.energyNames?.includes(key)).map(b=>b.id);
 }
 function energyEventLinkPicker(kind,label,summary,body){
  return '<label class="energy-link-picker" data-energy-link="'+kind+'"><span class="energy-link-label">'+esc(label)+'</span><span class="energy-link-value" data-energy-link-value aria-hidden="true">'+esc(summary||'未选择')+'</span><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 6 3-3 3 3m-6 4 3 3 3-3"/></svg>'+body+'</label>';
 }
-function energyEventBehaviorMarkup(old=null,explicit=false){
- const items=state.behaviors.filter(b=>!b.archived);if(!items.length)return '';
- const picked=explicit?energyEventBehaviorIds(old?.behaviorIds,old):energyEventBehaviorDefaults(old?.text||'',old?.date||date(),old);
+function energyEventBehaviorMarkup(old=null,explicit=false,day=old?.date||date()){
+ const items=state.behaviors.filter(b=>!b.archived&&behaviorRecordMetric(b,day)!=='measurement');if(!items.length)return '';
+ const picked=explicit?energyEventBehaviorIds(old?.behaviorIds,old):energyEventBehaviorDefaults(old?.text||'',day,old);
  const summary=items.filter(b=>picked.includes(b.id)).map(b=>b.icon+' '+b.name).join('、');
  const body='<select class="energy-event-behaviors" name="behaviorIds" multiple aria-label="关联行为（可多选）" onchange="energyEventBehaviorChanged(this.form)">'+items.map(b=>'<option value="'+esc(b.id)+'"'+(picked.includes(b.id)?' selected':'')+'>'+esc(b.icon+' '+b.name)+'</option>').join('')+'</select>';
  return energyEventLinkPicker('behavior','关联行为',summary,body);
@@ -907,10 +907,10 @@ function energyEventTagChoose(button){
 }
 function energyEventLinkSettings(old,day,note='',taskCompletion=false,planning=false){
  const ids=taskCompletion||planning?energyEventBehaviorIds(old?.behaviorIds,old):energyEventBehaviorDefaults(old?.text||'',day,old),journey=journeyLinkProject(old?.linkedJourneyId||'',day,old?.linkedJourneyId||''),journeyId=journey?.id||'',value=energyEventLinkSummaryText(ids,journeyId,planning);
- const behaviorMarkup=energyEventBehaviorMarkup(old,taskCompletion||planning),journeyMarkup=energyEventJourneyMarkup(journeyId,day,old?.linkedJourneyQuantity??'',planning);
+ const behaviorMarkup=energyEventBehaviorMarkup(old,taskCompletion||planning,day),journeyMarkup=energyEventJourneyMarkup(journeyId,day,old?.linkedJourneyQuantity??'',planning);
  const split=journeyMarkup.indexOf('</label>')+8,journeyPicker=journeyMarkup.slice(0,split),journeyExtras=journeyMarkup.slice(split).replace('name="linkedJourneyQuantity"','name="linkedJourneyQuantity" oninvalid="energyEventLinkToggle(this.form,true);energyEventLinkTab(this.form,\'journey\')"');
  const tag=(kind,id,label,active)=>'<button type="button" class="energy-association-tag" data-energy-tag="'+kind+'" data-id="'+esc(id)+'" aria-pressed="'+active+'" onclick="energyEventTagChoose(this)">'+esc(label)+'</button>';
- const behaviors=state.behaviors.filter(b=>!b.archived).map(b=>tag('behavior',b.id,b.icon+' '+b.name,ids.includes(b.id))).join(''),journeys=state.journeys.filter(p=>journeyLinkProject(p.id,day,journeyId)).map(p=>tag('journey',p.id,p.name,p.id===journeyId)).join('');
+ const behaviors=state.behaviors.filter(b=>!b.archived&&behaviorRecordMetric(b,day)!=='measurement').map(b=>tag('behavior',b.id,b.icon+' '+b.name,ids.includes(b.id))).join(''),journeys=state.journeys.filter(p=>journeyLinkProject(p.id,day,journeyId)).map(p=>tag('journey',p.id,p.name,p.id===journeyId)).join('');
  const noteId=taskCompletion?'task-completion-note':'energy-event-note';
  const hasBehavior=!!(behaviors||ids.length),hasJourney=!!(journeys||journeyId),hasAssociation=hasBehavior||hasJourney;
  const entry='<button type="button" class="energy-association-entry" data-energy-link-entry data-linked="'+!!(ids.length||journeyId)+'" aria-expanded="false" aria-controls="energy-tag-panel" onclick="energyEventLinkToggle(this.form)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L11.6 6M14 11a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 18"/></svg><span data-energy-link-summary aria-live="polite">'+esc(value)+'</span></button>';
@@ -923,7 +923,7 @@ function energyEventLinkSettings(old,day,note='',taskCompletion=false,planning=f
 }
 function taskLinkSettings(t={},day=date(),planning=false){
  if(planning)return energyEventLinkSettings(t,day,'',false,true);
- return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(t,true)||energyEventLinkPicker('behavior','关联行为','','<select aria-label="关联行为" disabled><option>暂无可关联行为</option></select>'))+energyEventJourneyMarkup(t.linkedJourneyId||'',day,t.linkedJourneyQuantity??'',planning)+'</section>';
+ return '<section class="energy-link-settings"><div class="energy-link-heading"><strong>关联设置</strong><small>选填</small></div>'+(energyEventBehaviorMarkup(t,true,day)||energyEventLinkPicker('behavior','关联行为','','<select aria-label="关联行为" disabled><option>暂无可关联行为</option></select>'))+energyEventJourneyMarkup(t.linkedJourneyId||'',day,t.linkedJourneyQuantity??'',planning)+'</section>';
 }
 function taskBehaviorSelection(form,old={}){
  const boxes=energyEventBehaviorOptions(form);
@@ -1266,8 +1266,28 @@ function taskGroupChildActions(p,t,sorting,i,count,finished,canComplete,action,l
 function taskGroupDateControl(name,label,value,extra=''){
  return '<label class="field">'+esc(label)+'<span class="repeat-date-control task-group-date-control"><span data-repeat-date-value aria-hidden="true">'+esc(value||'选择日期')+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg><input type="date" name="'+name+'" aria-label="'+esc(label)+'" value="'+esc(value||'')+'" '+extra+' oninput="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'" onchange="syncRepeatStartDate(this);'+(name==='day'?'refreshTaskGroupScheduleDay(this);':'')+'"></span></label>';
 }
+// Only group explicitly identified visits; same-day independent visits remain separate.
+function taskGroupFeedbackRows(p,logs=state.log){
+ const ids=new Set(p.subtaskIds||[]),raw=logs.filter(l=>ids.has(l.taskId)&&(l.type==='focus'&&l.taskSessionEnded||l.type==='task')).sort((a,b)=>b.date.localeCompare(a.date)||(b.time||b.sessionEndedAt||0)-(a.time||a.sessionEndedAt||0));
+ const groups=new Map(),rows=[];
+ for(const l of raw){
+  if(l.type!=='focus'){rows.push(l);continue}
+  const visit=jid(l.taskSessionGroupId)?'visit:'+l.taskSessionGroupId:jid(l.taskSessionFeedbackId)?'feedback:'+l.taskSessionFeedbackId:'';
+  if(!visit){rows.push(l);continue}
+  const key=JSON.stringify([l.taskId,l.date,visit]);
+  if(!groups.has(key)){const group=[];groups.set(key,group);rows.push(group)}
+  groups.get(key).push(l);
+ }
+ return rows.map(row=>{
+  if(!Array.isArray(row))return row;
+  if(row.length===1)return row[0];
+  const chronological=row.slice().reverse(),sum=key=>{const values=row.map(l=>l[key]).filter(Number.isFinite);return values.length?jround(values.reduce((n,v)=>n+v,0)):undefined};
+  const feelings=[...new Set(row.filter(l=>l.energyModel===1&&completionFeelings.some(([v])=>v===l.energyFeedbackLevel)).map(l=>l.energyFeedbackLevel))];
+  return {...row[0],minutes:sum('minutes'),energy:sum('energy'),estimatedEnergy:sum('estimatedEnergy'),energyModel:feelings.length===1?1:undefined,energyFeedbackLevel:feelings.length===1?feelings[0]:undefined,note:chronological.map(l=>String(l.note||'').trim()).filter(Boolean).join('\n\n')};
+ });
+}
 function taskGroupFeedbackMarkup(p){
- const ids=new Set(p.subtaskIds||[]),rows=state.log.filter(l=>ids.has(l.taskId)&&(l.type==='focus'&&l.taskSessionEnded||l.type==='task')).sort((a,b)=>b.date.localeCompare(a.date)||(b.time||b.sessionEndedAt||0)-(a.time||a.sessionEndedAt||0));
+ const rows=taskGroupFeedbackRows(p);
  if(!rows.length)return '';
  const html=rows.map(l=>{
   const name=l.type==='focus'?focusRecordTitle(l):l.text,feeling=l.energyModel===1?completionFeelings.find(([v])=>v===l.energyFeedbackLevel)?.[1]:'',minutes=l.type==='focus'?l.minutes:l.taskEnergyMinutes??l.minutes;
