@@ -7535,10 +7535,10 @@ test('energy adjustment is collapsed by default, keeps its disclosure on editing
 test('observation changes compare completed like periods and honor direction without treating missing as zero',()=>{
  const a=app();
  a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有下降空间');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
  assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 156 分钟');
  a.run("obs.rules[0].direction='increase';obs.entries[1].minutes=200");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'还有提升空间');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
  a.run("obs.rules[0].direction='observe'");
  assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'上周较上上周');
  a.run("obs.entries.splice(0,1)");
@@ -7563,5 +7563,55 @@ test('new observation rewards distinguish achievement from improvement, never do
  assert.equal(a.run("settleBehavior('positive','2026-11-16',true,'2026-11-23')"),false);
  assert.equal(a.run("settleBehavior('positive','2026-11-23',true,'2026-11-30')"),true);
  assert.deepEqual(a.json('[state.coins-coins,state.xp-xp,obs.reviews.map(r=>r.coins)]'),[5,0,[0,2,3,0]]);
- assert.equal(a.run('behaviorStatusText(obs,obs.reviews.at(-1))'),'还有下降空间');
+ assert.equal(a.run('behaviorStatusText(obs,obs.reviews.at(-1))'),'反向努力');
+});
+
+test('measurement stores distinct readings, compares latest values, and never rewards changes',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'weight',name:'体重',unit:'kg',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'measurement',direction:'reduce',target:65,reward:2,goalReward:3})]};state.behaviors=[obs];var c=state.coins,x=state.xp");
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-7),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-6),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:addPlanDays(w,-5),measurement:67})"),true);
+ assert.equal(a.run("behaviorAdd('weight',{day:w,measurement:68})"),true);
+ assert.equal(a.run("behaviorSum(obs,addPlanDays(w,-7),addPlanDays(w,-1),'measurement')"),67);
+ assert.equal(a.run("behaviorChangeSummary(obs,day).delta"),'↑ 1 kg');
+ assert.equal(a.run("behaviorChangeSummary(obs,day).tone"),'neutral');
+ assert.equal(a.run("behaviorActiveRule(obs).direction"),'observe');
+ assert.equal(a.run("behaviorPreview(obs,addPlanDays(w,-7),day)"),null);
+ assert.equal(a.run("settleBehavior('weight',addPlanDays(w,-7),true,day)"),false);
+ assert.equal(a.run("behaviorAdd('weight',{measurement:''})"),false);
+ assert.deepEqual(a.json('[state.coins-c,state.xp-x]'),[0,0]);
+ assert.match(a.run('behaviorCard(obs)'),/最新 68 kg/);
+ const trend=a.json("behaviorTrendData(obs,30,day)");
+ assert.equal(trend.sum,68);assert.ok(trend.series.some(r=>r.value===null));
+ const restored=app(a.json('state'));assert.equal(restored.run("behaviorById('weight').entries.at(-1).measurement"),68);
+ assert.match(restored.run("behaviorCard(behaviorById('weight'))"),/最新 68 kg/);
+});
+test('metric change leaves incompatible earlier records blank without modifying old detail',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'changed',name:'阅读',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'}),brule({from:w,metric:'minutes'})],entries:[{id:'old',day:addPlanDays(w,-1),count:3,minutes:0,quantity:0},{id:'new',day:w,count:1,minutes:30,quantity:0}]};state.behaviors=[obs]");
+ const before=a.json('state'),trend=a.json('behaviorTrendData(obs,30,day)');
+ const old=trend.series.find(r=>r.day===a.run('addPlanDays(w,-1)'));
+ assert.equal(old.status,'incompatible');assert.equal(old.value,null);
+ assert.equal(trend.sum,30);
+ assert.equal(a.run("behaviorWeeklySeries(obs,day)[1].value"),null);
+ assert.equal(a.run("behaviorRecordMetric(obs,addPlanDays(w,-1))"),'count');
+ a.run("behaviorDetails(obs.id)");assert.match(a.run("el('modal').innerHTML"),/3 次/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('measurement settings explicitly convert manually-entered quantity history while keeping original fields and ledger',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'oldweight',name:'体重',unit:'kg',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'quantity',direction:'reduce',reward:2})],entries:[{id:'p',day:addPlanDays(w,-7),count:1,quantity:67,minutes:0},{id:'q',day:w,count:1,quantity:68,minutes:0}]};state.behaviors=[obs];behaviorForm(obs.id);var form={elements:{name:{value:'体重'},icon:{value:'⚖️'},cat:{value:'2'},direction:{value:'reduce'},metric:{value:'measurement'},unit:{value:'kg'}}}");
+ a.context.confirm=()=>false;a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");assert.equal(a.run('behaviorActiveRule(obs).metric'),'quantity');
+ a.context.confirm=()=>true;a.run("el('behaviorform').onsubmit({preventDefault(){},target:form})");
+ assert.equal(a.run('behaviorActiveRule(obs).metric'),'measurement');assert.equal(a.run('obs.entries[0].quantity'),67);assert.equal(a.run('obs.entries[0].measurement'),67);
+ assert.equal(a.run('behaviorChangeSummary(obs,day).delta'),'↑ 1 kg');
+ assert.equal(a.run("behaviorPreview(obs,addPlanDays(w,-7),day)"),null);
+});
+
+test('measurement cannot be projected from linked tasks or energy events, and historical associations stay scoped',()=>{
+ const a=app();a.run("var day=date(),w=bweek(day),obs={...bdefault(),id:'measure',name:'体重',created:addPlanDays(w,-14),rules:[brule({from:addPlanDays(w,-14),metric:'count'}),brule({from:w,metric:'measurement'})]};state.behaviors=[obs];state.log=[{id:'prior',type:'energy_event',date:addPlanDays(w,-1),text:'称重',behaviorIds:['measure'],energy:0},{id:'today',type:'energy_event',date:w,text:'称重',behaviorIds:['measure'],energy:0}]");
+ assert.deepEqual(a.json("blEntries(obs).map(e=>e.day)"),[a.run('addPlanDays(w,-1)')]);
+ assert.equal(a.run("blSet(obs,{sources:['energy_event'],energyNames:['称重']})"),false);
+ assert.doesNotMatch(a.run("energyEventBehaviorMarkup(null,false,day)"),/体重/);
+ assert.match(a.run("energyEventBehaviorMarkup(state.log[0],false,addPlanDays(w,-1))"),/体重/);
+ assert.equal(a.run("behaviorAdd('measure',{day:addPlanDays(w,-1),measurement:68})"),false);
+ a.run("behaviorAssociationReport(obs.id)");assert.match(a.run("el('modal').innerHTML"),/测量值趋势/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/aria-label="行为分析"/);
 });
