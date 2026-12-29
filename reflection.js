@@ -184,9 +184,12 @@ function reportSegments(items,current,fn,extra=''){
 }
 function reportDateText(day){return Number(day.slice(5,7))+'月'+Number(day.slice(8,10))+'日'}
 function reportDateRange(p){return p.from.slice(0,4)===p.to.slice(0,4)?reportDateText(p.from)+' — '+reportDateText(p.to):p.from+' — '+p.to}
+function reportPeriodToolbar(mode,p,action,detail='',legacy=null){
+ const options=reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===mode?'selected':'')+'>'+label+'</option>').join('')+(legacy?'<option value="'+esc(legacy[0])+'" selected disabled>'+esc(legacy[1])+'</option>':'');
+ return '<div class="review-period-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="'+esc(action)+'">'+options+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(p)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div></div>';
+}
 function reportReviewDate(r,metric,tab='overview'){
- const action="periodReview(this.value,'"+metric+"','"+tab+"')";
- return '<div class="review-period-toolbar"><label class="review-period-choice"><select aria-label="统计周期" onchange="'+esc(action)+'">'+reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===r.mode?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(r.p)+'</strong><small>'+r.recordDays+'/'+r.days+' 天有记录</small></div></div>';
+ return reportPeriodToolbar(r.mode,r.p,"periodReview(this.value,'"+metric+"','"+tab+"')",r.recordDays+'/'+r.days+' 天有记录');
 }
 
 /* Effort report only: labelled ring, element disclosure and existing record drill-through. */
@@ -322,7 +325,7 @@ function energyTrendInsightMarkup(rows){
  return '<section class="journal-card atlas-findings"><h3>能量观察</h3><p>'+esc(body)+'</p><p>'+esc(remaining)+'</p>'+(x.over.length?'<small>超支日期：'+esc(x.over.map(reportDateText).join('、'))+'</small>':'')+'<p><small>仅描述账面记录；今日不计入低剩余比较，缺失不视为零，不代表真实疲劳程度。</small></p></section>';
 }
 function energyReportForReview(mode='week',metric='minutes'){const context={mode:reviewPeriods.some(x=>x[0]===mode)?mode:'week',metric:reflectMetrics.some(x=>x[0]===metric)?metric:'minutes'};return recordTraceInvoke(recordTraceRegister(()=>energyReport(7,'drain',context),()=>{energyNavState.context=null;periodReview(context.mode,context.metric,'rhythm')},'返回旅程复盘'))}
-function energyReport(days=7,key='drain',context=null){return rhythmPatternReport(rhythmPeriods.includes(days)?days:7,context)}
+function energyReport(days=7,key='drain',context=null){if(!arguments.length){energyNavState.context=null;return rhythmPatternReport(7,null,'week')}return rhythmPatternReport(rhythmPeriods.includes(days)?days:7,context)}
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
 function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);if(s.lifeTreasureRefs!==undefined)s.lifeTreasureRefs=lifeTreasureClean(s.lifeTreasureRefs);deepReviewMigrate(s);return s}
 function lifeEntries(from=null,to=null){const inScope=day=>from===null||to===null||reflectIn(day,from,to);let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(inScope(e.day)&&typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
@@ -857,17 +860,15 @@ function energyAtlas(mode='week',filter='all',metric='gross',source=metric==='gr
  const call=(m,f,k,s)=>"energyAtlas('"+m+"','"+f+"','"+k+"','"+s+"')",detail=g=>"recordTraceInvoke("+recordTraceRegister(()=>energyAtlasDetail(mode,filter,metric,source,groups.indexOf(g)),()=>energyAtlas(mode,filter,metric,source),'返回个人能量图谱')+")";
  if(metric==='gross'){
   const element=energyNavState.element,root=()=>{energyNavState.element=element;energyAtlas(mode,filter,metric,source)},open=(g,key)=>"recordTraceInvoke("+recordTraceRegister(()=>atlasGrossDetail(mode,filter,source,normalizeTaskName(g.name),key,element),root,'返回个人能量图谱')+")";
-  const tabs=energyAtlasPeriodOptions(mode);
   const directions=[['all','全部'],['recovery','恢复'],['drain','消耗'],['neutral','持平']];
   const controls='<details class="atlas-filter-fold" '+(atlasFiltersOpen?'open ':'')+'ontoggle="atlasRememberFilters(this)"><summary><span>'+esc(atlasSources.find(x=>x[0]===source)[1])+' · '+esc(element==='all'?'全部元素':reflectName(Number(element)))+(filter==='all'?'':' · '+esc(directions.find(x=>x[0]===filter)[1]))+'</span><strong>筛选 ›</strong></summary><div class="atlas-controls"><label class="atlas-source-label">数据来源<select onchange="energyAtlas(\''+mode+'\',\''+filter+'\',\'gross\',this.value)">'+atlasSources.map(([k,n])=>'<option value="'+k+'" '+(source===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+atlasElementSelect()+'</div>'+reportSegments(directions,filter,v=>call(mode,v,metric,source),'report-filters')+'</details>';
   const neutral=groups.filter(g=>g.neutral).map(g=>atlasActivityRow(g,open(g,'neutral'),0,'持平',g.neutral+' 次记录')).join('');
   const cards=(filter==='neutral'?'':atlasGrossRows(groups,filter,open))+((filter==='all'||filter==='neutral')&&neutral?'<details class="journal-card atlas-calibration"><summary><strong>持平活动</strong><span>'+groups.reduce((n,g)=>n+g.neutral,0)+' 次</span></summary>'+neutral+'</details>':'');
-  modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+'<p class="report-date-range">'+reportDateRange(p)+'</p>'+atlasGrossSummary(groups)+controls+'<div class="atlas-reading-list" aria-label="活动能量分布">'+(groups.length?cards:'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>')+'</div><details class="atlas-calibration"><summary><strong>统计口径</strong></summary><p class="muted">同名活动按原始记录合并，分别累计正负 EP，单次记录也计入。明确持平可查看；缺失 EP、状态校准和已结算的重复反馈不计。原始 EP 包含上限溢出，固定值和系统估算不代表真实生理能量。</p></details>'+energyBackMarkup(),'atlas-report-sheet');
+  modal('个人能量图谱',energyAtlasPeriodMenu(mode,p)+patternEnergyTabs('activity')+atlasGrossSummary(groups)+controls+'<div class="atlas-reading-list" aria-label="活动能量分布">'+(groups.length?cards:'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>')+'</div><details class="atlas-calibration"><summary><strong>统计口径</strong></summary><p class="muted">同名活动按原始记录合并，分别累计正负 EP，单次记录也计入。明确持平可查看；缺失 EP、状态校准和已结算的重复反馈不计。原始 EP 包含上限溢出，固定值和系统估算不代表真实生理能量。</p></details>'+energyBackMarkup(),'atlas-report-sheet');
   return;
  }
 
  const info=metric==='gross'?'分别合计正负 EP；同一活动可出现在两个方向，单次记录也会计入累计。':metric==='average'?(source==='subjective'?'按实际主观反馈的恢复、持平、消耗次数观察活动倾向。':'固定值与估算仅用于核对记录，不代表实际感受。'):metric==='total'?'同名活动的正负 EP 相抵后，净恢复或净消耗多少。':'仅按有明确时长的记录折算，时间点事件不计入。';
- const tabs=energyAtlasPeriodOptions(mode);
  const directionTabs=[['all','全部'],['recovery','恢复'],['drain','消耗'],...(metric==='gross'?[]:[['neutral','持平']])];
  const feedbackView=metric==='average'&&source==='subjective';
  const directionLabel=filter==='all'?'':' · '+(directionTabs.find(x=>x[0]===filter)?.[1]||'样本不足');
@@ -894,8 +895,7 @@ function energyAtlas(mode='week',filter='all',metric='gross',source=metric==='gr
   (!feedbackView&&regular&&pendingRows?'<section class="atlas-pending"><h4>仍在观察的活动</h4>'+pendingRows+'</section>':'')+
   atlasActivityInsights(groups,filter,metric,source,detail,p)+
   '<details class="atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">同名活动合并；所有展示均遵循当前来源与元素筛选。明确 0 EP 计入，缺失 EP 不计。能量为原始变化，包含上限溢出。至少有 3 次主观反馈才描述倾向；固定值与系统估算不代表真实感受。</p></details></details>';
- modal('个人能量图谱',patternEnergyTabs('activity')+reportSegments(tabs,mode,v=>call(v,filter,metric,source),'report-periods')+
-  '<p class="report-date-range">'+reportDateRange(p)+'</p>'+controls+
+ modal('个人能量图谱',energyAtlasPeriodMenu(mode,p)+patternEnergyTabs('activity')+controls+
   '<div class="atlas-reading-list" aria-label="活动能量分布">'+(feedbackView?'<p class="muted">按主观反馈的恢复、持平与消耗次数归类，至少3次才描述倾向；单一方向达到75%为主导，其余为变化不定。不预测未来。</p>'+(feedbackCards||'<p class="muted">当前周期与筛选下暂无活动能量记录。</p>'):cards)+'</div>'+more+
   energyBackMarkup(),'atlas-report-sheet');
 }
@@ -1507,15 +1507,11 @@ function deepReviewTask(form){
 
 /* Read-only rhythm and focus reports: shared segmented controls, flat sections. */
 const energyNavState={activity:['week','all','gross','all'],element:'all',rhythm:30,innerDays:90,mode:'week',tab:'activity',context:null};
-// All atlas tabs share the same period order; external/legacy periods remain selectable.
-const energyAtlasCommonPeriods=['week','lastweek','7days','14days','30days','alltime'];
-const energyAtlasPeriodOrder=['week','lastweek','month','lastmonth','7days','14days','30days','60days','90days','alltime'];
-function energyAtlasPeriodOptions(mode){
- const keys=energyNavState.context?reviewPeriods.map(x=>x[0]):energyAtlasCommonPeriods;
- const selected=new Set([...keys,mode]);
- // Older standalone season reports retain their longer ranges when opened with one.
- if(!energyNavState.context&&['60days','90days'].includes(mode)){selected.add('60days');selected.add('90days')}
- return energyAtlasPeriodOrder.filter(key=>selected.has(key)).map(key=>atlasPeriods.find(x=>x[0]===key));
+// Personal atlas shares the four natural periods with journey review.
+function energyAtlasPeriodMenu(mode,p){
+ // An older explicit invoker can retain its date bounds until the user chooses a natural period.
+ const legacy=reviewPeriods.some(x=>x[0]===mode)?null:atlasPeriods.find(x=>x[0]===mode);
+ return reportPeriodToolbar(mode,p,'energySelectPeriod(this.value)','',legacy);
 }
 function energyBackMarkup(){const c=energyNavState.context;return c?'<button class="ghost full" onclick="energyBackToReview()" data-return-review="'+c.mode+'">返回旅程复盘 ›</button>':''}
 function energyBackToReview(){const c=energyNavState.context;if(!c)return;if(recordTraceActive())return closeModal();energyNavState.context=null;periodReview(c.mode,c.metric,'rhythm')}
@@ -1633,8 +1629,7 @@ function innerRhythmReport(days=90,standalone=false,mode=null){
  const labels=['平均起始','平均记录剩余','平均活动消耗','平均活动恢复'],metrics=['initial','end','drain','recovery'],counts=['initialCount','endCount','activityCount','activityCount'];
  const groups=r.groups.map(g=>({...g,label:['冬','春','夏','秋'][g.i],color:seasonInfo[g.i][3]}));
  const ordered=[1,2,3,0].map(i=>groups[i]);
- const choices=standalone?[30,60,90].map(n=>[String(n),'近'+n+'天']):energyAtlasPeriodOptions(mode);
- const head=(standalone?'':patternEnergyTabs('season'))+reportSegments(choices,standalone?String(r.days):mode,v=>standalone?'innerRhythmReport('+v+',true)':"energySelectPeriod('"+v+"')",'report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>';
+ const head=standalone?reportSegments([30,60,90].map(n=>[String(n),'近'+n+'天']),String(r.days),v=>'innerRhythmReport('+v+',true)','report-periods')+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>':energyAtlasPeriodMenu(mode,r.p)+patternEnergyTabs('season');
  const chart=innerRhythmChart(ordered),flow=innerRhythmChart(ordered,true);
  const ongoing=ordered.find(g=>g.i===0)?.ongoing||0,ongoingNote=ongoing?'<p class="muted">本次经期进行中：'+ongoing+' 天暂归冬季，确认结束后自动更新。</p>':'';
  const details=ordered.map(g=>{
@@ -1681,9 +1676,7 @@ function rhythmPatternReport(days=30,context=null,mode=null,ledgerLimit=60){
  if(!mode){energyNavState.context=context;mode=context?context.mode:(rhythmPeriods.includes(days)?days:30)+'days'}
  energyNavState.mode=mode;
  const r=patternRhythm(days,date(),atlasPeriod(mode),false);if(rhythmPeriods.includes(r.days))energyNavState.rhythm=r.days;
- const choices=energyAtlasPeriodOptions(mode);
- const periods=reportSegments(choices,mode,v=>!energyNavState.context&&/^(7|14|30)days$/.test(v)?'rhythmPatternReport('+Number(v.slice(0,-4))+')':"energySelectPeriod('"+v+"')",'report-periods');
- const head=patternEnergyTabs('rhythm')+periods+'<p class="report-date-range">'+reportDateRange(r.p)+'</p>'+energyTrendInsightMarkup(r.rows);
+ const head=energyAtlasPeriodMenu(mode,r.p)+patternEnergyTabs('rhythm')+energyTrendInsightMarkup(r.rows);
  const rows=r.rows.map(({day,initialValue,endValue})=>({day,label:Number(day.slice(5,7))+'/'+Number(day.slice(8)),weekday:rhythmWeekdayNames[new Date(day+'T12:00:00').getDay()],initial:initialValue,end:endValue,initialCount:Number(initialValue!==null),endCount:Number(endValue!==null)}));
  const grouped=rhythmDisplayGroups(r),displayRows=grouped?.rows||rows,title=grouped?.label||'逐日能量节律';
  const rhythm=r.count?patternRhythmChart(displayRows,false,title,!!grouped)+rhythmDetailsTable(displayRows,!grouped,grouped?'周期':'星期')+(grouped?'<small>长周期自动汇总，保留完整日期范围；每组均值仅使用有效记录。</small>':''):'<p class="muted">这个周期暂无可用的能量记录。</p>';
