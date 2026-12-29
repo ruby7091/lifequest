@@ -7661,3 +7661,20 @@ test('default atlas shows weekly gross recovery and drain, traces records and re
  a.run("energyTabOpen('season');energyTabOpen('activity')");assert.equal(a.run('energyNavState.mode'),'week');assert.deepEqual(a.json('state'),before);
  a.run("state.log[0].energy=6;energyAtlas()");assert.match(a.run("el('modal').innerHTML"),/累计恢复[\s\S]*?\+10 EP/);
 });
+
+test('energy atlas shares ordered periods and preserves selected week across all tabs',()=>{
+ const a=app();a.run("state.log=[];state.behaviors=[];energyAtlas()");
+ const before=a.json('state'),expected=['本周','上周','近7天','近14天','近30天','全部'];
+ const labels=()=>{const h=a.run("el('modal').innerHTML"),section=h.match(/<div class="report-segments report-periods"[^>]*>([\s\S]*?)<\/div>/)[1];return [...section.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(m=>m[1])};
+ for(const mode of ['week','lastweek','7days','14days','30days','alltime']){
+  a.run("energySelectPeriod('"+mode+"')");
+  for(const tab of ['activity','rhythm','season']){
+   a.run("energyTabOpen('"+tab+"')");assert.deepEqual(labels(),expected);
+   assert.equal(a.run('energyNavState.mode'),mode);
+   const h=a.run("el('modal').innerHTML");assert.match(h,new RegExp('aria-pressed="true"[^>]*>'+expected[['week','lastweek','7days','14days','30days','alltime'].indexOf(mode)]+'<'));
+   assert.ok(h.includes(a.run("reportDateRange(atlasPeriod('"+mode+"'))")));
+  }
+ }
+ a.run("innerRhythmReport(90,true)");assert.deepEqual(labels(),['近30天','近60天','近90天']);
+ assert.deepEqual(a.json('state'),before);
+});
