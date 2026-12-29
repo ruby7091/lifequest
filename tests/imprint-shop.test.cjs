@@ -155,3 +155,21 @@ test('toast repositions above lower actions in ordinary, focus and open modal co
  assert.match(css,/#modal:not\(:empty\) ~ #toast \.toast\{top:calc\(18px \+ env\(safe-area-inset-top\)\);bottom:auto\}/);
  assert.match(css,/\.toast\{pointer-events:none\}/);assert.match(css,/\.toast \.task-delete-undo\{pointer-events:auto\}/);
 });
+
+test('update check uses inline progress instead of leaving a toast that jumps when the new-version dialog opens',async()=>{
+ const a=app();a.run("switchPage('profile');profileSetTab('settings');profileExpanded.add('updates');render();el('toast').innerHTML='';var resolveUpdate;fetchAppVersion=()=>new Promise(resolve=>{resolveUpdate=resolve})");
+ const before=a.json('state'),pending=a.run('checkForUpdate()');
+ assert.equal(a.run('updateBusy'),'check');assert.match(a.run("el('main').innerHTML"),/disabled aria-busy="true" onclick="checkForUpdate\(\)">检查中…/);
+ assert.equal(a.run("el('toast').innerHTML"),'');
+ await a.run('checkForUpdate()'); // duplicate clicks are ignored
+ a.run("resolveUpdate('99.0.0')");await pending;
+ assert.equal(a.run('updateBusy'),false);assert.match(a.run("el('modal').innerHTML"),/发现新版本/);assert.equal(a.run("el('toast').innerHTML"),'');
+ assert.match(a.run("el('main').innerHTML"),/onclick="checkForUpdate\(\)">检查更新/);
+ assert.deepEqual(a.json('state'),before);
+});
+test('checking current version and failed checks retain their outcome toast and clear the button busy state',async()=>{
+ const a=app();a.run("switchPage('profile');profileSetTab('settings');fetchAppVersion=async()=>APP_VERSION");
+ await a.run('checkForUpdate()');assert.match(a.run("el('toast').innerHTML"),/已是最新版本/);assert.equal(a.run('updateBusy'),false);
+ a.run("fetchAppVersion=async()=>{throw Error('offline')}");await a.run('checkForUpdate()');assert.match(a.run("el('toast').innerHTML"),/暂时无法检查更新/);assert.equal(a.run('updateBusy'),false);
+ a.run("updateBusy='apply'");assert.match(a.run("profileView('settings')"),/disabled aria-busy="true" onclick="checkForUpdate\(\)">更新中…/);
+});
