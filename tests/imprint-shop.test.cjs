@@ -173,3 +173,20 @@ test('checking current version and failed checks retain their outcome toast and 
  a.run("fetchAppVersion=async()=>{throw Error('offline')}");await a.run('checkForUpdate()');assert.match(a.run("el('toast').innerHTML"),/暂时无法检查更新/);assert.equal(a.run('updateBusy'),false);
  a.run("updateBusy='apply'");assert.match(a.run("profileView('settings')"),/disabled aria-busy="true" onclick="checkForUpdate\(\)">更新中…/);
 });
+
+test('rechecking clears only the previous update outcome before the new-version dialog',async()=>{
+ const a=app();a.run("switchPage('profile');profileSetTab('settings');fetchAppVersion=async()=>APP_VERSION");
+ await a.run('checkForUpdate()');assert.match(a.run("el('toast').innerHTML"),/已是最新版本/);
+ a.run("var nextVersion;fetchAppVersion=()=>new Promise(resolve=>{nextVersion=resolve})");
+ const pending=a.run('checkForUpdate()');assert.equal(a.run("el('toast').innerHTML"),'');
+ a.run("nextVersion('99.0.0')");await pending;
+ assert.match(a.run("el('modal').innerHTML"),/发现新版本/);assert.equal(a.run("el('toast').innerHTML"),'');
+});
+test('rechecking does not dismiss a newer unrelated toast or undo action',async()=>{
+ const a=app();a.run("switchPage('profile');profileSetTab('settings');fetchAppVersion=async()=>APP_VERSION");
+ await a.run('checkForUpdate()');
+ a.run("toast('已删除任务','abc123');var nextVersion;fetchAppVersion=()=>new Promise(resolve=>{nextVersion=resolve})");
+ const pending=a.run('checkForUpdate()');assert.match(a.run("el('toast').innerHTML"),/撤销/);
+ a.run("nextVersion('99.0.0')");await pending;
+ assert.match(a.run("el('modal').innerHTML"),/发现新版本/);assert.match(a.run("el('toast').innerHTML"),/撤销/);
+});
