@@ -7715,3 +7715,13 @@ test('life portrait groups treasured notes by date, shows compact entry tiles an
  assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-year-months\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(css,/\.life-portrait-tiles\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
+
+test('life journal matches portrait date groups across years while retaining notes and controls',()=>{
+ const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.lifeNotes=[{id:'a',day:'2026-12-18',title:'吃饭',note:'第一条',tags:[],cat:null},{id:'b',day:'2026-12-18',title:'散步',note:'第二条',tags:[],cat:null},{id:'c',day:'2025-12-18',title:'往年',note:'第三条',tags:[],cat:null}];lifeTreasureSet({type:'personal',id:'a',parent:''},true)");
+ const before=a.json('state');a.run("lifeJournal('all')");const h=a.run("el('modal').innerHTML");
+ assert.deepEqual([...h.matchAll(/data-memory-day="([^"]+)"/g)].map(m=>m[1]),['2026-12-18','2025-12-18']);
+ assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-year"/g)||[]).length,2);
+ assert.match(h,/2026年<\/h3>/);assert.match(h,/2025年<\/h3>/);assert.match(h,/第一条/);assert.match(h,/第二条/);assert.match(h,/第三条/);
+ assert.equal((h.match(/data-life-treasure=/g)||[]).length,3);assert.match(h,/aria-pressed="true" aria-label="取消珍藏"/);assert.match(h,/编辑随笔/);assert.deepEqual(a.json('state'),before);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-groups \.life-memory-day-card>\.journal-card\.life-note-compact\{border:0/);assert.match(css,/\.life-portrait-sheet \.life-memory-row \.life-treasure-button\[aria-pressed="true"\] svg\{fill:color-mix/);
+});
