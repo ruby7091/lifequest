@@ -7059,9 +7059,10 @@ test('legacy habit migration preserves previously credited history without grant
 
 test('restored seasonal swatches and original phase colors preserve theme keys and summer rose',()=>{
  const a=app(),actual=a.json("['winter','spring','summer','autumn'].map(k=>themeChoices.find(t=>t[0]===k).slice(1,6))");
- assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#54718a','#f0f4f7','#dfe8ef'],['春日新芽','#5c7948','#f4f7ee','#e5edd8'],['盛夏玫瑰','#d64354','#fff8f8','#fbe1e5'],['金秋银杏','#deba68','#f8f3eb','#efe3d3']]);
+ assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#54718a','#f0f4f7','#dfe8ef'],['春日新芽','#5c7948','#f4f7ee','#e5edd8'],['盛夏玫瑰','#d64354','#fff8f8','#fbe1e5'],['金秋银杏','#92633f','#f8f3eb','#efe3d3']]);
  assert.deepEqual(a.json("seasonInfo.map(s=>s[3])"),['#849cae','#7e9d73','#d64354','#b78060']);
  assert.deepEqual(a.json("themeChoices.map(t=>t[1].split('（')[0])"),['暖瓷米白','常青松绿','冬日雾蓝','春日新芽','盛夏玫瑰','金秋银杏']);
+ a.run('themeSettingsForm()');assert.match(a.run("el('modal').innerHTML"),/background:#deba68/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const k of ['winter','spring','summer','autumn']){
   const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(k)+")"),rule=css.split(':root[data-theme="'+k+'"]{--bg:')[1].split('}')[0];
