@@ -61,3 +61,63 @@ test('cumulative journey reached during linked focus accepts completion without 
  const a=setup('cumulative');a.run("p.unit='分钟';p.total=20;recordManualFocus({subject:'task:work',minutes:20,cat:4,reward:false})");assert.equal(a.run('jdone(p)'),20);assert.equal(a.run('journeyCompletionLinkDefault(state.tasks[0])'),'read');
  assert.equal(a.run("complete('work',{minutes:30,energy:0})"),true);assert.equal(a.run('jdone(p)'),30);assert.equal(a.run("state.log.find(l=>l.type==='task').linkedJourneyId"),'read');
 });
+
+test('linked focus and matching energy interval share one investment across review, detail and journey',()=>{
+ const a=setup('cumulative');a.run("var at=h=>+new Date(y+'T'+h+':00');state.log=[{id:'f',type:'focus',taskId:'work',taskJourneyId:'read',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),coins:3,xp:4,energy:-1,focusMood:'心流',focusTitle:'阅读',cat:4},{id:'e',type:'energy_event',date:y,text:' 阅读 ',cat:4,energy:2,energyStartedAt:at('09:00'),time:at('09:30'),linkedJourneyId:'read',linkedJourneyMode:'minute'}]");
+ const before=a.json('state');
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),30);
+ assert.equal(a.run('reflectElements(y,y).totalXP'),4);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ assert.equal(a.run('jdone(p)'),30);
+ const rows=a.json("recordTraceInvestmentRows(y,y,'minutes')");
+ assert.equal(rows.find(r=>r.source==='focus').amount,30);
+ assert.equal(rows.find(r=>r.source==='energy_event').amount,0);
+ assert.equal(rows.find(r=>r.source==='energy_event').rawMinutes,30);
+ assert.equal(rows.find(r=>r.source==='energy_event').ref.id,'e');
+ assert.deepEqual(a.json('state'),before);
+ // Partial overlap: 20 mins duplicate + 10 independent, across both reports.
+ a.run("state.log[1].energyStartedAt=at('09:10');state.log[1].time=at('09:40')");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),40);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),40);
+ assert.equal(a.run('jdone(p)'),40);
+ a.run('state.log.reverse()');
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),40);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),40);
+ // Completion owns its linked focus, not a third copy of those minutes.
+ a.run("state.log.push({id:'t',type:'task',taskId:'work',linkedJourneyId:'read',linkedJourneyMode:'minute',date:y,minutes:30,actualPlacement:{start:at('09:00'),end:at('09:30'),kind:'actual'},text:'阅读',cat:4})");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),40);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),40);
+});
+test('different activities, distinct same-name tasks and ambiguous events are not silently merged',()=>{
+ const a=setup();a.run("var at=h=>+new Date(y+'T'+h+':00'),f={id:'f',type:'focus',taskId:'work',taskJourneyId:'read',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusTitle:'阅读',cat:4},e={id:'e',type:'energy_event',date:y,text:'听英语',cat:4,energyStartedAt:at('09:00'),time:at('09:30'),linkedJourneyId:'read',linkedJourneyMode:'minute'};state.log=[f,e]");
+ const check=n=>{assert.equal(a.run('reflectElements(y,y).totalMinutes'),n);assert.equal(a.run('journeyDailyMinutes(p,y)'),n)};
+ check(60);a.run("e.text='阅读';e.cat=3");check(60);
+ a.run("e.cat=4;state.log.push({...f,id:'f2',taskId:'other'})");check(90);
+ a.run("e.energyFeedbackOnly=true");check(60);
+ a.run("state.log=[f,{...e,energyFeedbackOnly:false}];f.sessionHadPause=true");check(60);
+ a.run("f.sessionHadPause=false;state.log[1].energyStartedAt=at('10:00');state.log[1].time=at('10:30')");check(60);
+});
+test('journey energy dedup is scoped to its credited sources and leaves explicit quantity intact',()=>{
+ const a=setup('complete');a.run("var at=h=>+new Date(y+'T'+h+':00');p.unit='页';p.total=100;state.log=[{id:'f',type:'focus',taskId:'work',taskJourneyId:'read',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusTitle:'阅读',cat:4},{id:'e',type:'energy_event',date:y,text:'阅读',cat:4,energyStartedAt:at('09:00'),time:at('09:30'),linkedJourneyId:'read',linkedJourneyMode:'quantity',linkedJourneyQuantity:5}]");
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ assert.equal(a.run('jdone(p)'),5);
+ a.run("state.log[0].taskJourneyId='other'");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),30);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ assert.equal(a.run('jdone(p)'),5);
+ a.run("state.log[0].taskId='';state.log[0].journeyId='read';p.records=[{id:'own',focusId:'f',day:y,minutes:30,quantity:2}]");
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ assert.equal(a.run('jdone(p)'),7);
+});
+
+test('same-name free focus and repeated energy events deduplicate, independent completed task identities do not',()=>{
+ const a=setup();a.run("var at=h=>+new Date(y+'T'+h+':00'),f={id:'f',type:'focus',journeyId:'read',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusTitle:'阅读',cat:4},e={id:'e',type:'energy_event',date:y,text:'阅读',cat:4,energyStartedAt:at('09:00'),time:at('09:30'),linkedJourneyId:'read',linkedJourneyMode:'minute'};state.log=[f,e,{...e,id:'e2'}];p.records=[{id:'own',focusId:'f',day:y,minutes:30,quantity:0}]");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),30);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ a.run("state.log=state.log.filter(l=>l.type==='energy_event');p.records=[]");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),30);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),30);
+ a.run("var t={id:'t',type:'task',taskId:'one',linkedJourneyId:'read',linkedJourneyMode:'minute',date:y,minutes:30,actualPlacement:{start:at('09:00'),end:at('09:30'),kind:'actual'},text:'阅读',cat:4};state.log=[t,{...t,id:'t2',taskId:'two'}]");
+ assert.equal(a.run('reflectElements(y,y).totalMinutes'),60);
+ assert.equal(a.run('journeyDailyMinutes(p,y)'),60);
+});

@@ -99,6 +99,25 @@ function journeyTaskFocusAttribution(logs){
  }
  return {focus,rest};
 }
+// Scope the shared report attribution to this journey. Do not suppress an event
+// using a same-name activity credited to another journey, or an uncertain interval.
+function journeyEnergyCredits(p,eligible,logs,attribution,own){
+ const events=eligible.filter(l=>l.type==='energy_event');
+ if(!events.length)return new Map();
+ const direct=new Map(own.filter(r=>r.focusId).map(r=>[r.focusId,r]));
+ const base=eligible.filter(l=>l.type==='task'||l.type==='focus');
+ const group=l=>l.taskId+':'+l.date;
+ const foreign=new Set(logs.filter(l=>l.taskId&&((l.type==='task'&&l.linkedJourneyId!==p.id)||(l.type==='focus'&&l.taskJourneyId!==p.id))).map(group));
+ const scoped=base.filter(l=>{
+  if(!l.taskId||!foreign.has(group(l)))return true;
+  // If ownership is split between journeys, use only fully credited intervals.
+  const credited=l.type==='task'?attribution.rest.get(l):attribution.focus.get(l);
+  return credited===undefined||credited===l.minutes;
+ });
+ for(const l of logs)if(l.type==='focus'&&direct.get(l.id)?.day===l.date&&direct.get(l.id)?.minutes===l.minutes&&!scoped.includes(l))scoped.push(l);
+ const days=events.map(l=>l.date).sort(),rows=reflectActivityRows(days[0],days.at(-1),false,false,null,[...scoped,...events]).rows;
+ return new Map(rows.filter(r=>r.source==='energy_event').map(r=>[r.sortId,r.minutes]));
+}
 function journeyRecords(p,logs=state?.log||[]){
  if(!Array.isArray(logs))logs=state?.log||[];
  const own=journeyTimeGoal(p)?(p.records||[]).map(r=>({...r,quantity:journeyTimeQuantity(p,r.minutes)})):(p.records||[]),seen=new Set(),rows=[];
@@ -109,10 +128,12 @@ function journeyRecords(p,logs=state?.log||[]){
   if(e.linkedJourneyId===p.id&&jid(e.id))linked.push({...e,id:'behavior:'+b.id+':'+e.id,sourceId:e.id,behaviorId:b.id,type:'behavior',date:e.day});
  }
  const today=date(),eligible=linked.filter(l=>validPlanDay(l.date)&&l.date>=p.start&&l.date<=today).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||0)-(b.time||0)||a.id.localeCompare(b.id));
+ const energyCredits=journeyEnergyCredits(p,eligible,logs,attribution,own);
  for(const l of eligible){if(seen.has(l.id))continue;seen.add(l.id);let minutes=l.type==='energy_event'?energyEventDuration(l)||0:Math.max(0,Number(l.minutes)||0);if(l.type==='task'&&!minutes&&l.taskId)minutes=logs.filter(f=>f.type==='focus'&&f.taskId===l.taskId&&f.date===l.date).reduce((sum,f)=>sum+Math.max(0,Number(f.minutes)||0),0);
  if(l.type==='energy_event'&&!minutes)continue;
- const originalMinutes=minutes;if(l.type==='task'&&attribution.rest.has(l))minutes=attribution.rest.get(l);if(l.type==='focus')minutes=attribution.focus.get(l)||0;
- const q=l.type==='focus'?0:l.linkedJourneyMode==='minute'?originalMinutes:l.linkedJourneyMode==='hour'?originalMinutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
+ const originalMinutes=minutes;if(l.type==='task'&&attribution.rest.has(l))minutes=attribution.rest.get(l);if(l.type==='focus')minutes=attribution.focus.get(l)||0;if(l.type==='energy_event'&&energyCredits.has(l.id))minutes=energyCredits.get(l.id);
+ const quantityMinutes=l.type==='energy_event'?minutes:originalMinutes;
+ const q=l.type==='focus'?0:l.linkedJourneyMode==='minute'?quantityMinutes:l.linkedJourneyMode==='hour'?quantityMinutes/60:Math.max(0,Number(l.linkedJourneyQuantity)||0);
  const quantity=journeyTimeGoal(p)?journeyTimeQuantity(p,minutes):Math.min(remaining,l.linkedJourneyMode==='hour'?q:jround(q));remaining=Math.max(0,remaining-quantity);if(!minutes&&!quantity)continue;
  rows.push({id:l.id,sourceId:l.type==='behavior'?l.sourceId:l.id,sourceType:l.type,day:l.date,minutes,quantity,note:l.type==='energy_event'?energyEventNote(l.energyNote):l.note||'',focusId:l.type==='focus'?l.id:'',energy:l.energy,rewarded:false,activityType:l.activityType||'',...(l.type==='behavior'?{behaviorId:l.behaviorId}:{})});
  }return own.concat(rows)

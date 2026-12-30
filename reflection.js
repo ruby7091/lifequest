@@ -116,8 +116,11 @@ function reflectInvestmentRange(l){
  if(!p||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end> Date.now()||date(p.start)!==l.date||date(p.end-1)!==l.date||Math.floor(p.end/60000)-Math.floor(p.start/60000)!==l.minutes)return null;
  return [Math.floor(p.start/60000),Math.floor(p.end/60000)];
 }
-function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTaskIds=null){
- let logs=state.log.filter(l=>reflectIn(l.date,from,to)&&(!onlyTaskIds||onlyTaskIds.has(l.taskId)&&['task','focus'].includes(l.type))),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
+// Keep task identity distinct from the normalized name used to match an energy event.
+function reflectActivityIdentity(row){return JSON.stringify([row.cat,row.taskId?'task':'name',row.taskId||row.activityKey])}
+function reflectActivityNameKey(row){return JSON.stringify([row.cat,row.activityKey])}
+function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTaskIds=null,scopedLogs=null){
+ let logs=(scopedLogs||state.log).filter(l=>reflectIn(l.date,from,to)&&(!onlyTaskIds||onlyTaskIds.has(l.taskId)&&['task','focus'].includes(l.type))),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  // Only exact, independently recorded intervals can establish separate investment.
  const timedTaskRows=new Map(),timedTaskKeys=new Set(),linkedTimedFocus=new Map(),visibleLinkedFocus=new Set();
  for(const l of focus)if(l.taskId){let key=l.taskId+':'+l.date;if(!byTask.has(key))byTask.set(key,[]);byTask.get(key).push(l)}
@@ -145,8 +148,8 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTa
   const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',taskId:l.taskId||'',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})};
   const key=l.taskId?l.taskId+':'+l.date:'';if(range&&timedTaskKeys.has(key))linkedTimedFocus.set(row,key);rows.push(row);
  }
- if(!onlyTaskIds)for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeRefs?{ref:recordTraceRef('journey',r.id,p.id)}:{}),...(includeNames?{name:p.name||'长期旅程'}:{})})}
- if(!onlyTaskIds)for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeRefs?{ref:recordTraceRef('behavior',e.id,b.id)}:{}),...(includeNames?{name:b.name||'行为记录'}:{})})}
+ if(!onlyTaskIds&&!scopedLogs)for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeRefs?{ref:recordTraceRef('journey',r.id,p.id)}:{}),...(includeNames?{name:p.name||'长期旅程'}:{})})}
+ if(!onlyTaskIds&&!scopedLogs)for(const b of state.behaviors||[])for(const e of b.entries||[]){if(!reflectIn(e.day,from,to))continue;let mins=reflectMinutes(e.minutes);if(!mins)missing++;rows.push({cat:reflectCat(b.cat),day:e.day,minutes:mins,source:'activity',...(includeRefs?{ref:recordTraceRef('behavior',e.id,b.id)}:{}),...(includeNames?{name:b.name||'行为记录'}:{})})}
  // Feedback-only events and points do not represent independent investment.
  const baseByDay=new Map(),eventsByDay=new Map();
  for(const row of rows)if(row.range){row.rawMinutes=row.minutes;row.minutes=0;const list=baseByDay.get(row.day)||[];list.push(row);baseByDay.set(row.day,list)}
@@ -166,10 +169,22 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTa
    const actual=base.filter(covers),taskKeys=new Set(actual.filter(row=>timedTaskRows.has(row)).map(row=>timedTaskRows.get(row)));
    // Within an exact overlap, the settled task owns the minute; linked focus owns
    // only its remaining time. Other independent overlaps keep the original policy.
-   const matches=[...actual.filter(row=>!linkedTimedFocus.has(row)||!taskKeys.has(linkedTimedFocus.get(row))),...events.filter(covers)];
-   for(const row of matches)if(linkedTimedFocus.has(row))visibleLinkedFocus.add(row);if(!matches.length)continue;
-   const counted=new Set();
-   for(const row of matches){const key=row.cat+':'+(row.taskId&&row.source==='focus'?'task:'+row.taskId:row.activityKey);if(counted.has(key))continue;counted.add(key);row.minutes+=m}
+   const matches=actual.filter(row=>!linkedTimedFocus.has(row)||!taskKeys.has(linkedTimedFocus.get(row)));
+   const counted=new Set(),byName=new Map();
+   for(const row of matches){
+    if(linkedTimedFocus.has(row))visibleLinkedFocus.add(row);
+    const identity=reflectActivityIdentity(row),name=reflectActivityNameKey(row),ids=byName.get(name)||new Set();
+    ids.add(identity);byName.set(name,ids);
+    if(counted.has(identity))continue;counted.add(identity);row.minutes+=m;
+   }
+   // An event has no task ID. Suppress a matching slice only when exactly one
+   // existing activity identity can own it; distinct same-name tasks remain independent.
+   const countedEvents=new Set();
+   for(const row of events.filter(covers)){
+    const name=reflectActivityNameKey(row);
+    if(byName.get(name)?.size===1||countedEvents.has(name))continue;
+    countedEvents.add(name);row.minutes+=m;
+   }
   }
  }
  return {rows:rows.filter(row=>!linkedTimedFocus.has(row)||visibleLinkedFocus.has(row)),missing,logs}
@@ -1151,7 +1166,7 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  }else{
  body=deepReviewPanel(r)+deepReviewMonthlyMarkup(r)+'<button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>';
  }
- const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。同名同元素重叠时段合并，不同活动各自计入投入，合计可能包含重叠时间；标记为仅补充能量反馈的事件不重复累计投入、旅程或行为。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
+ const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。同名同元素且能唯一匹配的重叠时段合并，不能唯一匹配时保留，不同活动各自计入投入，合计可能包含重叠时间；标记为仅补充能量反馈的事件不重复累计投入、旅程或行为。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
  modal('旅程复盘',reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+body+ (tab==='review'?'':notes),'review-report-sheet');
  if(tab==='review')deepReviewBind();if(tab==='effort'&&metric==='minutes')vitalityBind(r.mode,metric);
 }
