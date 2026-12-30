@@ -75,7 +75,7 @@ function recordTraceRowsMarkup(rows,back){
 function recordTraceRows(title,rows,back){
  modal(title,recordTraceRowsMarkup(rows,back),'journal-sheet');
 }
-function recordTraceLogRef(l){return ['behavior_activity','behavior'].includes(l.type)?recordTraceRef('behavior',l.behaviorEntryId,l.behaviorId):recordTraceRef(l.type,l.id)}
+function recordTraceLogRef(l){if(l.type==='investment_xp')return l.investmentKind==='energy'?recordTraceRef('energy_event',l.investmentSource):recordTraceRef('journey',l.investmentSource,l.investmentParent);return ['behavior_activity','behavior'].includes(l.type)?recordTraceRef('behavior',l.behaviorEntryId,l.behaviorId):recordTraceRef(l.type,l.id)}
 function reviewInvestmentProjectFields(taskId){
  if(!taskId)return {};
  const p=(state.tasks||[]).find(t=>Array.isArray(t.subtaskIds)&&t.subtaskIds.includes(taskId));
@@ -84,7 +84,7 @@ function reviewInvestmentProjectFields(taskId){
 function recordTraceInvestmentRows(from,to,metric,activityRows=null){
  if(metric==='xp')return state.log.filter(l=>reflectIn(l.date,from,to)&&Number.isFinite(l.xp)&&l.xp>0).map(l=>{
   const ref=recordTraceLogRef(l);
-  const name=l.type==='focus'?focusRecordTitle(l):l.text;
+  const name=l.type==='focus'?focusRecordTitle(l):l.type==='investment_xp'?String(l.text||'').replace(/^投入经验 · /,''):l.text;
   return {day:l.date,cat:reflectCat(l.cat),name,...reviewInvestmentProjectFields(['task','focus'].includes(l.type)?l.taskId:''),label:l.type==='behavior_week'?'行为周结算':reviewSampleKind(l),amount:l.xp,value:jf(l.xp)+' XP',ref:recordTraceExists(ref)?ref:recordTraceRef('xp',l.id)};
  });
  const tasks=metric==='tasks',labels={task:'任务',focus:'专注',journey:'长期旅程',activity:'行为',energy_event:'能量事件'};
@@ -184,10 +184,119 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTa
     const name=reflectActivityNameKey(row);
     if(byName.get(name)?.size===1||countedEvents.has(name))continue;
     countedEvents.add(name);row.minutes+=m;
+    if((byName.get(name)?.size||0)>1)row.ambiguousMinutes=(row.ambiguousMinutes||0)+m;
    }
   }
  }
  return {rows:rows.filter(row=>!linkedTimedFocus.has(row)||visibleLinkedFocus.has(row)),missing,logs}
+}
+/* Confirmed, XP-only investment receipts. The original sources and reward amounts stay intact. */
+function investmentXpSourceKey(kind,id,parent=''){return kind==='energy'?'ixpe'+id:'ixpj'+parent.length.toString(36).padStart(3,'0')+parent+id}
+function investmentXpRate(name,cat,type){const k=rewardType({name,cat,rewardType:type,rewardMode:'auto'}),r=state.rewardSettings;return Math.round(1000*k[3]*r.globalXp*r.xp[cat])}
+function investmentXpTotals(rows){const totals=Array(7).fill(0);for(const l of rows)totals[l.cat]+=l.xp;return totals}
+function investmentXpValid(s){
+ if(s.investmentXPEnabled!==undefined&&typeof s.investmentXPEnabled!=='boolean')return false;
+ const rows=s.log.filter(l=>l.type==='investment_xp'),keys=new Set();
+ if(rows.length&&!s.investmentXPEnabled)return false;
+ for(const l of rows){
+  if(!['energy','journey'].includes(l.investmentKind)||!jid(l.investmentSource)||l.investmentKind==='journey'&&!jid(l.investmentParent)||l.id!==investmentXpSourceKey(l.investmentKind,l.investmentSource,l.investmentParent||'')||keys.has(l.id)||!Number.isInteger(l.cat)||l.cat<0||l.cat>6||l.coins!==0||!Number.isSafeInteger(l.xp)||l.xp<0||!Number.isInteger(l.investmentRate)||l.investmentRate<0||l.investmentRate>27000||!Number.isFinite(l.investmentMinutes)||l.investmentMinutes<0||l.investmentMinutes>1440||l.xp!==Math.round(l.investmentMinutes*l.investmentRate/1000)||Object.hasOwn(l,'energy')||Object.hasOwn(l,'minutes'))return false;
+  keys.add(l.id);
+ }
+ const totals=investmentXpTotals(rows);return totals.every((x,i)=>Number.isSafeInteger(x)&&x<=s.attr[i])&&Number.isSafeInteger(totals.reduce((a,b)=>a+b,0))&&totals.reduce((a,b)=>a+b,0)<=s.xp;
+}
+function investmentXpPlan(){
+ const raw=state.log.filter(l=>l.type!=='investment_xp'),old=state.log.filter(l=>l.type==='investment_xp'),previous=new Map(old.map(l=>[l.id,l])),taken=new Set(raw.map(l=>l.id)),today=date(),manual=[],candidates=[],byDay=new Map(),manualByDay=new Map(),days=[];
+ const add=(map,day,value)=>{const list=map.get(day)||[];list.push(value);map.set(day,list)};
+ for(const l of raw)if(['task','focus','energy_event'].includes(l.type)&&reflectIn(l.date,'0001-01-01',today)){add(byDay,l.date,l);days.push(l.date)}
+ for(const p of state.journeys||[])for(const r of p.records||[])if(!r.focusId&&reflectIn(r.day,'0001-01-01',today)&&reflectMinutes(r.minutes)){const v={p,r};manual.push(v);add(manualByDay,r.day,v);days.push(r.day)}
+ if(!days.length)return {raw,receipts:[],totals:Array(7).fill(0),oldTotals:investmentXpTotals(old),skipped:0};
+ days.sort();
+ const rows=reflectActivityRows(days[0],days.at(-1),true,true).rows,events=new Map(rows.filter(r=>r.source==='energy_event').map(r=>[r.sortId,r])),baseRows=rows.filter(r=>['task','focus'].includes(r.source)),visibleIds=new Set(baseRows.map(r=>r.sortId)),uncertain=new Map();
+ for(const r of rows)if(['task','focus'].includes(r.source)&&!r.range&&(r.minutes>0||r.source==='task'))add(uncertain,r.day,r);
+ const same=(name,cat,l)=>reflectCat(l.cat)===cat&&reflectInvestmentKey(l.type==='focus'?focusRecordTitle(l):l.text)===reflectInvestmentKey(name);
+ const linked=(l,p)=>l.linkedJourneyId===p.id||l.taskJourneyId===p.id||l.journeyId===p.id;
+ let skipped=0;
+ const entry=(kind,id,parent,day,name,cat,minutes,type,at)=>{
+  const key=investmentXpSourceKey(kind,id,parent),prior=previous.get(key);
+  if(taken.has(key))throw new Error('investment receipt collision');
+  taken.add(key);
+  if(!minutes&&!prior)return;
+  const rate=prior?.cat===cat?prior.investmentRate:investmentXpRate(name,cat,type),xp=Math.round(minutes*rate/1000);
+  candidates.push({id:key,type:'investment_xp',date:day,text:'投入经验 · '+name,cat,coins:0,xp,investmentKind:kind,investmentSource:id,investmentParent:parent,investmentRate:rate,investmentMinutes:minutes,...(Number.isFinite(at)?{time:at}:{})});
+ };
+ for(const l of raw){
+  if(l.type!=='energy_event'||!jid(l.id)||reflectCat(l.cat)===7||!reflectIn(l.date,'0001-01-01',today))continue;
+  const row=events.get(l.id),duration=reflectMinutes(energyEventDuration(l)),name=l.text||'能量事件';
+  if(!duration||l.xp>0||!String(l.text||'').trim()||l.time>Date.now())continue;
+  if(l.energyFeedbackOnly){entry('energy',l.id,'',l.date,name,l.cat,0,l.activityType,l.time);continue;}
+  const unknown=(uncertain.get(l.date)||[]).some(r=>r.cat===l.cat&&r.activityKey===reflectInvestmentKey(name));
+  const hidden=(byDay.get(l.date)||[]).some(x=>{
+   if(!['task','focus'].includes(x.type)||visibleIds.has(x.id)||!same(name,l.cat,x))return false;
+   const r=reflectInvestmentRange(x);
+   if(r&&(r[0]>=Math.floor(l.time/60000)||r[1]<=Math.floor(l.energyStartedAt/60000)))return false;
+   return !baseRows.some(b=>b.day===l.date&&b.cat===l.cat&&b.taskId&&b.taskId===x.taskId&&b.activityKey===reflectInvestmentKey(name)&&b.range&&r&&b.range[0]<=r[0]&&b.range[1]>=r[1]);
+  });
+  const manualMatch=(manualByDay.get(l.date)||[]).some(({p})=>p.cat===l.cat&&(linked(l,p)||reflectInvestmentKey(p.name)===reflectInvestmentKey(name)));
+  const rewardedMatch=(byDay.get(l.date)||[]).some(x=>x!==l&&x.type==='energy_event'&&x.xp>0&&same(name,l.cat,x)&&Number.isFinite(energyEventStart(x))&&energyEventStart(x)<l.time&&l.energyStartedAt<x.time);
+  const minutes=row?.range&&!unknown&&!hidden&&!manualMatch&&!rewardedMatch?Math.max(0,row.minutes-(row.ambiguousMinutes||0)):0;
+  if(minutes<duration)skipped++;
+  entry('energy',l.id,'',l.date,name,l.cat,minutes,l.activityType,l.time);
+ }
+ for(const {p,r} of manual){
+  if(!jid(p.id)||!jid(r.id)||reflectCat(p.cat)===7||r.rewarded||r.xp>0||r.minutes>1440)continue;
+  const conflict=(byDay.get(r.day)||[]).some(l=>!l.energyFeedbackOnly&&(l.type!=='energy_event'||reflectMinutes(energyEventDuration(l)))&&(linked(l,p)||same(p.name,p.cat,l)));
+  const other=(manualByDay.get(r.day)||[]).some(v=>v.p.id!==p.id&&v.p.cat===p.cat&&reflectInvestmentKey(v.p.name)===reflectInvestmentKey(p.name));
+  const minutes=conflict||other?0:reflectMinutes(r.minutes);
+  if(!minutes)skipped++;
+  entry('journey',r.id,p.id,r.day,p.name,p.cat,minutes,r.activityType);
+ }
+ return {raw,receipts:candidates,totals:investmentXpTotals(candidates),oldTotals:investmentXpTotals(old),skipped};
+}
+function investmentXpApply(){
+ if(state.investmentXPEnabled!==true)return null;
+ const p=investmentXpPlan(),delta=p.totals.map((x,i)=>x-p.oldTotals[i]),xp=state.xp+delta.reduce((a,b)=>a+b,0),attr=state.attr.map((x,i)=>x+delta[i]);
+ if(!Number.isSafeInteger(xp)||xp<p.totals.reduce((a,b)=>a+b,0)||!attr.every((x,i)=>Number.isSafeInteger(x)&&x>=p.totals[i]))throw new Error('investment XP balance invalid');
+ const before={log:state.log,xp:state.xp,attr:state.attr};
+ state.log=p.raw.concat(p.receipts);state.xp=xp;state.attr=attr;
+ return before;
+}
+function investmentXpRollback(before){if(before){state.log=before.log;state.xp=before.xp;state.attr=before.attr}}
+let investmentXpPreviewKey='';
+function investmentXpPlanKey(p){return JSON.stringify([p.receipts.map(l=>[l.id,l.date,l.cat,l.investmentMinutes,l.investmentRate,l.xp]),p.skipped,state.xp,state.attr])}
+function investmentXpPreview(){
+ if(state.investmentXPEnabled)return;
+ const p=investmentXpPlan(),total=p.totals.reduce((a,b)=>a+b,0);investmentXpPreviewKey=investmentXpPlanKey(p);
+ modal('历史投入经验补算','<div class="journal-card"><div class="flex between"><strong>预计补充经验</strong><strong>+'+total+' XP</strong></div><small>角色 Lv. '+characterProgress(state.xp).level+' → Lv. '+characterProgress(state.xp+total).level+'</small>'+p.totals.map((x,i)=>'<div class="statline"><span>'+esc(state.cats[i])+'</span><strong>+'+x+' XP</strong></div>').join('')+'</div><p class="muted">仅补算独立且有明确元素、时长的能量事件与手动旅程记录。按当前活动类型及经验倍率计算，已结算倍率保留。重复或无法确认的投入不额外发放经验。'+(p.skipped?' '+p.skipped+' 条记录含不补算的时段。':'')+' 金币、EP、番茄及原始记录不变。确认后将先保留本机备份，并启用今后的自动结算。</p><button class="primary full" onclick="investmentXpEnableUI()">确认补算并启用</button>','journal-sheet');
+}
+function investmentXpEnable(expected){
+ if(state.investmentXPEnabled||storageIssue||storageQuarantined||!localStorageCurrent())return false;
+ const p=investmentXpPlan();if(expected!==investmentXpPlanKey(p))return false;
+ const before=JSON.stringify(state),key=KEY+'-pre-investment-xp';
+ try{
+  const existing=localStorage.getItem(key);
+  if(existing!==before){
+   // Preserve an older attempt when the original data changed before retry.
+   if(existing!==null){const archive=key+'-'+uid();localStorage.setItem(archive,existing);if(localStorage.getItem(archive)!==existing)return false}
+   localStorage.setItem(key,before);if(localStorage.getItem(key)!==before)return false;
+  }
+ }catch{return false}
+ state.investmentXPEnabled=true;
+ if(!saveStateOrRollback(before))return false;
+ return true;
+}
+function investmentXpEnableUI(){
+ if(state.investmentXPEnabled)return;
+ if(investmentXpPlanKey(investmentXpPlan())!==investmentXpPreviewKey){investmentXpPreview();toast('记录已变化，请重新确认预计经验。');return}
+ if(!investmentXpEnable(investmentXpPreviewKey)){toast('未启用补算，请检查本地存档空间或刷新后重试。');return}
+ closeModal();render();toast('历史投入经验已补算，今后自动结算。');
+}
+function investmentXpBackupButton(){
+ try{const key=KEY+'-pre-investment-xp',keys=[];if(localStorage.getItem(key))keys.push(key);for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(key+'-')&&/^[a-z0-9]+$/.test(k.slice(key.length+1)))keys.push(k)}
+ return keys.map((k,i)=>'<button class="full" style="margin-top:10px" data-key="'+esc(k)+'" onclick="exportInvestmentXpBackup(this.dataset.key)">'+(i?'导出更早的补算前备份 '+i:'导出经验补算前备份')+'</button>').join('')}catch{return ''}
+}
+function exportInvestmentXpBackup(key=KEY+'-pre-investment-xp'){
+ const prefix=KEY+'-pre-investment-xp';if(key!==prefix&&(!key.startsWith(prefix+'-')||!/^[a-z0-9]+$/.test(key.slice(prefix.length+1))))return;
+ try{const raw=localStorage.getItem(key);if(raw)driveDownloadRecovery(raw,'lifequest-before-investment-xp.json')}catch{toast('无法读取补算前备份。')}
 }
 function reflectElements(from,to,data=reflectActivityRows(from,to)){let {rows,missing,logs}=data,values=Array.from({length:8},(_,cat)=>({cat,minutes:0,xp:0,tasks:0,activities:0}));for(const r of rows){let v=values[r.cat];v.minutes+=r.minutes;v.activities++;if(r.source==='task')v.tasks++}for(const l of logs)if(Number.isFinite(l.xp)&&l.xp>0)values[reflectCat(l.cat)].xp+=l.xp;return {values,missing,totalMinutes:values.reduce((s,x)=>s+x.minutes,0),totalXP:values.reduce((s,x)=>s+x.xp,0),totalTasks:values.reduce((s,x)=>s+x.tasks,0)}}
 const reflectMetrics=[['minutes','时间'],['xp','经验'],['tasks','任务']];
@@ -716,7 +825,7 @@ function reviewSampleSource(l){
  if(l.type==='focus'&&l.journeyId||l.type==='task'&&l.energySource==='estimate')return 'estimate';
  return 'other';
 }
-function reviewSampleKind(l){return ({task:'任务反馈',focus:'专注记录',behavior:'行为记录',behavior_activity:'行为记录',energy_event:'能量事件'})[l.type]||'其他记录'}
+function reviewSampleKind(l){return ({task:'任务反馈',focus:'专注记录',behavior:'行为记录',behavior_activity:'行为记录',energy_event:'能量事件',investment_xp:'投入经验'})[l.type]||'其他记录'}
 function reviewEnergySamples(from,to){
  const logs=state.log.filter(l=>reflectIn(l.date,from,to)&&['task','focus','behavior','behavior_activity','energy_event'].includes(l.type)&&Number.isFinite(l.energy)&&l.energySource!=='settled');
  // Synthetic evidence is read-only and shared by activity and daily reports.
