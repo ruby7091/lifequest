@@ -1436,16 +1436,6 @@ function lifePortraitTabs(mode,start){
 function lifePortraitSummary(items,status=''){
  return '<div class="life-portrait-summary" style="--portrait-columns:'+items.length+'">'+items.map(([label,n,unit])=>'<div><small>'+esc(label)+'</small><strong>'+esc(jf(n))+' <small>'+esc(unit)+'</small></strong></div>').join('')+'</div>'+(status?'<small class="life-portrait-status">'+esc(status)+'</small>':'');
 }
-function lifePortraitMemoryGroups(notes,row,{journal=false,dayOf=n=>n.day}={}){
- const days=new Map();
- for(const n of notes){const day=String(dayOf(n)||'');if(!days.has(day))days.set(day,[]);days.get(day).push(n)}
- let previousYear='';
- return '<div class="life-memory-groups'+(journal?' life-journal-groups':'')+'">'+[...days].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,items])=>{
-  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),year=valid?day.slice(0,4):'',yearHeading=journal&&year&&year!==previousYear?'<h3 class="life-journal-year">'+esc(year)+'年</h3>':'';
-  previousYear=year;
-  return yearHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
- }).join('')+'</div>';
-}
 function lifePortraitIcon(key){
  const shapes={imprints:'<path d="M12 3a7 7 0 0 0-7 7v3m14 0v-3a7 7 0 0 0-7-7M8 13v-3a4 4 0 0 1 8 0v4c0 3-1 6-3 7m-2-1c2-2 2-5 2-8v-2a1 1 0 0 0-2 0v3c0 3-1 5-3 7M5 16l-1 3"/>',growth:'<path d="M12 21v-9M12 14C5 14 3 10 3 5c6 0 9 3 9 9Zm0-2c0-5 3-8 9-8 0 5-3 8-9 8Z"/>',reflection:'<path d="M4 20l4-1L20 7l-3-3L5 16zM14 7l3 3"/>',bookmark:'<path d="M6 4h12v16l-6-4-6 4z"/>'};
  return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[key]+'</svg>';
