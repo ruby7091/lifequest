@@ -23,9 +23,14 @@ test('update progress appears in existing button rather than a redundant toast',
   assert.match(apply,/toast\('更新暂未完成/);
 });
 
-test('observation metric and change share title and value grid rows',()=>{
-  assert.match(css,/\.behavior-compact-toggle\{display:grid;grid-template-columns:auto minmax\(0,1fr\) auto;grid-template-rows:auto auto;row-gap:3px\}/);
-  assert.match(css,/\.behavior-compact-copy,\.behavior-compact-change\{grid-row:1 \/ span 2;grid-template-rows:subgrid;align-self:stretch;align-items:baseline;row-gap:3px\}/);
-  assert.match(css,/\.behavior-compact-copy\{grid-column:2\}/);
-  assert.match(css,/\.behavior-compact-change\{grid-column:3\}/);
+test('observation keeps a compact flex button with two intrinsic text grid rows',()=>{
+  const behavior=fs.readFileSync(path.join(__dirname,'../behavior.js'),'utf8');
+  assert.match(css,/\.behavior-compact-toggle\{display:flex;align-items:center;gap:12px/);
+  assert.match(css,/\.behavior-compact-lines\{display:grid;flex:1;min-width:0;grid-template-columns:minmax\(0,1fr\) minmax\(72px,max-content\);grid-template-rows:max-content max-content;align-content:center;align-items:baseline;gap:3px 12px\}/);
+  assert.match(css,/\.behavior-compact-lines>\.behavior-compact-copy,\.behavior-compact-lines>\.behavior-compact-change\{display:contents\}/);
+  assert.match(css,/\.behavior-compact-lines strong\{grid-row:1\}/);
+  assert.match(css,/\.behavior-compact-lines small\{grid-row:2;line-height:1\.4\}/);
+  assert.doesNotMatch(css,/grid-template-rows:subgrid/);
+  assert.match(behavior,/<span class="behavior-compact-lines"><span class="behavior-compact-copy">/);
+  assert.match(behavior,/behaviorChangeMarkup\(change\)\+'<\/span><\/button>/);
 });
