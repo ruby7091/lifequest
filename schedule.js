@@ -743,7 +743,7 @@ function energyEventHideSuggestions(input){
 function energyEventSuggest(input,event){
  // IME input can contain already committed Chinese characters even during composition.
  // Match the visible text on every input; only update linked behaviors after composition.
- if(!event?.isComposing){energyEventSyncBehaviors(input);journeyEventSync(input)}
+ if(!event?.isComposing){energyEventSyncBehaviors(input);journeyEventSync(input);energyEventSyncElement(input.form)}
  const menu=el('energy-event-suggestions'),names=energyEventSuggestions(input.value);
  if(!names.length){energyEventHideSuggestions(input);return}
  input.dataset.suggestionIndex='-1';input.removeAttribute?.('aria-activedescendant');
@@ -751,7 +751,7 @@ function energyEventSuggest(input,event){
  menu.hidden=false;input.setAttribute('aria-expanded','true');
 }
 function energyEventChooseSuggestion(button){
- const input=el('energy-event-name-input');input.value=button.dataset?.name||button.textContent;energyEventSyncBehaviors(input);journeyEventSync(input);energyEventHideSuggestions(input);
+ const input=el('energy-event-name-input');input.value=button.dataset?.name||button.textContent;energyEventSyncBehaviors(input);journeyEventSync(input);energyEventSyncElement(input.form);energyEventHideSuggestions(input);
 }
 function energyEventSuggestionKey(input,event){
  if(event.isComposing||event.keyCode===229)return;
@@ -797,9 +797,21 @@ function energyEventFixedAt(day,time){return Number.isFinite(time)&&energyEventF
 // Calendar placement controls presentation, not validity.
 function energyEventFixedPeriodBlocked(day,start,end,old=null){return false}
 function energyEventElement(value){return /^[0-6]$/.test(String(value??''))?Number(value):null}
+function energyEventRememberedElement(name){
+ const key=nameSuggestionKey(name);if(!key)return null;
+ const recent=state.log.filter(l=>l.type==='energy_event'&&energyEventDuration(l)>0&&energyEventElement(l.cat)!==null&&nameSuggestionKey(l.text)===key).sort((a,b)=>(b.recordedAt??b.time??0)-(a.recordedAt??a.time??0))[0];
+ return energyEventElement(recent?.cat);
+}
+function energyEventSyncElement(form){
+ const f=form?.elements;if(!f?.energyCat||!f.event||form.dataset?.editing==='1')return;
+ const key=nameSuggestionKey(f.event.value);
+ if(form.dataset.elementName!==key){form.dataset.elementName=key;form.dataset.elementTouched='';}
+ if(f.eventMode?.value==='period'&&form.dataset.elementTouched!=='1')f.energyCat.value=String(energyEventRememberedElement(f.event.value)??'');
+}
+function energyEventElementChanged(form){if(form?.dataset){form.dataset.elementName=nameSuggestionKey(form.elements.event.value);form.dataset.elementTouched='1'}}
 function energyEventElementMarkup(old,period){
  const cat=energyEventElement(old?.cat);
- return '<div id="energy-event-element" '+(period?'':'hidden')+'><label class="field">所属元素<select name="energyCat" aria-label="所属元素" '+(period?'':'disabled')+'><option value="">未选择</option>'+opts(cat)+'</select></label></div>';
+ return '<div id="energy-event-element" '+(period?'':'hidden')+'><label class="field">所属元素<select name="energyCat" aria-label="所属元素" onchange="energyEventElementChanged(this.form)" '+(period?'':'disabled')+'><option value="">未选择</option>'+opts(cat)+'</select></label></div>';
 }
 function energyEventFeedbackMarkup(old,period){return '<label id="energy-event-feedback-only" class="energy-feedback-only" '+(period?'':'hidden')+'><input type="checkbox" name="feedbackOnly" '+(old?.energyFeedbackOnly?'checked ':'')+(period?'':'disabled ')+'onchange="energyEventRefreshDuration(this.form)"><span>仅补充能量反馈<small>已有任务或专注记录时使用，不重复累计投入、旅程或行为；EP仍为本次额外变化。</small></span></label>'}
 function energyEventPut(id,day,name,energy,feeling='custom',eventTime=null,startTime=undefined,note=undefined,behaviorIds=undefined,linkedJourneyId=undefined,linkedJourneyQuantity=undefined,element=undefined,reestimate=false,feedbackOnly=undefined){
@@ -991,7 +1003,7 @@ function energyEventSetMode(form,period){
  el('energy-event-fields').classList.toggle('is-period',period);
  el('energy-event-start').hidden=!period;el('energy-event-duration').hidden=!period;el('energy-event-end-label').hidden=!period;
  f.eventStart.disabled=!period;f.eventStart.required=period;
- const element=el('energy-event-element');if(element)element.hidden=!period;if(f.energyCat)f.energyCat.disabled=!period;
+ const element=el('energy-event-element');if(element)element.hidden=!period;if(f.energyCat)f.energyCat.disabled=!period;energyEventSyncElement(form);
  const feedback=el('energy-event-feedback-only');if(feedback)feedback.hidden=!period;if(f.feedbackOnly)f.feedbackOnly.disabled=!period;
  el('energy-event-time-label').textContent=period?'活动时间':'发生时间';
  f.eventTime.setAttribute('aria-label',period?'结束时间':'发生时间');

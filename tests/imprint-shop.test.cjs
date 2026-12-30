@@ -122,7 +122,7 @@ test('life notes use a compact header with bookmark and edit together, without c
  const a=app();a.run("lifeSaveNote('',{day:date(),title:'长标题',note:'第一行\u005cn第二行',tags:[],cat:null});var e=lifeEntries().find(e=>e.kind==='personal')");
  const html=a.run('lifeCard(e)');
  assert.match(html,/life-note-compact/);
- assert.match(html,/<div class="life-note-heading"><h3>长标题<\/h3><div class="life-note-controls"><button[^>]*class="life-treasure-button"[\s\S]*?<button[^>]*class="life-card-edit"/);
+ assert.match(html,/<div class="life-note-heading"><div class="life-note-title"><h3>长标题<\/h3>[\s\S]*?<div class="life-note-controls"><button[^>]*class="life-treasure-button"[\s\S]*?<button[^>]*class="life-card-edit"/);
  assert.doesNotMatch(html,/life-treasure-row/);
  assert.ok(html.indexOf('life-note-controls')<html.indexOf('journal-note'));
  assert.match(html,/第一行\s+第二行/);

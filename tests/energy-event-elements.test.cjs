@@ -44,3 +44,19 @@ test('period element is persisted and counted; changing to a point removes it',(
  assert.equal(put("'10:00'","'9'"),true);
  assert.equal(Object.hasOwn(state.log[0],'cat'),false);
 });
+test('period category recalls most recent classified same-name record, respects manual choice and existing edits',()=>{
+ const {state,run}=fixture();
+ state.log=[
+ {id:'recent',type:'energy_event',text:'阅读',date:'2026-12-14',cat:0,time:Date.parse('2026-12-14T10:30:00Z'),energyStartedAt:Date.parse('2026-12-14T10:00:00Z'),recordedAt:3},
+ {id:'older',type:'energy_event',text:' 阅读 ',date:'2026-12-14',cat:4,time:Date.parse('2026-12-14T10:30:00Z'),energyStartedAt:Date.parse('2026-12-14T10:00:00Z'),recordedAt:2},
+ {id:'point',type:'energy_event',text:'阅读',date:'2026-12-14',time:Date.parse('2026-12-14T10:30:00Z'),recordedAt:4},
+ {id:'other',type:'energy_event',text:'吃饭',date:'2026-12-14',cat:2,time:Date.parse('2026-12-14T10:30:00Z'),energyStartedAt:Date.parse('2026-12-14T10:00:00Z'),recordedAt:1}
+ ];
+ run("function nameSuggestionKey(n){return String(n||'').trim()} var form={dataset:{editing:'0'},elements:{event:{value:'阅读'},eventMode:{value:'point'},energyCat:{value:''}}}");
+ run('energyEventSyncElement(form)');assert.equal(run('form.elements.energyCat.value'),'');
+ run("form.elements.eventMode.value='period';energyEventSyncElement(form)");assert.equal(run('form.elements.energyCat.value'),'0');
+ run("form.elements.energyCat.value='3';energyEventElementChanged(form);energyEventSyncElement(form)");assert.equal(run('form.elements.energyCat.value'),'3');
+ run("form.elements.event.value='吃饭';energyEventSyncElement(form)");assert.equal(run('form.elements.energyCat.value'),'2');
+ run("form.elements.event.value='新活动';energyEventSyncElement(form)");assert.equal(run('form.elements.energyCat.value'),'');
+ run("form.dataset.editing='1';form.elements.event.value='阅读';form.elements.energyCat.value='4';energyEventSyncElement(form)");assert.equal(run('form.elements.energyCat.value'),'4');
+});

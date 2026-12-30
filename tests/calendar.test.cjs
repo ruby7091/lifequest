@@ -856,7 +856,7 @@ test('life journal uses top-right icon actions without changing shared archives'
  assert.match(html,/\.life-card-edit\{position:absolute;top:1px;right:2px;[^}]*width:44px;height:44px/);
  assert.match(html,/\.life-card-edit \.journal-icon\{width:18px;height:18px/);
  a.run("var e={kind:'personal',id:'sample',title:'随笔',note:'示例',day:date(),tags:[]}");
- assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3><div class="life-note-controls"><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
+ assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3>[\s\S]*?<div class="life-note-controls"><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
  assert.doesNotMatch(a.run('lifeCard(e)'),/journal-actions/);
  assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-card-edit/);
  assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-card-edit/);
@@ -3700,7 +3700,7 @@ test('reward ledger periods, signed amounts, chart totals and filters are read-o
 test('daily journey notes join existing journey filter, retain original day and edit original data',()=>{
  const a=app();a.run("var d=date(),oldDay=addPlanDays(d,-10);state.rhythm.days[d]={...dayRecord(),wakeTime:'07:00',journeyNote:'今天心得'};state.rhythm.days[oldDay]={initial:40,cap:40,wakeTime:'07:00',sleepTime:'23:00',journeyNote:'历史心得',notes:'身心感受'};state.journeys=[];state.log=[]");
  const before=a.json('state');a.run("lifeJournal('journey')");const rows=a.json('lifeFiltered()');assert.equal(rows.length,2);assert.ok(rows.every(e=>e.kind==='journey'&&e.journeyKind==='daily'&&e.title==='旅程随记'));assert.equal(rows[1].day,a.run('oldDay'));
- const v=a.run("el('modal').innerHTML");assert.match(v,/<div class="journal-meta-left"><span>每日<\/span>/);assert.doesNotMatch(v,/life-journey-source/);assert.match(v,/lifeDailyNoteEdit/);assert.match(v,/历史心得/);assert.doesNotMatch(v,/身心感受/);assert.match(a.run('lifeMarkdown()'),/来源：每日旅程/);assert.deepEqual(a.json('state'),before);
+ const v=a.run("el('modal').innerHTML");assert.match(v,/<div class="life-note-source"><span>每日<\/span>/);assert.doesNotMatch(v,/life-journey-source/);assert.match(v,/lifeDailyNoteEdit/);assert.match(v,/历史心得/);assert.doesNotMatch(v,/身心感受/);assert.match(a.run('lifeMarkdown()'),/来源：每日旅程/);assert.deepEqual(a.json('state'),before);
  a.run('lifeDailyNoteEdit(oldDay)');assert.match(a.run("el('modal').innerHTML"),/历史心得/);
  assert.equal(a.run("lifeDailyNoteSave(oldDay,'修改历史心得')"),true);assert.equal(a.run('dailyJourney(oldDay).note'),'修改历史心得');assert.match(a.run('lifeMarkdown()'),/修改历史心得/);assert.equal(a.run('lifeDailyNoteSave(oldDay,"x".repeat(1001))'),false);
  const after=a.json('state');before.rhythm.days[a.run('oldDay')].journeyNote='修改历史心得';assert.deepEqual(after,before);assert.equal(app(after).run("lifeEntries().filter(e=>e.journeyKind==='daily').length"),2);
@@ -3708,7 +3708,7 @@ test('daily journey notes join existing journey filter, retain original day and 
 });
 test('long-term journey notes show project titles, source labels and inline tags without duplicate linked focus',()=>{
  const a=app();a.run("state.log=[{id:'focus',type:'focus',date:date(),focusTitle:'旧项目名',cat:1,minutes:45,energy:-5,note:'专注心得',tags:['阅读'],sessionStartedAt:Date.now()-2700000,sessionEndedAt:Date.now()}];state.journeys=[{...journeyDefault('英文阅读'),id:'project',name:'英文阅读',cat:1,records:[{id:'manual',day:date(),minutes:30,energy:-2,note:'手动心得',focusId:''},{id:'linked',day:date(),minutes:45,note:'专注心得',focusId:'focus'}]}]");
- const before=a.json('state'),rows=a.json("lifeEntries().filter(e=>e.kind==='journey')");assert.equal(rows.length,2);assert.ok(rows.every(e=>e.title==='英文阅读'&&e.journeyKind==='long'));const v=a.run("lifeCard(lifeEntries().find(e=>e.id==='focus'))");assert.match(v,/<div class="journal-meta-left"><span>长期<\/span>/);assert.doesNotMatch(v,/life-journey-source/);assert.match(v,/#阅读/);assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('focus-inline-metrics'));assert.match(v,/45 min/);assert.match(v,/-5 EP/);assert.match(v,/focusNoteForm/);assert.match(a.run("lifeCard(lifeEntries().find(e=>e.id==='manual'))"),/-2 EP/);a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);assert.deepEqual(a.json('state'),before);
+ const before=a.json('state'),rows=a.json("lifeEntries().filter(e=>e.kind==='journey')");assert.equal(rows.length,2);assert.ok(rows.every(e=>e.title==='英文阅读'&&e.journeyKind==='long'));const v=a.run("lifeCard(lifeEntries().find(e=>e.id==='focus'))");assert.match(v,/<div class="life-note-source"><span>长期<\/span>/);assert.doesNotMatch(v,/life-journey-source/);assert.match(v,/#阅读/);assert.ok(v.indexOf('inline-meta-tags')<v.indexOf('focus-inline-metrics'));assert.match(v,/45 min/);assert.match(v,/-5 EP/);assert.match(v,/focusNoteForm/);assert.match(a.run("lifeCard(lifeEntries().find(e=>e.id==='manual'))"),/-2 EP/);a.run("lifeJournal('focus')");assert.equal(a.run('lifeFiltered().length'),1);assert.deepEqual(a.json('state'),before);
 });
 
 test('archive tags use plain theme text and retain accessible filter state',()=>{
@@ -4783,21 +4783,21 @@ test('behavior association prioritizes actual feedback and qualified groups befo
  assert.doesNotMatch(summary,/<strong>0 EP/);
 });
 
-test('review time slices preserve task attribution, merge identical events and isolate ambiguous overlap',()=>{
+test('review time slices preserve independent activities while merging identical events',()=>{
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.tasks=[];state.journeys=[];state.behaviors=[];state.log=[{id:'task',type:'task',text:'上课',cat:0,date:d,minutes:60,actualPlacement:{start:at('09:00'),end:at('10:00'),kind:'actual'}},{id:'a',type:'energy_event',text:'阅读',cat:4,date:d,energy:1,energyStartedAt:at('09:50'),time:at('10:20')},{id:'b',type:'energy_event',text:' 阅读 ',cat:4,date:d,energy:1,energyStartedAt:at('10:05'),time:at('10:20')},{id:'c',type:'energy_event',text:'散步',cat:3,date:d,energy:1,energyStartedAt:at('10:10'),time:at('10:30')},{id:'feedback',type:'energy_event',text:'疲惫',date:d,energy:-1,energyFeedbackOnly:true,energyStartedAt:at('10:00'),time:at('11:00')}];");
  try{
   const before=a.json('state'),r=a.json('reflectElements(d,d)');
-  assert.equal(r.totalMinutes,90);assert.equal(r.values[0].minutes,60);assert.equal(r.values[4].minutes,10);assert.equal(r.values[3].minutes,10);assert.equal(r.values[7].minutes,10);assert.equal(r.values[7].activities,0);
-  const groups=a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'minutes').filter(r=>r.cat===4))");assert.equal(groups[0].amount,10);assert.equal(groups[0].records.length,2);assert.equal(groups[0].records.reduce((n,r)=>n+r.rawMinutes,0),45);
+  assert.equal(r.totalMinutes,110);assert.equal(r.values[0].minutes,60);assert.equal(r.values[4].minutes,30);assert.equal(r.values[3].minutes,20);assert.equal(r.values[7].minutes,0);assert.equal(r.values[7].activities,0);
+  const groups=a.json("reviewInvestmentGroups(recordTraceInvestmentRows(d,d,'minutes').filter(r=>r.cat===4))");assert.equal(groups[0].amount,30);assert.equal(groups[0].records.length,2);assert.equal(groups[0].records.reduce((n,r)=>n+r.rawMinutes,0),45);
   assert.deepEqual(a.json('state'),before);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);
  }finally{a.run('Date.now=clock')}
 });
-test('review counts overlapping actual tasks and independent focus only once and retains source durations',()=>{
+test('review counts overlapping actual tasks and independent focus in full',()=>{
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'work',type:'task',text:'备课',cat:0,date:d,minutes:60,actualPlacement:{start:at('09:00'),end:at('10:00'),kind:'actual'}},{id:'reading',type:'task',text:'阅读',cat:4,date:d,minutes:40,actualPlacement:{start:at('09:40'),end:at('10:20'),kind:'actual'}},{id:'focus',type:'focus',text:'独立专注',cat:3,date:d,minutes:30,sessionStartedAt:at('10:10'),sessionEndedAt:at('10:40')},{id:'point',type:'energy_event',date:d,energy:2,time:at('10:00')}];");
  try{
   const before=a.json('state'),r=a.json('reflectElements(d,d)');
-  assert.equal(r.totalMinutes,100);assert.equal(r.totalTasks,2);assert.equal(r.values[0].minutes,40);assert.equal(r.values[4].minutes,10);assert.equal(r.values[3].minutes,20);assert.equal(r.values[7].minutes,30);
-  const detail=a.json("recordTraceInvestmentRows(d,d,'minutes')");assert.equal(detail.reduce((n,x)=>n+x.amount,0),100);assert.equal(detail.find(x=>x.source==='task'&&x.cat===0).rawMinutes,60);assert.equal(detail.find(x=>x.source==='focus').rawMinutes,30);
+  assert.equal(r.totalMinutes,130);assert.equal(r.totalTasks,2);assert.equal(r.values[0].minutes,60);assert.equal(r.values[4].minutes,40);assert.equal(r.values[3].minutes,30);assert.equal(r.values[7].minutes,0);
+  const detail=a.json("recordTraceInvestmentRows(d,d,'minutes')");assert.equal(detail.reduce((n,x)=>n+x.amount,0),130);assert.equal(detail.find(x=>x.source==='task'&&x.cat===0).rawMinutes,60);assert.equal(detail.find(x=>x.source==='focus').rawMinutes,30);
   assert.deepEqual(a.json('state'),before);a.run('state.log.reverse()');assert.deepEqual(a.json('reflectElements(d,d)'),r);
   a.run("state.log=state.log.filter(x=>x.id!=='reading')");assert.equal(a.run('reflectElements(d,d).totalMinutes'),90);
  }finally{a.run('Date.now=clock')}
@@ -4805,7 +4805,7 @@ test('review counts overlapping actual tasks and independent focus only once and
 
 test('review inherits reliable matching focus interval but never infers paused or planned intervals',()=>{
  const a=app();a.run("var d=date(),at=h=>+new Date(d+'T'+h+':00'),clock=Date.now;Date.now=()=>at('23:59');state.journeys=[];state.behaviors=[];state.log=[{id:'t',type:'task',taskId:'t',text:'阅读',cat:4,date:d,minutes:60},{id:'f',type:'focus',taskId:'t',date:d,minutes:60,sessionStartedAt:at('09:00'),sessionEndedAt:at('10:00')},{id:'p',type:'focus',date:d,minutes:30,sessionStartedAt:at('11:00'),sessionEndedAt:at('12:00')},{id:'e',type:'energy_event',date:d,text:'散步',energy:1,energyStartedAt:at('09:50'),time:at('10:10')},{id:'e2',type:'energy_event',date:d,text:'休息',energy:1,energyStartedAt:at('11:15'),time:at('11:25')}];");
- try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,110);assert.equal(r.values[4].minutes,60);}finally{a.run('Date.now=clock')}
+ try{const r=a.json('reflectElements(d,d)');assert.equal(r.totalMinutes,120);assert.equal(r.values[4].minutes,60);}finally{a.run('Date.now=clock')}
 });
 
 test('inner rhythm uses actual bleeding boundaries and historical cycle length without guessing unknown days',()=>{
@@ -5017,7 +5017,7 @@ test('monthly life portrait entry preserves review navigation and displays empty
 
 
 test('yearly life portrait counts actual dates across months, excludes future months and preserves monthly navigation',()=>{
- const a=app();a.run("var year=date().slice(0,4),start=year+'-01-01';state.log=[{id:'yr1',type:'task',taskId:'t',date:start,text:'阅读',cat:4,minutes:60,note:'阅读'},{id:'yr2',type:'focus',taskId:'t',date:start,focusTitle:'阅读',cat:4,minutes:60},{id:'yr3',type:'task',date:year+'-02-01',text:'未来或次月',cat:1,minutes:20}];state.journeys=[];state.behaviors=[];state.lifeNotes=[];state.periodReviews=[];");const before=a.json('state'),p=a.json("yearlyLifePortraitData(year,year+'-01-15')");assert.equal(p.totalMinutes,undefined);assert.equal(p.elements,undefined);assert.equal(p.recordDays,1);assert.equal(p.months[0].days,1);assert.equal(p.months[1].future,true);assert.equal(p.months[1].days,0);assert.equal(p.notes.length,1);assert.equal(a.run("yearlyLifePortraitData(String(Number(year)+1))"),null);a.run("yearlyLifePortrait(year)");const h=a.run("el('modal').innerHTML");assert.match(h,/life-portrait-book/);assert.match(h,/life-year-months/);const hit=h.match(/class="life-year-month" onclick="recordTraceInvoke\((\d+)\)" aria-label="1月/);assert.ok(hit);assert.equal(a.run('recordTraceInvoke('+hit[1]+')'),true);const month=a.run("el('modal').innerHTML");assert.match(month,/月度生命图谱/);assert.match(month,/life-portrait-book/);assert.doesNotMatch(month,/monthly-life-elements|life-portrait-activity|生活的底色/);assert.match(month,/珍藏的瞬间/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/年度生命图谱/);assert.deepEqual(a.json('state'),before);
+ const a=app();a.run("var year=date().slice(0,4),start=year+'-01-01';state.log=[{id:'yr1',type:'task',taskId:'t',date:start,text:'阅读',cat:4,minutes:60,note:'阅读'},{id:'yr2',type:'focus',taskId:'t',date:start,focusTitle:'阅读',cat:4,minutes:60},{id:'yr3',type:'task',date:year+'-02-01',text:'未来或次月',cat:1,minutes:20}];state.journeys=[];state.behaviors=[];state.lifeNotes=[];state.periodReviews=[];");const before=a.json('state'),p=a.json("yearlyLifePortraitData(year,year+'-01-15')");assert.equal(p.totalMinutes,undefined);assert.equal(p.elements,undefined);assert.equal(p.recordDays,1);assert.equal(p.months[0].days,1);assert.equal(p.months[1].future,true);assert.equal(p.months[1].days,0);assert.equal(p.notes.length,1);assert.equal(a.run("yearlyLifePortraitData(String(Number(year)+1))"),null);a.run("yearlyLifePortrait(year)");const h=a.run("el('modal').innerHTML");assert.match(h,/life-portrait-book/);assert.match(h,/life-year-months/);const hit=h.match(/class="life-year-month" data-recorded="true" onclick="recordTraceInvoke\((\d+)\)" aria-label="1月/);assert.ok(hit);assert.equal(a.run('recordTraceInvoke('+hit[1]+')'),true);const month=a.run("el('modal').innerHTML");assert.match(month,/月度生命图谱/);assert.match(month,/life-portrait-book/);assert.doesNotMatch(month,/monthly-life-elements|life-portrait-activity|生活的底色/);assert.match(month,/珍藏的瞬间/);a.run('closeModal()');assert.match(a.run("el('modal').innerHTML"),/年度生命图谱/);assert.deepEqual(a.json('state'),before);
 });
 
 
@@ -7681,4 +7681,16 @@ test('energy atlas shares journey review period menu and preserves selected natu
  a.run("energyReport()");assert.equal(a.run('energyNavState.mode'),'week');assert.deepEqual(labels(),expected);
  a.run("innerRhythmReport(90,true)");assert.match(markup(),/>近30天<\/button>/);assert.match(markup(),/>近60天<\/button>/);assert.match(markup(),/>近90天<\/button>/);
  assert.deepEqual(a.json('state'),before);
+});
+
+test('independent fixed calendar task and overlapping vocabulary focus preserve full recorded minutes in review and evidence',()=>{
+ const a=app();a.run("var d=addPlanDays(date(),-1),at=h=>+new Date(d+'T'+h+':00');state.log=[{id:'lesson',type:'task',taskId:'lesson',calendarKey:'fixed',date:d,text:'小班理',cat:0,minutes:180,actualPlacement:{start:at('14:20'),end:at('17:20'),kind:'actual'}},{id:'words',type:'focus',taskId:'vocab',date:d,focusTitle:'百词斩',cat:4,minutes:19,sessionStartedAt:at('15:33'),sessionEndedAt:at('15:52')}];state.journeys=[];state.behaviors=[]");
+ const before=a.json('state'),r=a.json('reflectElements(d,d)');
+ assert.equal(r.totalMinutes,199);assert.equal(r.values[0].minutes,180);assert.equal(r.values[4].minutes,19);assert.equal(r.values[7].minutes,0);
+ const rows=a.json("recordTraceInvestmentRows(d,d,'minutes')");assert.equal(rows.find(r=>r.name==='小班理').amount,180);assert.equal(rows.find(r=>r.name==='百词斩').amount,19);assert.ok(rows.every(r=>r.source!=='overlap'));assert.deepEqual(a.json('state'),before);
+});
+test('life portrait has one date heading and compact clickable memory with separate bookmark',()=>{
+ const a=app();a.run("var d=date(),start=d.slice(0,7)+'-01';state.lifeNotes=[{id:'note1',day:d,title:'珍藏标题',note:'珍藏内容',tags:[],cat:null}];lifeTreasureSet({type:'personal',id:'note1',parent:''},true);monthlyLifePortrait(start)");
+ const h=a.run("el('modal').innerHTML");assert.match(h,/LIFE PORTRAIT/);assert.doesNotMatch(h,/ACTIVITY ENERGY PROFILE|MONTHLY LIFE PORTRAIT/);assert.match(h,/class="life-portrait-month-picker"/);assert.match(h,/class="ghost life-memory-open"[^>]*aria-label="查看原记录 · 珍藏标题"[^>]*onclick="recordTraceInvoke\(\d+\)"[^]*珍藏内容[^]*<\/button><button[^>]*life-treasure-button/);
+ assert.doesNotMatch(h,/>查看原记录 <span/);a.run('yearlyLifePortrait()');const y=a.run("el('modal').innerHTML");assert.match(y,/LIFE PORTRAIT/);assert.doesNotMatch(y,/YEARLY LIFE PORTRAIT/);assert.equal((y.match(/class="life-year-month"/g)||[]).length,12);
 });
