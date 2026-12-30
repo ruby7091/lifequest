@@ -7059,9 +7059,9 @@ test('legacy habit migration preserves previously credited history without grant
 
 test('restored seasonal swatches and original phase colors preserve theme keys and summer rose',()=>{
  const a=app(),actual=a.json("['winter','spring','summer','autumn'].map(k=>themeChoices.find(t=>t[0]===k).slice(1,6))");
- assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#54718a','#f0f4f7','#dfe8ef'],['春日新芽','#5c7948','#f4f7ee','#e5edd8'],['盛夏玫瑰','#d64354','#fff8f8','#fbe1e5'],['暖秋琥珀','#92633f','#f8f3eb','#efe3d3']]);
+ assert.deepEqual(actual.map(x=>[x[0],x[2],x[3],x[4]]),[['冬日雾蓝','#54718a','#f0f4f7','#dfe8ef'],['春日新芽','#5c7948','#f4f7ee','#e5edd8'],['盛夏玫瑰','#d64354','#fff8f8','#fbe1e5'],['金秋银杏','#deba68','#f8f3eb','#efe3d3']]);
  assert.deepEqual(a.json("seasonInfo.map(s=>s[3])"),['#849cae','#7e9d73','#d64354','#b78060']);
- assert.deepEqual(a.json("themeChoices.map(t=>t[1].split('（')[0])"),['暖瓷米白','常青松绿','冬日雾蓝','春日新芽','盛夏玫瑰','暖秋琥珀']);
+ assert.deepEqual(a.json("themeChoices.map(t=>t[1].split('（')[0])"),['暖瓷米白','常青松绿','冬日雾蓝','春日新芽','盛夏玫瑰','金秋银杏']);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  for(const k of ['winter','spring','summer','autumn']){
   const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(k)+")"),rule=css.split(':root[data-theme="'+k+'"]{--bg:')[1].split('}')[0];
@@ -7111,12 +7111,12 @@ test('living insight alternate visuals retain resonance sample groups and long-t
  assert.match(h,/长期旅程留下进展/);assert.match(h,/阅读 · 学习 等/);assert.match(h,/3 <small>项/);
 });
 
-test('all seasonal primary buttons restore the original deep colors with white text without darkening the page',()=>{
+test('seasonal primary buttons retain readable foregrounds and gold autumn without darkening the page',()=>{
  const a=app();
- for(const [key,accent,bg] of [['winter','#54718a','#f0f4f7'],['spring','#5c7948','#f4f7ee'],['summer','#ae3445','#fff8f8'],['autumn','#92633f','#f8f3eb']]){
+ for(const [key,accent,bg,ink] of [['winter','#54718a','#f0f4f7','#ffffff'],['spring','#5c7948','#f4f7ee','#ffffff'],['summer','#ae3445','#fff8f8','#ffffff'],['autumn','#deba68','#f8f3eb','#493519']]){
   const row=a.json("themeChoices.find(t=>t[0]==="+JSON.stringify(key)+")");
-  assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],'#ffffff');
-  assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:#ffffff'));
+  assert.equal(row[4],bg);assert.equal(row[7],accent);assert.equal(row[8],ink);
+  assert.ok(a.run("themePreviewHtml("+JSON.stringify(key)+")").includes('background:'+accent+';color:'+ink));
  }
 });
 
@@ -7734,10 +7734,17 @@ test('activity archive task and focus records use shared date groups with month 
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-groups \.life-memory-day-card>\.journal-card\.life-note-compact\{border:0/);
 });
 
-test('archive and journal month dividers appear once per calendar month and compact task controls retain distinct estimates',()=>{
+test('archive and journal month dividers appear once per calendar month and compact task controls display actual energy only',()=>{
  const a=app();a.run("state.log=[{id:'t1',type:'task',date:'2026-12-29',text:'同值',minutes:180,energy:-5.7,estimatedEnergy:-5.7,note:'',cat:0},{id:'t2',type:'task',date:'2026-12-29',text:'不同值',minutes:44,energy:2.3,estimatedEnergy:5,note:'内容',cat:0},{id:'t3',type:'task',date:'2026-11-29',text:'旧月',minutes:15,cat:0}];state.lifeNotes=[{id:'p1',day:'2026-12-29',title:'本月',note:'内容',tags:[],cat:null},{id:'p2',day:'2026-11-29',title:'上月',note:'内容',tags:[],cat:null}]");
  const before=a.json('state'),html=()=>a.run("el('modal').innerHTML"),months=h=>[...h.matchAll(/data-journal-month="([^"]+)"/g)].map(m=>m[1]);
- a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/December 2026<\/h3>/);assert.match(h,/November 2026<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.match(h,/预计 \+5/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
+ a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/December 2026<\/h3>/);assert.match(h,/November 2026<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.doesNotMatch(h,/预计 \+5/);assert.match(h,/\+2.3 EP/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
  a.run("lifeJournal('all')");assert.deepEqual(months(html()),['2026-12','2026-11']);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-month::before,\.life-journal-groups \.life-journal-month::after\{content:"";flex:1;height:1px/);
+});
+
+test('activity archives hide all estimates including estimate-only records without modifying data or other displays',()=>{
+ const a=app();a.run("state.log=[{id:'t',type:'task',date:date(),text:'任务',minutes:44,energy:2.3,estimatedEnergy:5,cat:0},{id:'t2',type:'task',date:date(),text:'未记录能量',minutes:3,estimatedEnergy:7,cat:0},{id:'f',type:'focus',date:date(),focusTitle:'专注',minutes:30,energy:-2,estimatedEnergy:-4,cat:1},{id:'f2',type:'focus',date:date(),focusTitle:'旧专注',minutes:10,estimatedEnergy:-5,cat:1}]");
+ const before=a.json('state');a.run('taskArchive()');let h=a.run("el('modal').innerHTML");assert.match(h,/\+2.3 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);
+ a.run('focusArchive()');h=a.run("el('modal').innerHTML");assert.match(h,/-2 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);assert.match(a.run('journalEnergy(state.log[0])'),/预计 \+5/);assert.deepEqual(a.json('state'),before);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--theme-action:#deba68;--theme-action-ink:#493519/);
 });

@@ -6,7 +6,7 @@ const themeChoices=[
  ['winter','冬日雾蓝','❄️','#54718a','#f0f4f7','#dfe8ef','#4e6982','#54718a','#ffffff'],
  ['spring','春日新芽','🌱','#5c7948','#f4f7ee','#e5edd8','#537044','#5c7948','#ffffff'],
  ['summer','盛夏玫瑰','🌹','#d64354','#fff8f8','#fbe1e5','#ae3445','#ae3445','#ffffff'],
- ['autumn','暖秋琥珀','🍂','#92633f','#f8f3eb','#efe3d3','#865b39','#92633f','#ffffff']
+ ['autumn','金秋银杏','🍂','#deba68','#f8f3eb','#efe3d3','#865b39','#deba68','#493519']
 ];
 function themeModeValid(v){return v==='auto'||themeChoices.some(t=>t[0]===v)}
 function themeMigrate(s){if(!themeModeValid(s.themeMode))s.themeMode='white';return s}
