@@ -1436,14 +1436,14 @@ function lifePortraitTabs(mode,start){
 function lifePortraitSummary(items,status=''){
  return '<div class="life-portrait-summary" style="--portrait-columns:'+items.length+'">'+items.map(([label,n,unit])=>'<div><small>'+esc(label)+'</small><strong>'+esc(jf(n))+' <small>'+esc(unit)+'</small></strong></div>').join('')+'</div>'+(status?'<small class="life-portrait-status">'+esc(status)+'</small>':'');
 }
-function lifePortraitMemoryGroups(notes,row,{journal=false}={}){
+function lifePortraitMemoryGroups(notes,row,{journal=false,dayOf=n=>n.day}={}){
  const days=new Map();
- for(const n of notes){if(!days.has(n.day))days.set(n.day,[]);days.get(n.day).push(n)}
+ for(const n of notes){const day=String(dayOf(n)||'');if(!days.has(day))days.set(day,[]);days.get(day).push(n)}
  let previousYear='';
  return '<div class="life-memory-groups'+(journal?' life-journal-groups':'')+'">'+[...days].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,items])=>{
-  const year=day.slice(0,4),yearHeading=journal&&year!==previousYear?'<h3 class="life-journal-year">'+esc(year)+'年</h3>':'';
+  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),year=valid?day.slice(0,4):'',yearHeading=journal&&year&&year!==previousYear?'<h3 class="life-journal-year">'+esc(year)+'年</h3>':'';
   previousYear=year;
-  return yearHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'"><strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small></time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
+  return yearHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
  }).join('')+'</div>';
 }
 function lifePortraitIcon(key){
