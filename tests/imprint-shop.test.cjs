@@ -148,11 +148,11 @@ test('one-time redemption rolls back balance, item, voucher, log and image on sa
  const before=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
  assert.equal(a.run("buy('once')"),false);assert.deepEqual(a.json('state'),before);
 });
-test('toast repositions above lower actions in ordinary, focus and open modal contexts',()=>{
+test('toast retains its bottom anchor when opening a modal in ordinary and focus contexts',()=>{
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(css,/\.toast\{position:fixed;z-index:30;bottom:calc\(133px/);
  assert.match(css,/body\.global-focus-visible\.task-screen \.toast\{bottom:calc\(228px/);
- assert.match(css,/#modal:not\(:empty\) ~ #toast \.toast\{top:calc\(18px \+ env\(safe-area-inset-top\)\);bottom:auto\}/);
+ assert.doesNotMatch(css,/#modal[^{}]*#toast[^{}]*\{[^}]*\btop:/);
  assert.match(css,/\.toast\{pointer-events:none\}/);assert.match(css,/\.toast \.task-delete-undo\{pointer-events:auto\}/);
 });
 
