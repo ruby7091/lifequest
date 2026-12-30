@@ -164,7 +164,8 @@ function behaviorChangeSummary(b,today=date(),entries=blEntries(b,undefined,toda
  return {label,delta:diff===0?'—':(diff>0?'↑ ':'↓ ')+jf(Math.abs(diff))+' '+behaviorUnit(b,rule.metric),tone,period,confirmed:cur.confirmed&&prev.confirmed,previous:prev.value,current:cur.value,percent:prev.value?jround(diff/prev.value*100):null};
 }
 function behaviorChangeMarkup(change){
- return '<span class="behavior-compact-change behavior-change-'+change.tone+'" title="'+esc(change.period+(change.confirmed?'':' · 已记录数据，未确认完整'))+'"><strong>'+esc(change.delta)+'</strong><small>'+esc(change.current!==undefined&&change.label!==change.period?(change.period.startsWith('昨日')?'昨日 · ':'较同期 · ')+change.label:change.label)+'</small></span>';
+ const directional=change.current!==undefined&&change.label!==change.period,heading=change.label==='本周较上周同期'?'较上周同期':change.label,context=directional?(change.period.startsWith('昨日')?'昨日 · ':'较同期 · '):'';
+ return '<span class="behavior-compact-change behavior-change-'+change.tone+'" title="'+esc(change.period+(change.confirmed?'':' · 已记录数据，未确认完整'))+'"><strong>'+esc(heading)+'</strong><small>'+esc(context+change.delta)+'</small></span>';
 }
 function behaviorTimestamp(e,now){return Number.isFinite(e.time)&&e.time>0&&e.time<=now&&date(e.time)===e.day?e.time:null}
 function behaviorIntervalText(ms){let minutes=Math.floor(Math.max(0,ms)/60000),d=Math.floor(minutes/1440),h=Math.floor(minutes%1440/60),m=minutes%60;return d?d+'天'+(h?h+'小时':''):h?h+'小时'+(m?m+'分钟':''):m?m+'分钟':'不足1分钟'}

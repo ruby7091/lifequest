@@ -7543,7 +7543,7 @@ test('energy adjustment is collapsed by default, keeps its disclosure on editing
 test('weekly observation changes compare elapsed calendar days and honor direction without treating missing as zero',()=>{
  const a=app();
  a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-11-27',minutes:100,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
- const before=a.json('state'),r=a.json("behaviorChangeSummary(obs,'2026-12-02')");assert.equal(r.label,'记录改善');assert.equal(r.delta,'↓ 490 分钟');assert.equal(r.previous,500);assert.equal(r.current,10);assert.equal(r.confirmed,false);assert.match(a.run("behaviorChangeMarkup(behaviorChangeSummary(obs,'2026-12-02'))"),/较同期 · 记录改善/);assert.deepEqual(a.json('state'),before);
+ const before=a.json('state'),r=a.json("behaviorChangeSummary(obs,'2026-12-02')");assert.equal(r.label,'记录改善');assert.equal(r.delta,'↓ 490 分钟');assert.equal(r.previous,500);assert.equal(r.current,10);assert.equal(r.confirmed,false);assert.match(a.run("behaviorChangeMarkup(behaviorChangeSummary(obs,'2026-12-02'))"),/<strong>记录改善<\/strong><small>较同期 · ↓ 490 分钟/);assert.deepEqual(a.json('state'),before);
  a.run("obs.entries.push({day:'2026-12-02',minutes:540,count:1})");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 50 分钟');
  a.run("obs.rules[0].direction='increase'");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'记录改善');
  a.run("obs.rules[0].direction='observe'");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'本周较上周同期');
@@ -7748,4 +7748,10 @@ test('activity archives hide all estimates including estimate-only records witho
  const before=a.json('state');a.run('taskArchive()');let h=a.run("el('modal').innerHTML");assert.match(h,/\+2.3 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);
  a.run('focusArchive()');h=a.run("el('modal').innerHTML");assert.match(h,/-2 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);assert.match(a.run('journalEnergy(state.log[0])'),/预计 \+5/);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--theme-action:#deba68;--theme-action-ink:#493519/);
+});
+
+test('observation compact cards emphasize directional status while preserving the quick add hit area',()=>{
+ const a=app(),r=a.run("behaviorChangeMarkup({label:'反向努力',delta:'↑ 344 分钟',tone:'space',period:'本周较上周同期',confirmed:false,current:400})");
+ assert.match(r,/<strong>反向努力<\/strong><small>较同期 · ↑ 344 分钟<\/small>/);assert.match(r,/title="本周较上周同期/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.behavior-compact-add\{width:38px;height:44px;min-height:44px/);assert.match(css,/\.behavior-compact-add svg\{width:28px;height:28px/);assert.match(css,/\.behavior-compact-change strong\{font-size:14px;font-weight:650/);
 });
