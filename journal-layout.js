@@ -17,7 +17,7 @@ function lifePortraitMemoryGroups(notes,row,{journal=false,dayOf=n=>n.day}={}){
  for(const n of notes){const day=String(dayOf(n)||'');if(!days.has(day))days.set(day,[]);days.get(day).push(n)}
  let previousMonth='';
  return '<div class="life-memory-groups'+(journal?' life-journal-groups':'')+'">'+[...days].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,items])=>{
-  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),month=valid?day.slice(0,7):'',monthHeading=journal&&month&&month!==previousMonth?'<h3 class="life-journal-month" data-journal-month="'+esc(month)+'">'+esc(month.slice(0,4))+'年'+Number(month.slice(5))+'月</h3>':'';
+  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),month=valid?day.slice(0,7):'',monthHeading=journal&&month&&month!==previousMonth?'<h3 class="life-journal-month" data-journal-month="'+esc(month)+'" lang="en">'+esc(new Date(month+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}))+'</h3>':'';
   previousMonth=month;
   return monthHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
  }).join('')+'</div>';

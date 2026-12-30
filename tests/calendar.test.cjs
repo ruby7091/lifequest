@@ -7721,7 +7721,7 @@ test('life journal matches portrait date groups across years while retaining not
  const before=a.json('state');a.run("lifeJournal('all')");const h=a.run("el('modal').innerHTML");
  assert.deepEqual([...h.matchAll(/data-memory-day="([^"]+)"/g)].map(m=>m[1]),['2026-12-18','2025-12-18']);
  assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-month"/g)||[]).length,2);
- assert.match(h,/2026年12月<\/h3>/);assert.match(h,/2025年12月<\/h3>/);assert.match(h,/第一条/);assert.match(h,/第二条/);assert.match(h,/第三条/);
+ assert.match(h,/December 2026<\/h3>/);assert.match(h,/December 2025<\/h3>/);assert.match(h,/第一条/);assert.match(h,/第二条/);assert.match(h,/第三条/);
  assert.equal((h.match(/data-life-treasure=/g)||[]).length,3);assert.match(h,/aria-pressed="true" aria-label="取消珍藏"/);assert.match(h,/编辑随笔/);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-groups \.life-memory-day-card>\.journal-card\.life-note-compact\{border:0/);assert.match(css,/\.life-portrait-sheet \.life-memory-row \.life-treasure-button\[aria-pressed="true"\] svg\{fill:color-mix/);
 });
@@ -7737,7 +7737,7 @@ test('activity archive task and focus records use shared date groups with month 
 test('archive and journal month dividers appear once per calendar month and compact task controls retain distinct estimates',()=>{
  const a=app();a.run("state.log=[{id:'t1',type:'task',date:'2026-12-29',text:'同值',minutes:180,energy:-5.7,estimatedEnergy:-5.7,note:'',cat:0},{id:'t2',type:'task',date:'2026-12-29',text:'不同值',minutes:44,energy:2.3,estimatedEnergy:5,note:'内容',cat:0},{id:'t3',type:'task',date:'2026-11-29',text:'旧月',minutes:15,cat:0}];state.lifeNotes=[{id:'p1',day:'2026-12-29',title:'本月',note:'内容',tags:[],cat:null},{id:'p2',day:'2026-11-29',title:'上月',note:'内容',tags:[],cat:null}]");
  const before=a.json('state'),html=()=>a.run("el('modal').innerHTML"),months=h=>[...h.matchAll(/data-journal-month="([^"]+)"/g)].map(m=>m[1]);
- a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/2026年12月<\/h3>/);assert.match(h,/2026年11月<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.match(h,/预计 \+5/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
+ a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/December 2026<\/h3>/);assert.match(h,/November 2026<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.match(h,/预计 \+5/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
  a.run("lifeJournal('all')");assert.deepEqual(months(html()),['2026-12','2026-11']);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-month::before,\.life-journal-groups \.life-journal-month::after\{content:"";flex:1;height:1px/);
 });
