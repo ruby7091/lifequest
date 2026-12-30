@@ -2613,7 +2613,7 @@ test('rhythm uses three aligned category tabs and keeps embedded behavior contro
  assert.doesNotMatch(v,/<h2[^>]*>今日状态<\/h2>|<h2>近期状态记录<\/h2>/);
  assert.match(v,/class="card season-card"[^>]*><div class="rhythm-season-heading"><div class="big">[^<]+<\/div><button type="button" class="ghost" onclick="cycleForm\(\)">周期设置/);
  assert.doesNotMatch(v,/近期变化|<small>本周记录<\/small>/);
- assert.match(v,/<h2>日常观察<\/h2><button type="button" class="ghost" onclick="behaviorForm\(\)">新建观察/);
+ assert.match(v,/<h2>日常观察<\/h2><button type="button" class="primary behavior-create" onclick="behaviorForm\(\)">＋ 新建观察/);
  assert.match(v,/今日能量/);assert.match(a.run('behaviorCompactList()'),/近期变化/);
  assert.match(css,/\.rhythm-panel \.rhythm-state-summary strong,\.rhythm-panel \.rhythm-season-heading \.big,\.rhythm-panel \.behavior-compact-heading h2,\.rhythm-panel \.rhythmcard>\.flex:first-child>strong\{font-size:20px;font-weight:600;/);
  a.run("state.rhythm.cycle.enabled=false");assert.match(a.run('rhythmView()'),/class="rhythm-season-heading"><div class="big">内在四季<\/div><button[^>]*>开启周期记录/);
@@ -7540,27 +7540,27 @@ test('energy adjustment is collapsed by default, keeps its disclosure on editing
  a.run("el('daily-state-heading').open=false;rhythmEnergyAdjustChanged(el('daily-state-heading'))");assert.doesNotMatch(a.run('rhythmView()'),/id="daily-state-heading" tabindex="-1" open /);
 });
 
-test('observation changes compare completed like periods and honor direction without treating missing as zero',()=>{
+test('weekly observation changes compare elapsed calendar days and honor direction without treating missing as zero',()=>{
  const a=app();
- a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 156 分钟');
- a.run("obs.rules[0].direction='increase';obs.entries[1].minutes=200");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');
- a.run("obs.rules[0].direction='observe'");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'上周较上上周');
- a.run("obs.entries.splice(0,1)");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'—');
+ a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-17',minutes:344,count:1},{day:'2026-11-24',minutes:500,count:1},{day:'2026-11-27',minutes:100,count:1},{day:'2026-12-01',minutes:10,count:1}]};state.behaviors=[obs]");
+ const before=a.json('state'),r=a.json("behaviorChangeSummary(obs,'2026-12-02')");assert.equal(r.label,'记录改善');assert.equal(r.delta,'↓ 490 分钟');assert.equal(r.previous,500);assert.equal(r.current,10);assert.equal(r.confirmed,false);assert.match(a.run("behaviorChangeMarkup(behaviorChangeSummary(obs,'2026-12-02'))"),/<strong>记录改善<\/strong><small>较同期 · ↓ 490 分钟/);assert.deepEqual(a.json('state'),before);
+ a.run("obs.entries.push({day:'2026-12-02',minutes:540,count:1})");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'反向努力');assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↑ 50 分钟');
+ a.run("obs.rules[0].direction='increase'");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'记录改善');
+ a.run("obs.rules[0].direction='observe'");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'本周较上周同期');
+ a.run("obs.entries.splice(1,1)");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'—');
 });
-test('observation status uses frozen completed records, sustained progress, and no mini chart in compact card',()=>{
+test('weekly observation uses frozen daily records for partial comparisons, full reviews on Sundays and guards missing history',()=>{
  const a=app();
- a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],reviews:[{week:'2026-11-09',status:'baseline',metric:'minutes',value:500,linked:[]},{week:'2026-11-16',status:'improved',metric:'minutes',value:400,linked:[]},{week:'2026-11-23',status:'improved',metric:'minutes',value:300,linked:[]}]};state.behaviors=[obs]");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'持续改善');
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↓ 100 分钟');
- assert.doesNotMatch(a.run('behaviorCard(obs)'),/behavior-mini-chart/);
- assert.match(a.run('behaviorCard(obs)'),/behavior-compact-change/);
- a.run("obs.reviews[2].status='skipped'");
- assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'观察中');
+ a.run("var obs={...bdefault(),created:'2026-11-02',name:'游戏',rules:[brule({from:'2026-11-02',direction:'reduce',metric:'minutes',target:180})],entries:[{day:'2026-11-24',minutes:200,count:1},{day:'2026-11-27',minutes:100,count:1},{day:'2026-12-01',minutes:50,count:1}],reviews:[{week:'2026-11-23',status:'improved',metric:'minutes',value:300,linked:[]}]};state.behaviors=[obs]");
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').delta"),'↓ 150 分钟');
+ assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-06').delta"),'↓ 250 分钟');
+ assert.doesNotMatch(a.run('behaviorCard(obs)'),/behavior-mini-chart/);assert.match(a.run('behaviorCard(obs)'),/behavior-compact-change/);
+ a.run("obs.reviews[0].value=400");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'观察中');assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-06').delta"),'↓ 350 分钟');
+ a.run("obs.reviews[0].status='skipped'");assert.equal(a.run("behaviorChangeSummary(obs,'2026-12-02').label"),'观察中');
+});
+test('daily reference keeps yesterday comparison and new observation uses a conspicuous primary button',()=>{
+ const a=app();a.run("var obs={...bdefault(),created:'2026-11-02',name:'喝水',dailyReference:6,rules:[brule({from:'2026-11-02',direction:'increase',metric:'count'})],entries:[{day:'2026-11-30',count:2},{day:'2026-12-01',count:5},{day:'2026-12-02',count:1}]};state.behaviors=[obs]");
+ const r=a.json("behaviorChangeSummary(obs,'2026-12-02')");assert.equal(r.period,'昨日较前日');assert.equal(r.delta,'↑ 3 次');assert.match(a.run('behaviorView()'),/class="primary behavior-create" onclick="behaviorForm\(\)">＋ 新建观察/);
 });
 test('new observation rewards distinguish achievement from improvement, never double-settle or penalize',()=>{
  const a=app();
@@ -7748,4 +7748,10 @@ test('activity archives hide all estimates including estimate-only records witho
  const before=a.json('state');a.run('taskArchive()');let h=a.run("el('modal').innerHTML");assert.match(h,/\+2.3 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);
  a.run('focusArchive()');h=a.run("el('modal').innerHTML");assert.match(h,/-2 EP/);assert.doesNotMatch(h,/预计|journal-estimate/);assert.match(a.run('journalEnergy(state.log[0])'),/预计 \+5/);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/--theme-action:#deba68;--theme-action-ink:#493519/);
+});
+
+test('observation compact cards emphasize directional status while preserving the quick add hit area',()=>{
+ const a=app(),r=a.run("behaviorChangeMarkup({label:'反向努力',delta:'↑ 344 分钟',tone:'space',period:'本周较上周同期',confirmed:false,current:400})");
+ assert.match(r,/<strong>反向努力<\/strong><small>较同期 · ↑ 344 分钟<\/small>/);assert.match(r,/title="本周较上周同期/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.behavior-compact-add\{width:38px;height:44px;min-height:44px/);assert.match(css,/\.behavior-compact-add svg\{width:28px;height:28px/);assert.match(css,/\.behavior-compact-change strong\{font-size:14px;font-weight:650/);
 });
