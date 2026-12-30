@@ -12,6 +12,16 @@ const journalIcons={
 function journalIcon(key){return '<svg class="journal-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(journalIcons[key]||journalIcons.pencil)+'</svg>'}
 function journalDateLabel(day){let m=String(day||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日':String(day||'日期未记录')}
 function journalGroups(items,dayOf,cardOf){let groups=new Map();for(const item of items){let day=String(dayOf(item)||'');if(!groups.has(day))groups.set(day,[]);groups.get(day).push(item)}return [...groups].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,rows])=>'<section class="journal-group"><div class="journal-day"><time>'+esc(journalDateLabel(day))+'</time></div>'+rows.map(cardOf).join('')+'</section>').join('')}
+function lifePortraitMemoryGroups(notes,row,{journal=false,dayOf=n=>n.day}={}){
+ const days=new Map();
+ for(const n of notes){const day=String(dayOf(n)||'');if(!days.has(day))days.set(day,[]);days.get(day).push(n)}
+ let previousYear='';
+ return '<div class="life-memory-groups'+(journal?' life-journal-groups':'')+'">'+[...days].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,items])=>{
+  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),year=valid?day.slice(0,4):'',yearHeading=journal&&year&&year!==previousYear?'<h3 class="life-journal-year">'+esc(year)+'年</h3>':'';
+  previousYear=year;
+  return yearHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
+ }).join('')+'</div>';
+}
 function journalSearch(id,q,placeholder){return '<form id="'+esc(id)+'" class="journal-search"><label class="journal-search-field">'+journalIcon('search')+'<input name="q" aria-label="'+esc(placeholder)+'" placeholder="'+esc(placeholder)+'" value="'+esc(q)+'" maxlength="200"></label><button type="submit">搜索</button></form>'}
 function journalNote(note,highlightTerm=''){return typeof note==='string'&&note.trim()?'<div class="journal-note">'+(highlightTerm?imprintHighlightedNote(note,highlightTerm):esc(note))+'</div>':''}
 function journalTags(tags){const chips=journalInlineTags(tags,'static');return chips?'<div class="journal-tags">'+chips+'</div>':''}
