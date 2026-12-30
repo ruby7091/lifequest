@@ -121,3 +121,87 @@ test('same-name free focus and repeated energy events deduplicate, independent c
  assert.equal(a.run('reflectElements(y,y).totalMinutes'),60);
  assert.equal(a.run('journeyDailyMinutes(p,y)'),60);
 });
+
+test('investment XP preview is read-only; confirmed historical XP uses source ledger and backs up once',()=>{
+ const a=setup();a.run("var at=h=>+new Date(y+'T'+h+':00');state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);state.log=[{id:'e',type:'energy_event',date:y,text:'健身',cat:3,energy:-2,energyStartedAt:at('09:00'),time:at('09:30'),coins:0,xp:0},{id:'t',type:'task',taskId:'other',date:y,text:'授课',cat:0,minutes:60,coins:5,xp:7}];state.xp=7;state.attr=[7,0,0,0,0,0,0];state.coins=5;p.records=[{id:'m',day:y,minutes:20,quantity:0,note:'读书',focusId:'',rewarded:false}];save()");
+ const before=a.json('state');a.run('investmentXpPreview()');
+ assert.deepEqual(a.json('state'),before);
+ assert.match(a.run("el('modal').innerHTML"),/预计补充经验/);
+ assert.equal(a.run("investmentXpPlan().totals[3]"),30);
+ assert.equal(a.run("investmentXpPlan().totals[4]"),20);
+ assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),true);
+ assert.equal(a.run('state.xp'),57);
+ assert.deepEqual(a.json('state.attr'),[7,0,0,30,20,0,0]);
+ assert.equal(a.run('state.coins'),5);
+ assert.deepEqual(a.json("state.log.filter(l=>l.type!=='investment_xp')"),before.log);
+ assert.deepEqual(a.json('p.records'),before.journeys[0].records);
+ assert.equal(a.run('reflectElements(y,y).totalXP'),57);
+ assert.equal(a.run("rewardLedgerData('today',y).xp"),57);
+ const xpRows=a.json("recordTraceInvestmentRows(y,y,'xp')");
+ assert.equal(xpRows.find(r=>r.amount===30).ref.id,'e');
+ assert.equal(xpRows.find(r=>r.amount===20).ref.id,'m');
+ const backup=a.storage.get('lifequest-v1-pre-investment-xp');assert.deepEqual(JSON.parse(backup),before);
+ assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),false);a.run('save();save()');
+ assert.equal(a.run('state.xp'),57);assert.equal(a.storage.get('lifequest-v1-pre-investment-xp'),backup);
+ const b=app(a.json('state'));assert.equal(b.run('state.xp'),57);assert.equal(b.run("state.log.filter(l=>l.type==='investment_xp').length"),2);
+ assert.equal(b.run('valid(state)'),true);
+});
+test('investment XP follows edits, classification and deletion, preserves settled multiplier and standard rewards',()=>{
+ const a=setup();a.run("state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);save();investmentXpPreview();investmentXpEnable(investmentXpPreviewKey)");
+ const put=(end,cat='4',feedback=false)=>a.run("energyEventPut('e',y,'阅读',-2,'custom','"+end+"','09:00',undefined,undefined,undefined,undefined,'"+cat+"',false,"+feedback+")");
+ assert.equal(put('09:30'),true);assert.equal(a.run('state.xp'),30);
+ a.run("state.rewardSettings.globalXp=2;save()");assert.equal(a.run('state.xp'),30);
+ assert.equal(put('09:40'),true);assert.equal(a.run('state.xp'),40);
+ assert.equal(put('09:40','3'),true);assert.equal(a.run('state.xp'),80);
+ assert.deepEqual(a.json('state.attr'),[0,0,0,80,0,0,0]);
+ assert.equal(put('09:40','3',true),true);assert.equal(a.run('state.xp'),0);
+ assert.equal(put('09:40','3'),true);assert.equal(a.run('state.xp'),80);
+ a.run("var at=h=>+new Date(y+'T'+h+':00');state.log.unshift({id:'f',type:'focus',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusTitle:'阅读',cat:3,coins:2,xp:15});gain(2,15,3);save()");
+ assert.equal(a.run('state.xp'),35);assert.equal(a.run('state.coins'),2);
+ assert.equal(a.run("state.log.find(l=>l.id==='f').xp"),15);
+ assert.equal(a.run("energyEventDelete('e')"),true);assert.equal(a.run('state.xp'),15);assert.equal(a.run('state.coins'),2);
+ assert.equal(a.run("state.log.filter(l=>l.type==='investment_xp').length"),0);
+});
+test('investment XP conservatively excludes ambiguous, untimed, unclassified, feedback and journey cross-entry records',()=>{
+ const a=setup();a.run("var at=h=>+new Date(y+'T'+h+':00');state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);var ev=(id,text,cat,h,z,extra={})=>({id,type:'energy_event',date:y,text,cat,energy:0,coins:0,xp:0,energyStartedAt:at(h),time:at(z),...extra});var f={type:'focus',date:y,minutes:30,sessionStartedAt:at('09:00'),sessionEndedAt:at('09:30'),focusTitle:'同名',cat:4,coins:0,xp:0};state.log=[{...f,id:'a',taskId:'a'},{...f,id:'b',taskId:'b'},ev('e','同名',4,'09:00','09:30'),{...f,id:'u',focusTitle:'暂停',sessionHadPause:true},ev('u2','暂停',4,'09:00','09:30'),ev('n','未知',undefined,'10:00','10:30'),ev('fb','反馈',4,'10:00','10:30',{energyFeedbackOnly:true}),ev('r','阅读',4,'11:00','11:30',{linkedJourneyId:'read'}),ev('ok','散步',3,'12:00','12:30')];p.records=[{id:'m',day:y,minutes:30,quantity:0,focusId:'',rewarded:false}];save();investmentXpPreview()");
+ assert.equal(a.run('investmentXpPlan().totals.reduce((a,b)=>a+b,0)'),30);
+ assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),true);
+ assert.equal(a.run('state.xp'),30);
+ assert.equal(a.run("state.log.find(l=>l.type==='investment_xp').investmentSource"),'ok');
+});
+test('investment backfill refuses stale preview and backup failure; failed primary save rolls back without duplicate XP',()=>{
+ const a=setup();a.run("state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);var at=h=>+new Date(y+'T'+h+':00');state.log=[{id:'e',type:'energy_event',date:y,text:'阅读',cat:4,energyStartedAt:at('09:00'),time:at('09:30'),energy:0,coins:0,xp:0}];save();investmentXpPreview();var stale=investmentXpPreviewKey;state.log[0].time=at('09:40');save()");
+ assert.equal(a.run('investmentXpEnable(stale)'),false);
+ a.run('investmentXpPreview()');const before=a.json('state'),raw=a.storage.get('lifequest-v1');
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1-pre-investment-xp')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),false);assert.deepEqual(a.json('state'),before);
+ a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),false);assert.deepEqual(a.json('state'),before);assert.equal(a.storage.get('lifequest-v1'),raw);
+ a.context.localStorage.setItem=(k,v)=>a.storage.set(k,v);
+ a.run('save();investmentXpPreview()');assert.equal(a.run('investmentXpEnable(investmentXpPreviewKey)'),true);assert.equal(a.run('state.xp'),40);
+ assert.equal(a.run("state.log.filter(l=>l.type==='investment_xp').length"),1);
+ const prior=a.json('state');a.context.localStorage.setItem=(k,v)=>{if(k==='lifequest-v1')throw Error('quota');a.storage.set(k,v)};
+ assert.equal(a.run("energyEventPut('e',y,'阅读',-2,'custom','09:50','09:00',undefined,undefined,undefined,undefined,'4')"),false);
+ assert.deepEqual(a.json('state'),prior);
+});
+
+test('new manual journey investments earn only XP, and delete or restore removes or restores that experience once',()=>{
+ const a=setup();a.run("state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);save();investmentXpPreview();investmentXpEnable(investmentXpPreviewKey)");
+ assert.equal(a.run("journeyAddManual(p,{day:y,minutes:25,quantity:0,note:'手动投入'})"),true);
+ assert.equal(a.run('state.xp'),25);assert.equal(a.run('state.attr[4]'),25);assert.equal(a.run('state.coins'),0);assert.equal(a.run('state.focusMinutes'),0);
+ const saved=a.json('state');
+ assert.equal(a.run("journeyDeleteRecord(p.id,p.records[0].id)"),true);
+ assert.equal(a.run('state.xp'),0);assert.equal(a.run("state.log.filter(l=>l.type==='investment_xp').length"),0);
+ const b=app(saved);
+ assert.equal(b.run('state.xp'),25);b.run('save();save()');assert.equal(b.run('state.xp'),25);
+ b.run("state.log.find(l=>l.type==='investment_xp').investmentRate=99999");assert.equal(b.run('valid(state)'),false);
+});
+test('supplemented actual time is reversed when completing the same named task and restored upon undo',()=>{
+ const a=setup();a.run("state.rewardSettings.globalXp=1;state.rewardSettings.xp=Array(7).fill(1);state.activityTypes.forEach(t=>t[3]=1);save();investmentXpPreview();investmentXpEnable(investmentXpPreviewKey);var at=h=>+new Date(y+'T'+h+':00');energyEventPut('e',y,'阅读',-2,'custom','09:30','09:00',undefined,undefined,undefined,undefined,'4')");
+ assert.equal(a.run('state.xp'),30);
+ a.run("state.tasks[0].rewardMode='manual';state.tasks[0].coins=3;state.tasks[0].xp=8;save()");
+ assert.equal(a.run("complete('work',{completionDay:y,historicalCompletion:true,minutes:30,energy:0,actualPlacement:{start:at('09:00'),end:at('09:30'),kind:'actual'}})"),true);
+ assert.equal(a.run('state.xp'),8);assert.equal(a.run('state.coins'),3);
+ assert.equal(a.run("undoCompletion('work',state.log.find(l=>l.type==='task').id)"),true);
+ assert.equal(a.run('state.xp'),30);assert.equal(a.run('state.coins'),0);
+});
