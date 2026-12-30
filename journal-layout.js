@@ -15,23 +15,28 @@ function journalGroups(items,dayOf,cardOf){let groups=new Map();for(const item o
 function lifePortraitMemoryGroups(notes,row,{journal=false,dayOf=n=>n.day}={}){
  const days=new Map();
  for(const n of notes){const day=String(dayOf(n)||'');if(!days.has(day))days.set(day,[]);days.get(day).push(n)}
- let previousYear='';
+ let previousMonth='';
  return '<div class="life-memory-groups'+(journal?' life-journal-groups':'')+'">'+[...days].sort((a,b)=>b[0].localeCompare(a[0])).map(([day,items])=>{
-  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),year=valid?day.slice(0,4):'',yearHeading=journal&&year&&year!==previousYear?'<h3 class="life-journal-year">'+esc(year)+'年</h3>':'';
-  previousYear=year;
-  return yearHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
+  const valid=/^\d{4}-\d{2}-\d{2}$/.test(day),month=valid?day.slice(0,7):'',monthHeading=journal&&month&&month!==previousMonth?'<h3 class="life-journal-month" data-journal-month="'+esc(month)+'" lang="en">'+esc(new Date(month+'-01T00:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'}))+'</h3>':'';
+  previousMonth=month;
+  return monthHeading+'<section class="life-memory-day" data-memory-day="'+esc(day)+'"><time datetime="'+esc(day)+'" aria-label="'+esc(journalDateLabel(day))+'">'+(valid?'<strong>'+Number(day.slice(8,10))+'</strong><small>'+Number(day.slice(5,7))+'月</small>':'<small>日期未记</small>')+'</time><div class="life-memory-day-card">'+items.map(n=>row(n)).join('')+'</div></section>';
  }).join('')+'</div>';
 }
 function journalSearch(id,q,placeholder){return '<form id="'+esc(id)+'" class="journal-search"><label class="journal-search-field">'+journalIcon('search')+'<input name="q" aria-label="'+esc(placeholder)+'" placeholder="'+esc(placeholder)+'" value="'+esc(q)+'" maxlength="200"></label><button type="submit">搜索</button></form>'}
 function journalNote(note,highlightTerm=''){return typeof note==='string'&&note.trim()?'<div class="journal-note">'+(highlightTerm?imprintHighlightedNote(note,highlightTerm):esc(note))+'</div>':''}
 function journalTags(tags){const chips=journalInlineTags(tags,'static');return chips?'<div class="journal-tags">'+chips+'</div>':''}
-function journalEnergy(l){let n=l.energy,estimated=l.estimatedEnergy;return '<div class="journal-energy">'+(Number.isFinite(n)?'<span class="journal-ep '+(n>0?'ep-positive':n<0?'ep-negative':'ep-neutral')+'">'+esc(epText(n))+' EP</span>':'')+(Number.isFinite(estimated)?'<span class="journal-estimate">预计 '+esc(epText(estimated))+'</span>':'')+'</div>'}
+function journalEnergy(l,{omitMatchingEstimate=false}={}){let n=l.energy,estimated=l.estimatedEnergy;return '<div class="journal-energy">'+(Number.isFinite(n)?'<span class="journal-ep '+(n>0?'ep-positive':n<0?'ep-negative':'ep-neutral')+'">'+esc(epText(n))+' EP</span>':'')+(Number.isFinite(estimated)&&(!omitMatchingEstimate||!Number.isFinite(n)||epText(n)!==epText(estimated))?'<span class="journal-estimate">预计 '+esc(epText(estimated))+'</span>':'')+'</div>'}
 function journalAction(label,icon,fn,args,primary=false){if(!args.every(x=>typeof x==='string'&&/^[a-z0-9]+$/i.test(x)))return '';return '<button type="button" class="journal-action'+(primary?' journal-action-primary':'')+'" onclick="'+fn+'('+args.map(x=>"'"+x+"'").join(',')+')">'+journalIcon(icon)+'<span>'+esc(label)+'</span></button>'}
 function journalActions(left,right=''){return left||right?'<div class="journal-actions">'+left+right+'</div>':''}
 function journalMeta(left,right=''){return left||right?'<div class="journal-meta"><div class="journal-meta-left">'+left+'</div>'+right+'</div>':''}
 function journalDuration(minutes){return Number.isFinite(minutes)?'<span class="journal-duration">'+journalIcon('clock')+esc(minutes)+' 分钟</span>':''}
 function journalCard(title,meta,note,tags,actions){return '<article class="journal-card"><h3>'+esc(title||'未命名记录')+'</h3>'+meta+journalTags(tags)+journalNote(note)+actions+'</article>'}
-function taskJournalCard(l){let has=typeof l.note==='string'&&l.note.trim(),actions=journalActions(journalAction(has?'编辑想法':'写下想法',has?'pencil':'plus','editTaskNote',[l.id],true),journalAction('修改记录','sliders','editCompletionForm',[l.id]));const chips=journalInlineTags(l.tags,'task');return journalCard(l.text,journalMeta(journalDuration(l.minutes)+(chips?'<div class="journal-tags inline-meta-tags">'+chips+'</div>':''),journalEnergy(l)),l.note,[],actions)}
+function journalHeaderAction(label,icon,fn,id){if(typeof id!=='string'||!/^[a-z0-9]+$/i.test(id))return '';return '<button type="button" class="life-card-edit" aria-label="'+esc(label)+'" title="'+esc(label)+'" onclick="'+fn+"('"+id+"')"+'">'+journalIcon(icon)+'</button>'}
+function taskJournalCard(l){
+ const has=typeof l.note==='string'&&l.note.trim(),actions=journalHeaderAction(has?'编辑想法':'写下想法',has?'pencil':'plus','editTaskNote',l.id)+journalHeaderAction('修改记录','sliders','editCompletionForm',l.id);
+ const meta=journalDuration(l.minutes),metrics=Number.isFinite(l.energy)||Number.isFinite(l.estimatedEnergy)?journalEnergy(l,{omitMatchingEstimate:true}):'';
+ return journalInlineCard(l.text,actions,meta,metrics,'',journalInlineTags(l.tags,'task'),l.note,{lifeCompact:true,tagsWithMeta:true});
+}
 function focusRecordTitle(l){let name=String(l.focusTitle||'').trim();if(name)return name;let m=String(l.text||'').match(/^专注\s*\d+(?:\.\d+)?\s*分钟(?:\s*·\s*(.+))?$/);return m?(m[1]||'自由专注'):l.text||'自由专注'}
 function focusRecordTime(l){if(!Number.isFinite(l.sessionStartedAt)||!Number.isFinite(l.sessionEndedAt)||l.sessionEndedAt<l.sessionStartedAt)return '';let fmt=n=>new Date(n).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});return fmt(l.sessionStartedAt)+'–'+fmt(l.sessionEndedAt)}
 function focusRecordMeta(l){let time=focusRecordTime(l),meta=[time,state.cats[l.cat]||'',l.journeyId?'旅程':'',l.source==='manual'?'手动补录':'',l.focusEndReason&&Object.hasOwn(focusEndReasons,l.focusEndReason)?'提前结束 · '+focusEndReasons[l.focusEndReason]:'',Number.isSafeInteger(l.focusCountedMinutes)&&l.focusCountedMinutes>l.minutes?'计时修正 · 原计时 '+l.focusCountedMinutes+' 分钟':'',l.focusMood||''].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join('')+(l.tomatoHalfUnits?'<span>'+tomatoIcon()+' +'+esc(l.tomatoHalfUnits/2)+'</span>':'')+(l.poisonEarned?'<span>'+poisonIcon()+' 毒番茄 +'+esc(l.poisonEarned)+'</span>':'');return journalMeta(journalDuration(l.minutes),journalEnergy(l))+(meta?'<div class="focus-record-detail">'+meta+'</div>':'')}
@@ -55,9 +60,9 @@ function journalInlineCard(title,edit,meta,metrics,detail,chips,note,{tagsWithMe
  return '<article class="journal-card life-journal-card focus-compact-card'+(edit?' has-edit':'')+(lifeCompact?' life-note-compact':'')+'">'+head+(rowMeta||rowMetrics||inline?'<div class="focus-inline-row journal-meta"><div class="journal-meta-left">'+rowMeta+inline+'</div><div class="focus-inline-metrics">'+rowMetrics+'</div></div>':'')+(detail?'<div class="focus-inline-row focus-inline-detail"><div class="focus-record-detail">'+detail+'</div>'+secondary+'</div>':'')+journalNote(note,highlightTerm)+'</article>';
 }
 function focusJournalCard(l){
- const has=typeof l.note==='string'&&l.note.trim(),cat=state.cats[l.cat]||'',meta=(cat?'<span>'+esc(cat)+'</span>':'')+journalInlineMood(l.focusMood),metrics=journalInlineDuration(l.minutes)+(Number.isFinite(l.energy)||Number.isFinite(l.estimatedEnergy)?journalEnergy(l):'');
+ const has=typeof l.note==='string'&&l.note.trim(),cat=state.cats[l.cat]||'',meta=(cat?'<span>'+esc(cat)+'</span>':'')+journalInlineMood(l.focusMood),metrics=journalInlineDuration(l.minutes)+(Number.isFinite(l.energy)||Number.isFinite(l.estimatedEnergy)?journalEnergy(l,{omitMatchingEstimate:true}):'');
  const label=has?'编辑想法':'写下想法',edit=typeof l.id==='string'&&/^[a-z0-9]+$/i.test(l.id)?'<button type="button" class="life-card-edit focus-compact-edit" aria-label="'+label+'" title="'+label+'" onclick="focusNoteForm(\''+l.id+'\')">'+journalIcon('pencil')+'</button>':'';
- return journalInlineCard(focusRecordTitle(l),edit,meta,metrics,journalFocusDetail(l),journalInlineTags(l.tags),l.note);
+ return journalInlineCard(focusRecordTitle(l),edit,meta,metrics,journalFocusDetail(l),journalInlineTags(l.tags),l.note,{lifeCompact:true,tagsWithMeta:true});
 }
 function journeyRecordIdentity(p,r){
  const logType=['task','energy_event','focus'].includes(r.sourceType)?r.sourceType:r.focusId?'focus':'';

@@ -708,7 +708,7 @@ test('renaming, merging and deleting update all shared references without changi
 test('journal cards group dates, distinguish actual EP, omit empty notes and keep both actions',()=>{
  const a=app();a.run("state.log=[{id:'one',type:'task',text:'快乐小事',date:'2026-12-09',minutes:2,energy:1.2,estimatedEnergy:1.2,note:'开心！\\n第二行',tags:['日记'],coins:1,xp:1},{id:'two',type:'task',text:'文1',date:'2026-12-09',minutes:180,energy:-12,note:'',coins:0,xp:0},{id:'three',type:'task',text:'旧记录',date:'2026-12-08',coins:0,xp:0}];taskArchive()");
  const view=a.run("el('modal').innerHTML");assert.match(view,/class="sheet journal-sheet report-header-sheet task-archive-sheet"/);assert.equal((view.match(/2026年12月9日/g)||[]).length,1);
- assert.match(view,/class="journal-ep ep-positive">\+1.2 EP/);assert.match(view,/class="journal-ep ep-negative">-12 EP/);assert.match(view,/预计 \+1.2/);
+ assert.match(view,/class="journal-ep ep-positive">\+1.2 EP/);assert.match(view,/class="journal-ep ep-negative">-12 EP/);assert.doesNotMatch(view,/预计 \+1.2/);
  assert.match(view,/class="journal-note">开心！\n第二行/);assert.equal((view.match(/class="journal-note"/g)||[]).length,1);
  assert.match(view,/onclick="editTaskNote\('one'\)"/);assert.match(view,/onclick="editCompletionForm\('two'\)"/);assert.match(view,/写下想法/);assert.doesNotMatch(view,/暂无想法/);
  assert.match(view,/#日记/);a.run("taskArchiveQuery='开心';taskArchive()");assert.doesNotMatch(a.run("el('modal').innerHTML"),/文1/);
@@ -851,14 +851,14 @@ test('unified journal deduplicates linked focus, includes original notes, suppor
  const b=app(a.json('state'));assert.equal(b.run('state.lifeNotes.length'),1);assert.equal(b.run("changeTag(taskTagKey('记录'),'随记')"),true);assert.deepEqual(b.json('state.lifeNotes[0].tags'),['随记']);
 });
 
-test('life journal uses top-right icon actions without changing shared archives',()=>{
+test('life journal and task archive use top-right icon actions',()=>{
  const a=app(),html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  assert.match(html,/\.life-card-edit\{position:absolute;top:1px;right:2px;[^}]*width:44px;height:44px/);
  assert.match(html,/\.life-card-edit \.journal-icon\{width:18px;height:18px/);
  a.run("var e={kind:'personal',id:'sample',title:'随笔',note:'示例',day:date(),tags:[]}");
  assert.match(a.run('lifeCard(e)'),/<h3>随笔<\/h3>[\s\S]*?<div class="life-note-controls"><button type="button" class="life-card-edit" aria-label="编辑随笔"[^>]*onclick="lifeNoteForm\('sample'\)"/);
  assert.doesNotMatch(a.run('lifeCard(e)'),/journal-actions/);
- assert.doesNotMatch(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-card-edit/);
+ assert.match(a.run("taskJournalCard({id:'task',text:'任务',note:'示例'})"),/life-note-controls[^]*life-card-edit[^]*life-card-edit/);
  assert.doesNotMatch(a.run("lifeCard({...e,kind:'journey',edit:'none'})"),/life-card-edit/);
 });
 test('life journal reads energy feelings from original records with filter, export and edit link',()=>{
@@ -7720,16 +7720,24 @@ test('life journal matches portrait date groups across years while retaining not
  const a=app();a.run("state.log=[];state.journeys=[];state.behaviors=[];state.lifeNotes=[{id:'a',day:'2026-12-18',title:'吃饭',note:'第一条',tags:[],cat:null},{id:'b',day:'2026-12-18',title:'散步',note:'第二条',tags:[],cat:null},{id:'c',day:'2025-12-18',title:'往年',note:'第三条',tags:[],cat:null}];lifeTreasureSet({type:'personal',id:'a',parent:''},true)");
  const before=a.json('state');a.run("lifeJournal('all')");const h=a.run("el('modal').innerHTML");
  assert.deepEqual([...h.matchAll(/data-memory-day="([^"]+)"/g)].map(m=>m[1]),['2026-12-18','2025-12-18']);
- assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-year"/g)||[]).length,2);
- assert.match(h,/2026年<\/h3>/);assert.match(h,/2025年<\/h3>/);assert.match(h,/第一条/);assert.match(h,/第二条/);assert.match(h,/第三条/);
+ assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-month"/g)||[]).length,2);
+ assert.match(h,/December 2026<\/h3>/);assert.match(h,/December 2025<\/h3>/);assert.match(h,/第一条/);assert.match(h,/第二条/);assert.match(h,/第三条/);
  assert.equal((h.match(/data-life-treasure=/g)||[]).length,3);assert.match(h,/aria-pressed="true" aria-label="取消珍藏"/);assert.match(h,/编辑随笔/);assert.deepEqual(a.json('state'),before);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-groups \.life-memory-day-card>\.journal-card\.life-note-compact\{border:0/);assert.match(css,/\.life-portrait-sheet \.life-memory-row \.life-treasure-button\[aria-pressed="true"\] svg\{fill:color-mix/);
 });
 
-test('activity archive task and focus records use shared date groups with year headings and preserve edit actions',()=>{
+test('activity archive task and focus records use shared date groups with month headings and preserve edit actions',()=>{
  const a=app();a.run("state.log=[{id:'a',type:'task',date:'2026-12-18',text:'任务甲',minutes:180,energy:-5,note:'任务想法',tags:['Work'],cat:0},{id:'b',type:'task',date:'2026-12-18',text:'任务乙',minutes:20,cat:0},{id:'c',type:'task',date:'2025-12-18',text:'旧任务',minutes:10,cat:0},{id:'f',type:'focus',date:'2026-12-18',focusTitle:'专注甲',minutes:19,note:'专注想法',tags:['Study'],cat:1},{id:'g',type:'focus',date:'2026-12-18',focusTitle:'专注乙',minutes:30,cat:1},{id:'h',type:'focus',date:'2025-12-18',focusTitle:'旧专注',minutes:10,cat:1}]");
  const before=a.json('state'),html=()=>a.run("el('modal').innerHTML"),groups=h=>[...h.matchAll(/data-memory-day="([^"]+)"/g)].map(m=>m[1]);
- a.run('taskArchive()');let h=html();assert.deepEqual(groups(h),['2026-12-18','2025-12-18']);assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-year"/g)||[]).length,2);assert.match(h,/任务甲/);assert.match(h,/任务乙/);assert.match(h,/editTaskNote\('a'\)/);assert.match(h,/editCompletionForm\('b'\)/);assert.doesNotMatch(h,/专注甲/);
+ a.run('taskArchive()');let h=html();assert.deepEqual(groups(h),['2026-12-18','2025-12-18']);assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.equal((h.match(/class="life-journal-month"/g)||[]).length,2);assert.match(h,/任务甲/);assert.match(h,/任务乙/);assert.match(h,/editTaskNote\('a'\)/);assert.match(h,/editCompletionForm\('b'\)/);assert.doesNotMatch(h,/专注甲/);
  a.run('focusArchive()');h=html();assert.deepEqual(groups(h),['2026-12-18','2025-12-18']);assert.equal((h.match(/class="life-memory-day-card"/g)||[]).length,2);assert.match(h,/3 次 · 59 min/);assert.match(h,/focusNoteForm\('f'\)/);assert.match(h,/exportFocusNotes\(\)/);assert.doesNotMatch(h,/任务甲/);a.run("focusArchiveSelectTag('Study')");assert.deepEqual(groups(html()),['2026-12-18']);assert.match(html(),/1 次 · 19 min/);assert.deepEqual(a.json('state'),before);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.activity-archive-groups \.life-memory-day-card>\.journal-card\{border:0/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-groups \.life-memory-day-card>\.journal-card\.life-note-compact\{border:0/);
+});
+
+test('archive and journal month dividers appear once per calendar month and compact task controls retain distinct estimates',()=>{
+ const a=app();a.run("state.log=[{id:'t1',type:'task',date:'2026-12-29',text:'同值',minutes:180,energy:-5.7,estimatedEnergy:-5.7,note:'',cat:0},{id:'t2',type:'task',date:'2026-12-29',text:'不同值',minutes:44,energy:2.3,estimatedEnergy:5,note:'内容',cat:0},{id:'t3',type:'task',date:'2026-11-29',text:'旧月',minutes:15,cat:0}];state.lifeNotes=[{id:'p1',day:'2026-12-29',title:'本月',note:'内容',tags:[],cat:null},{id:'p2',day:'2026-11-29',title:'上月',note:'内容',tags:[],cat:null}]");
+ const before=a.json('state'),html=()=>a.run("el('modal').innerHTML"),months=h=>[...h.matchAll(/data-journal-month="([^"]+)"/g)].map(m=>m[1]);
+ a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/December 2026<\/h3>/);assert.match(h,/November 2026<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.match(h,/预计 \+5/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
+ a.run("lifeJournal('all')");assert.deepEqual(months(html()),['2026-12','2026-11']);assert.deepEqual(a.json('state'),before);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-month::before,\.life-journal-groups \.life-journal-month::after\{content:"";flex:1;height:1px/);
 });
