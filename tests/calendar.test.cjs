@@ -7739,5 +7739,5 @@ test('archive and journal month dividers appear once per calendar month and comp
  const before=a.json('state'),html=()=>a.run("el('modal').innerHTML"),months=h=>[...h.matchAll(/data-journal-month="([^"]+)"/g)].map(m=>m[1]);
  a.run('taskArchive()');const h=html();assert.deepEqual(months(h),['2026-12','2026-11']);assert.match(h,/2026年12月<\/h3>/);assert.match(h,/2026年11月<\/h3>/);assert.doesNotMatch(h,/journal-actions|预计 -5\.7/);assert.match(h,/预计 \+5/);assert.match(h,/life-note-controls[^]*aria-label="写下想法"[^]*aria-label="修改记录"/);
  a.run("lifeJournal('all')");assert.deepEqual(months(html()),['2026-12','2026-11']);assert.deepEqual(a.json('state'),before);
- const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-month::after\{content:"";flex:1;height:1px/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.life-journal-month::before,\.life-journal-groups \.life-journal-month::after\{content:"";flex:1;height:1px/);
 });
