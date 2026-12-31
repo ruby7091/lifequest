@@ -451,7 +451,7 @@ function energyReportForReview(mode='week',metric='minutes'){const context={mode
 function energyReport(days=7,key='drain',context=null){if(!arguments.length){energyNavState.context=null;return rhythmPatternReport(7,null,'week')}return rhythmPatternReport(rhythmPeriods.includes(days)?days:7,context)}
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
 function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);if(s.lifeTreasureRefs!==undefined)s.lifeTreasureRefs=lifeTreasureClean(s.lifeTreasureRefs);deepReviewMigrate(s);return s}
-function lifeEntries(from=null,to=null){const inScope=day=>from===null||to===null||reflectIn(day,from,to);let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(inScope(e.day)&&typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
+function lifeEntries(from=null,to=null,onlyDays=null){const inScope=day=>onlyDays?onlyDays.has(day):from===null||to===null||reflectIn(day,from,to);let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(inScope(e.day)&&typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
  for(const l of state.log){if(!inScope(l.date))continue;if(l.type==='energy_event')push({kind:'energy',id:l.id,day:l.date,time:l.time,title:l.text,note:energyEventNote(l.energyNote),cat:energyEventDuration(l)>0?l.cat:undefined,minutes:energyEventDuration(l),energy:l.energy});if(l.type==='task')push({kind:'task',id:l.id,day:l.date,time:l.time,title:l.text,note:l.note,tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy});if(l.type==='focus'){let pair=pairs.get(l.id);push({kind:pair?'journey':'focus',also:pair?'focus':'',id:l.id,day:l.date,time:l.time,title:pair?pair.p.name:focusRecordTitle(l),journeyKind:pair?'long':'',note:[...new Set([l.note,pair?.r.note].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n'),tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy,estimatedEnergy:l.estimatedEnergy,focusRecord:l,edit:'focus',projectId:pair?.p.id})}}
  for(const p of state.journeys)for(const r of p.records){if(r.focusId&&focus.has(r.focusId))continue;push({kind:'journey',journeyKind:'long',id:r.id,day:r.day,title:p.name,note:r.note,cat:p.cat,minutes:r.minutes,energy:r.energy,projectId:p.id,edit:r.focusId?'none':'journey'})}
  for(const [day,d] of Object.entries(state.rhythm.days)){push({kind:'rhythm',id:day,day,title:'身心状态',note:d.notes,initial:d.initial});push({kind:'journey',journeyKind:'daily',id:'daily-'+day,day,title:'旅程随记',note:d.journeyNote,edit:'daily'})}
@@ -505,11 +505,11 @@ function lifeCard(e,highlightTerm='',back=null){
  const detail=focus?journalFocusDetail(focus,{showJourney:false}):'';
  let action=e.edit==='daily'?lifeCardEdit('编辑旅程随记','lifeDailyNoteEdit',[e.day]):e.review?lifeCardEdit('编辑复盘','deepReviewEditor',[e.review.kind,e.review.start]):e.kind==='personal'?lifeCardEdit('编辑随笔','lifeNoteForm',[e.id]):e.kind==='task'?lifeCardEdit('编辑想法','editTaskNote',[e.id]):e.edit==='focus'||e.kind==='focus'?lifeCardEdit('编辑专注','focusNoteForm',[e.id]):e.edit==='journey'?lifeCardEdit('编辑学习记录','journeyEditRecord',[e.projectId,e.id]):e.kind==='energy'?lifeCardEdit('编辑能量事件','lifeEnergyEdit',[e.id]):e.kind==='behavior'?lifeCardEdit('查看原记录','behaviorHistory',[e.behaviorId],'sliders'):e.kind==='rhythm'&&Number.isFinite(jord(e.day))?lifeCardEdit('编辑感受','lifeRhythmEdit',[e.day]):'';
  if(typeof back==='function')action=recordTraceOriginal(imprintSource(e),back,'查看原记录','pencil');
- const bookmark=lifeTreasureButton(e);return journalInlineCard(e.title,action,meta,metrics,detail,journalInlineTags(e.tags,'life'),e.note,{tagsWithMeta:true,highlightTerm:typeof highlightTerm==='string'?highlightTerm:'',lifeCompact:true,bookmark,source});
+ const bookmark=lifeTreasureButton(e);return journalInlineCard(e.title,action,meta,metrics,detail,journalInlineTags(e.tags,'life'),e.note,{tagsWithMeta:true,highlightTerm:typeof highlightTerm==='string'?highlightTerm:'',lifeCompact:true,bookmark,source,afterNote:timeMailThread(e,true)});
 }
 function lifeEnergyEdit(id){energyEventForm(id,true)}
 function lifeDailyNoteSave(day,note){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d||typeof note!=='string'||note.length>1000)return false;const before=JSON.stringify(state);d.journeyNote=note;return saveStateOrRollback(before)}
-function lifeDailyNoteEdit(day){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d)return;modal('编辑旅程随记','<p>'+esc(journalDateLabel(day))+'</p><form id="life-daily-note"><textarea name="note" rows="6" maxlength="1000" style="width:100%">'+esc(d.journeyNote||'')+'</textarea><button class="primary full" type="submit">保存随记</button><button class="ghost full" type="button" onclick="if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-daily-note').onsubmit=e=>{e.preventDefault();if(lifeDailyNoteSave(day,e.target.elements.note.value)){imprintAfterSave('daily',day,()=>{if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod);toast('旅程随记已保存。')})}else toast('请检查随记长度。')}}
+function lifeDailyNoteEdit(day){const d=state.rhythm.days[day];if(!validPlanDay(day)||!d)return;modal('编辑旅程随记','<p>'+esc(journalDateLabel(day))+'</p><form id="life-daily-note"><textarea name="note" rows="6" maxlength="1000" style="width:100%">'+esc(d.journeyNote||'')+'</textarea><button class="primary full" type="submit">保存随记</button>'+(recordTraceActive()?'':'<button class="ghost full" type="button" onclick="lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button>')+'</form>','journal-sheet');el('life-daily-note').onsubmit=e=>{e.preventDefault();if(lifeDailyNoteSave(day,e.target.elements.note.value)){imprintAfterSave('daily',day,()=>{if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod);toast('旅程随记已保存。')})}else toast('请检查随记长度。')}}
 let lifeFilter='all',lifeQuery='',lifeJournalTag='',lifeJournalLimit=200,lifeJournalPeriod='all';
 function lifeJournalSelectTag(tag){const n=libraryTagNames([tag])[0]||'';lifeJournalTag=taskTagKey(lifeJournalTag)===taskTagKey(n)?'':n;lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal(lifeFilter,lifeJournalPeriod)}
 function lifeJournalClearTag(){lifeJournalTag='';lifeFilter='all';lifeQuery='';lifeJournalLimit=200;lifeJournal(lifeFilter,lifeJournalPeriod)}
@@ -793,10 +793,10 @@ function imprintDetail(mode,term,prior=false,limit=30,tab='imprints'){
  modal('人生手记','<div class="imprint-detail-nav">'+heading+back+'</div><div class="imprint-manage-row"><button type="button" class="ghost" onclick="'+imprintAction('imprintKeywordManage',r.mode,term,tab)+'">修改关键词</button></div><div class="journal-list" data-imprint-tone="'+tone+'">'+lifePortraitMemoryGroups(rows.slice(0,limit),e=>lifeCard(e,term,()=>imprintDetail(r.mode,term,prior,limit,tab)),{journal:true})+'</div>'+more,'journal-sheet');
 }
 function lifeSaveNote(id,data){let old=id?state.lifeNotes.find(n=>n.id===id):null;if(id&&!old)return false;let day=data.day,note=String(data.note||'').trim(),title=String(data.title||'').trim().slice(0,100)||'随笔',tags=canonicalTags(data.tags||[]),cat=data.cat===null||data.cat===''?null:Number(data.cat);if(!Number.isFinite(jord(day))||day>date()||!note||note.length>10000||tags.length>12||tags.join('，').length>300||cat!==null&&(!Number.isInteger(cat)||cat<0||cat>6))return false;const before=JSON.stringify(state);rememberTags(tags,old?.tags);let v={day,title,note,tags,cat,time:old?old.time:day===date()?Date.now():null};if(old)Object.assign(old,v);else state.lifeNotes.push({id:uid(),...v});return saveStateOrRollback(before)}
-function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+editActionBar(id?'lifeDeleteNote(\''+id+'\')':'','删除随笔')+'<button class="ghost full" type="button" onclick="if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button></form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){imprintAfterSave('personal',id||state.lifeNotes.at(-1).id,()=>{if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod);toast('随笔已保存。')})}else toast('请检查日期与正文。')}}
-function lifeDeleteNote(id){if(!confirm('删除这篇随笔？'))return;state.lifeNotes=state.lifeNotes.filter(n=>n.id!==id);if(save()&&!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)}
+function lifeNoteForm(id,draft){let n=id?state.lifeNotes.find(x=>x.id===id):draft||{day:date(),title:'',note:'',tags:[],cat:null};if(!n)return;modal(id?'编辑随笔':'写一篇随笔','<form id="life-note">'+field('日期','day',n.day,'date','max="'+date()+'"')+'<label class="field">标题（选填）<input name="title" maxlength="100" value="'+esc(n.title)+'"></label><label class="field">归属元素（选填）<select name="cat"><option value="" '+(n.cat===null?'selected':'')+'>不归属</option>'+opts(n.cat)+'</select></label><label class="field">此刻想记录什么？<textarea name="note" rows="7" maxlength="10000" required style="width:100%">'+esc(n.note)+'</textarea></label>'+tagEditor(n,'focus')+editActionBar(id?'lifeDeleteNote(\''+id+'\')':'','删除随笔')+(recordTraceActive()?'':'<button class="ghost full" type="button" onclick="lifeJournal(lifeFilter,lifeJournalPeriod)">返回手记</button>')+'</form>','journal-sheet');el('life-note').onsubmit=e=>{e.preventDefault();let f=e.target.elements,tags=tagEditorValue(e.target,'focus');if(!tags)return;if(lifeSaveNote(id,{day:f.day.value,title:f.title.value,note:f.note.value,cat:f.cat.value,tags})){imprintAfterSave('personal',id||state.lifeNotes.at(-1).id,()=>{if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod);toast('随笔已保存。')})}else toast('请检查日期与正文。')}}
+function lifeDeleteNote(id){if(!confirm(state.timeMailReplies?.[imprintRecordKey(recordTraceRef('personal',id))]?.length?'删除这篇随笔及其回信？':'删除这篇随笔？'))return;state.lifeNotes=state.lifeNotes.filter(n=>n.id!==id);if(save()&&!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)}
 function lifeRhythmEdit(day){let d=state.rhythm.days[day];if(!d||!Number.isFinite(jord(day)))return;modal('编辑身心感受','<p>'+esc(day)+'</p><form id="life-rhythm"><textarea name="note" rows="5" maxlength="300" style="width:100%">'+esc(d.notes||'')+'</textarea><button class="primary full">保存感受</button></form>');el('life-rhythm').onsubmit=e=>{e.preventDefault();d.notes=jtxt(e.target.elements.note.value,300);d.stateRecordedAt=Date.now();if(save())imprintAfterSave('rhythm',day,()=>{if(!recordTraceBack())lifeJournal(lifeFilter,lifeJournalPeriod)})}}
-function lifeMarkdown(rows=lifeFiltered()){return '# 七境 · 人生手记\n\n'+rows.map(e=>'## '+e.day+' · '+e.title+'\n\n来源：'+lifeSourceLabel(e)+(e.also?' / 专注':'')+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?' · '+state.cats[e.cat]:'')+'\n\n'+(libraryTagNames(e.tags).length?'标签：'+libraryTagNames(e.tags).map(n=>'#'+n).join(' ')+'\n\n':'')+e.note+'\n\n').join('')}
+function lifeMarkdown(rows=lifeFiltered()){return '# 七境 · 人生手记\n\n'+rows.map(e=>'## '+e.day+' · '+e.title+'\n\n来源：'+lifeSourceLabel(e)+(e.also?' / 专注':'')+(Number.isInteger(e.cat)&&e.cat>=0&&e.cat<7?' · '+state.cats[e.cat]:'')+'\n\n'+(libraryTagNames(e.tags).length?'标签：'+libraryTagNames(e.tags).map(n=>'#'+n).join(' ')+'\n\n':'')+e.note+timeMailReplies(e).map(r=>'\n\n> '+r.day+' · 回信\n> '+r.text.replaceAll('\n','\n> ')).join('')+'\n\n').join('')}
 function exportLifeJournal(){let u=URL.createObjectURL(new Blob([lifeMarkdown()],{type:'text/markdown;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='lifequest-journal-'+date()+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 const reflectionMenuIcons={"portrait":["#78916E","<path d=\"M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-3H3zM12 8a3 3 0 0 1 3-3h6v12h-6a3 3 0 0 0-3 3M6 9h3m-3 3h3m6-3h3m-3 3h3\"/>"],"review":["#748675","<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 10h18M8 14h8m-8 3h5\"/>"],"atlas":["#9582B5","<path d=\"m6 3-4 6 10 12L22 9l-4-6H6ZM2 9h20M6 3l6 18 6-18\"/>"],"elements":["#A58D61","<path d=\"M21 12a9 9 0 1 1-9-9v9Z\"/><path d=\"M15 3.5a7.5 7.5 0 0 1 5.5 5.5H15Z\"/>"],"journal":["#A38B74","<rect x=\"4\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M2 7h4M2 12h4M2 17h4M9 7h5m-5 4h3\"/><path d=\"m14 18 1-4 5-5 2 2-5 5-3 2Z\" fill=\"var(--paper)\"/>"],"behavior":["#748A91","<path d=\"M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3\"/><path d=\"M3 12s3.3-5 9-5 9 5 9 5-3.3 5-9 5-9-5-9-5Z\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/>"],"tasks":["#948B76","<path d=\"m3 6 1.5 1.5L7 4m-4 8 1.5 1.5L7 10m-4 8 1.5 1.5L7 16M10 6h11M10 12h11M10 18h11\"/>"],"focus":["#68958A","<circle cx=\"12\" cy=\"14\" r=\"8\"/><path d=\"M9 2h6m-3 4V2m0 12 3-4m3-3 2-2\"/>"],"rewards":["#B59A62","<ellipse cx=\"10\" cy=\"6\" rx=\"7\" ry=\"3\"/><path d=\"M3 6v4c0 1.7 3.1 3 7 3h1m-8-3v4c0 1.7 3.1 3 7 3h1\"/><ellipse cx=\"16\" cy=\"14\" rx=\"5\" ry=\"2.5\"/><path d=\"M11 14v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4\"/>"]};
 function reflectionMenuIcon(key){const [color,shape]=reflectionMenuIcons[key];return '<span class="reflection-menu-icon" style="--reflection-icon-color:'+color+'"><svg data-reflection-icon="'+key+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+shape+'</svg></span>'}
@@ -1998,6 +1998,121 @@ function focusInvestmentReport(mode='week'){
 
 
 /* Optional, local world encounters. No activity, energy, or reward ledger entries. */
+const timeMailEnvelope='<svg width="35" height="35" viewBox="0 0 40 40" fill="none" aria-hidden="true"><g transform="rotate(-9 19 23)" stroke="#93714c" stroke-width="1.4" stroke-linejoin="round"><rect x="3" y="12" width="31" height="21" rx="3" fill="#f5e6c9"/><path d="M4 31l12-11h5l12 11" fill="#fff8e6"/><path d="M4 14l13 10q2 1 4 0l12-10" fill="#fff8e6"/></g><path fill="#b28a4c" d="M31 1q0 7 6 7-6 0-6 7 0-7-6-7 6 0 6-7M22 3q0 3 3 3-3 0-3 3 0-3-3-3 3 0 3-3"/></svg>';
+const timeMailStamp='<svg viewBox="0 0 110 68" width="102" height="63" aria-hidden="true"><g transform="rotate(8 75 34)"><rect x="50" y="4" width="53" height="59" rx="1" stroke="#b3a78a" stroke-width="1.5" stroke-dasharray="2 3" fill="#fffdf4"/><path fill="#dae3e2" d="M54 8h45v51H54z"/><circle cx="84" cy="21" r="7" fill="#e9ad70"/><path d="M54 43q14-25 26-9t19 0v25H54z" fill="#92b4b4"/><path d="M54 46q10 8 26-6t19-8v27H54z" fill="#567b7e"/><path d="M54 52q15 1 22-2t23-1v10H54z" fill="#fbf1dc"/><path d="M60 21l4 2 4-3m-1-4 2 1 3-2" stroke="#577b7b" fill="none"/></g><g stroke="#9d8f73" fill="none" opacity=".7" stroke-width="1.1"><circle cx="39" cy="42" r="19"/><circle cx="39" cy="42" r="16"/><path d="M3 39q9-6 18-2t19 0 23 0m-60 8q9-6 18-2t19 0 23 0m-60 8q9-6 18-2t19 0 23 0"/></g></svg>';
+// Calendar anniversaries are calculated from the original journal date.
+function timeMailDays(day){
+ const days=new Map();
+ if(!validPlanDay(day))return days;
+ const d=Number(day.slice(-2)),last=d===monthLength(day);
+ for(const months of [3,6,9,12,24,36]){
+  const first=planningMonthShift(day,-months),end=monthLength(first);
+  // Clamp each original date forward: e.g. Nov 28, 29 and 30 all arrive on Feb 28.
+  for(let n=d;n<=end&&(last||n===d);n++)days.set(first.slice(0,8)+String(n).padStart(2,'0'),months);
+ }
+ return days;
+}
+function timeMailRows(day=date(),entries=null){
+ const days=timeMailDays(day);
+ if(!days.size)return [];
+ if(!state.lifeTreasureRefs?.length&&!state.lifeNotes?.some(n=>days.has(n.day))&&
+    ![...days.keys()].some(d=>state.rhythm.days[d]?.journeyNote))return [];
+ const treasures=new Set(lifeTreasureClean(state.lifeTreasureRefs).map(imprintRecordKey)),seen=new Set(),rows=[];
+ for(const e of entries||lifeEntries(null,null,days)){
+  if(!days.has(e.day))continue;
+  const ref=lifeTreasureRef(e),key=imprintRecordKey(ref);
+  if(!key||seen.has(key)||!(ref.type==='personal'||ref.type==='daily'||treasures.has(key)))continue;
+  seen.add(key);
+  const months=days.get(e.day);
+  rows.push({entry:e,ref,key,months,label:months<12?months+' 个月前':months/12+' 年前'});
+ }
+ return rows;
+}
+let timeMailSkippedDay='';
+function timeMailSkip(day=date()){
+ timeMailSkippedDay=day;
+ try{localStorage.setItem(KEY+'-time-mail-skip',day)}catch{} // Session fallback if storage is unavailable.
+ render();
+}
+function timeMailbox(day=date()){
+ const echo=worldEchoMarkup(day);
+ if(timeMailSkippedDay===day)return echo;
+ try{if(localStorage.getItem(KEY+'-time-mail-skip')===day)return echo}catch{}
+ const rows=timeMailRows(day);if(!rows.length)return echo;
+ const summary=rows.length===1?rows[0].label+'寄给你的手记':'有 '+rows.length+' 封过去的手记';
+ const letter='<aside class="world-echo time-mail" aria-label="时光来信">'+timeMailEnvelope+'<div class="echo-copy"><strong>时光来信</strong><small>'+summary+'</small></div>'+
+  '<button type="button" class="ghost" aria-label="今天略过时光来信" onclick="timeMailSkip()">略过</button><button type="button" class="ghost mail-go" onclick="timeMailOpen()">拆开 ›</button></aside>';
+ return echo?'<div class="home-mailbox">'+letter+echo+'</div>':letter;
+}
+// Replies belong to a source, not the day's journal. Keep the original text, tags and metrics intact.
+function timeMailRepliesValid(value){
+ if(value===undefined)return true;
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ return Object.entries(value).every(([key,rows])=>{
+  let ref;try{ref=JSON.parse(key)}catch{return false}
+  const clean=lifeTreasureClean([ref])[0];
+  return !!clean&&imprintRecordKey(clean)===key&&Array.isArray(rows)&&rows.every(r=>
+   r&&validPlanDay(r.day)&&typeof r.text==='string'&&r.text.trim()&&r.text.length<=2000);
+ });
+}
+function timeMailReplies(e){
+ const key=imprintRecordKey(lifeTreasureRef(e));
+ return key&&state.timeMailReplies?.[key]||[];
+}
+function timeMailThread(e,compact=false){
+ const rows=timeMailReplies(e);
+ if(!rows.length)return '';
+ const body=rows.map(r=>'<div class="mail-comment"><small>'+esc(journalDateLabel(r.day))+' · 回信</small><p>'+esc(r.text)+'</p></div>').join('');
+ return compact?'<details class="mail-thread"><summary>回信 · '+rows.length+'</summary>'+body+'</details>':'<div class="mail-thread">'+body+'</div>';
+}
+function timeMailPruneReplies(){
+ if(!state.timeMailReplies)return;
+ for(const key of Object.keys(state.timeMailReplies)){
+  const ref=JSON.parse(key);
+  if(!recordTraceExists(ref)||!String(imprintRecordNote(state,ref)).trim())delete state.timeMailReplies[key];
+ }
+}
+function timeMailSaveReply(ref,value){
+ const key=imprintRecordKey(ref),text=typeof value==='string'?value.trim():'';
+ if(!key||!text||text.length>2000||!recordTraceExists(ref)||!imprintRecordEntry(ref))return false;
+ const before=JSON.stringify(state);
+ state.timeMailReplies??={};
+ (state.timeMailReplies[key]??=[]).push({day:date(),text});
+ return saveStateOrRollback(before);
+}
+function timeMailReplyForm(ref){
+ const e=imprintRecordEntry(ref);
+ if(!e){recordTraceBack();return}
+ modal('写回信','<form id="mail-reply"><small class="muted">'+esc(journalDateLabel(e.day))+' · '+esc(e.title||'手记')+'</small>'+
+  '<label class="field">想对那时的自己说些什么？<textarea name="reply" rows="5" maxlength="2000" required></textarea></label>'+
+  '<p class="muted">回信会留在原手记下方。</p><button type="submit" class="primary full">保存回信</button></form>','journal-sheet');
+ const form=el('mail-reply');
+ form.onsubmit=ev=>{
+  ev.preventDefault();
+  if(form!==el('mail-reply'))return;
+  const text=form.elements.reply.value.trim();
+  if(!text){toast('写点什么再保存吧。');return}
+  if(!timeMailSaveReply(ref,text)){toast('回信未保存，请检查原记录和存档。');return}
+  recordTraceBack();toast('回信已附在原手记下方。');
+ };
+}
+
+function timeMailOpen(index=0,preferredKey=''){
+ const day=date(),rows=timeMailRows(day);
+ if(!rows.length){closeModal();render();return}
+ const found=preferredKey?rows.findIndex(r=>r.key===preferredKey):-1;
+ const i=found>=0?found:Math.max(0,Math.min(index,rows.length-1));
+ const {entry:e,ref,key,label}=rows[i];
+ const back=()=>{render();timeMailOpen(i,key)};
+ const original=recordTraceRegister(()=>recordTraceView(ref),back,'返回来信');
+ const reply=recordTraceRegister(()=>timeMailReplyForm(ref),back,'返回来信');
+ const pager=rows.length<2?'':'<div class="mail-pager"><button type="button" class="ghost" onclick="timeMailOpen('+((i+rows.length-1)%rows.length)+')">上一封</button><small>'+(i+1)+' / '+rows.length+'</small><button type="button" class="ghost" onclick="timeMailOpen('+((i+1)%rows.length)+')">下一封</button></div>';
+ const paper='<section class="mail-paper"><header><div><b>'+label+'的你</b><small>'+esc(journalDateLabel(e.day))+' · '+esc(lifeSourceLabel(e))+'</small></div>'+timeMailStamp+'</header>'+
+  '<h3>'+esc(e.title||'手记')+'</h3><div class="mail-note">'+esc(e.note)+'</div></section>';
+ const actions='<div class="mail-actions"><button type="button" class="ghost" onclick="recordTraceInvoke('+original+')">查看原文 ›</button><button type="button" class="primary" onclick="recordTraceInvoke('+reply+')">写回信</button></div>';
+ modal('时光来信',paper+timeMailThread(e)+pager+actions,'journal-sheet');
+}
+
 function worldEchoState(s=state){const v=s.worldEcho;return {last:Number.isSafeInteger(v?.last)&&v.last>=0?v.last:-1}}
 function worldEchoPlan(day=date(),s=state){
  const n=jord(day)-jord('2026-12-15');if(!Number.isFinite(n)||n<0)return null;
@@ -2010,7 +2125,10 @@ function worldEchoMarkup(day=date()){
  return '<aside class="world-echo" aria-label="世界的回响"><span class="echo-mark" aria-hidden="true">✧</span><div class="echo-copy"><strong>一份回响</strong><small>有空时，再拆开它。</small></div><button type="button" class="ghost" onclick="worldEchoDismiss()" aria-label="忽略这次回响">略过</button><button type="button" class="ghost" onclick="worldEchoOpen()">打开 ›</button></aside>';
 }
 function worldEchoMemory(day){
- const cutoff=jord(day)-14,rows=lifeEntries().filter(e=>!e.review&&jord(e.day)<=cutoff&&e.note.trim().length>0);
+ const cutoff=jord(day)-14,entries=lifeEntries();
+ // The same source should not arrive in both envelopes on the same day.
+ const arriving=new Set(timeMailRows(day,entries).map(r=>r.entry));
+ const rows=entries.filter(e=>!arriving.has(e)&&!e.review&&jord(e.day)<=cutoff&&e.note.trim().length>0);
  if(!rows.length)return null;
  const selected=rows[Math.abs(Math.floor(jord(day)/14))%Math.min(rows.length,30)],chars=Array.from(selected.note.trim());
  return {day:selected.day,title:selected.title,note:chars.slice(0,280).join('')+(chars.length>280?'…':'')};

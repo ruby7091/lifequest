@@ -7755,3 +7755,106 @@ test('observation compact cards emphasize directional status while preserving th
  assert.match(r,/<strong>反向努力<\/strong><small>较同期 · ↑ 344 分钟<\/small>/);assert.match(r,/title="本周较上周同期/);
  const css=fs.readFileSync(require.resolve('../index.html'),'utf8');assert.match(css,/\.behavior-compact-add\{width:38px;height:44px;min-height:44px/);assert.match(css,/\.behavior-compact-add svg\{width:28px;height:28px/);assert.match(css,/\.behavior-compact-change strong\{font-size:14px;font-weight:650/);
 });
+
+test('time mail: six calendar anniversaries, short months and leap days',()=>{
+ const a=app(null,true);
+ const list=(source,dates)=>a.json(`(()=>{state.lifeNotes=[{id:'one',day:'${source}',note:'a',title:'note'}];return ${JSON.stringify(dates)}.map(day=>timeMailRows(day).map(r=>r.months))})()`);
+ assert.deepEqual(list('2026-12-31',['2027-03-30','2027-03-31','2027-06-30','2027-07-01','2027-09-30','2027-12-31','2028-03-31','2028-12-31','2029-12-31','2030-12-31']),[[],[3],[6],[],[9],[12],[],[24],[36],[]]);
+ assert.deepEqual(list('2028-02-29',['2028-05-29','2028-05-31','2029-02-28','2029-03-01','2030-02-28','2031-02-28']),[[3],[],[12],[],[24],[36]]);
+ assert.deepEqual(list('2027-11-30',['2028-02-28','2028-02-29','2028-03-01']),[[],[3],[]]);
+ assert.deepEqual(list('2027-02-28',['2027-05-28','2027-05-31','2028-02-28','2028-02-29']),[[3],[],[12],[]]);
+});
+test('time mail: personal, daily and bookmarked sources form a union, reviews and blanks stay out',()=>{
+ const a=app(null,true);
+ a.run(`state.lifeNotes=[{id:'n',day:'2026-09-30',title:'n',note:'one'},{id:'blank',day:'2026-09-30',note:'  '}];
+ state.rhythm.days['2026-09-30']={journeyNote:'two',notes:'private'};
+ state.log=[{type:'task',date:'2026-09-30',id:'n',text:'example',note:'three'},{type:'task',date:'2026-09-30',id:'t',text:'other',note:'not saved'},{type:'focus',date:'2026-09-30',id:'f',text:'focus',note:'four'}];
+ state.journeys=[{id:'j',name:'long',records:[{day:'2026-09-30',id:'r',focusId:'f',note:'four'}]}];
+ state.lifeTreasureRefs=[{type:'task',id:'n'},{type:'task',id:'n'},{type:'personal',id:'n'},{type:'focus',id:'f'},{type:'daily',id:'2026-09-30'},{type:'task',id:'missing'}];
+ state.periodReviews=[{kind:'month',start:'2026-09-01',saved:true,memory:'not sent'}]`);
+ const notes=()=>a.json("timeMailRows('2026-12-30').map(r=>r.entry.note).sort()");
+ assert.deepEqual(notes(),['four','one','three','two']);
+ a.run("state.lifeTreasureRefs=[];state.lifeNotes[0].note='edited'");
+ assert.deepEqual(notes(),['edited','two']);
+ a.run("state.lifeNotes=[];state.rhythm.days={}");
+ assert.deepEqual(notes(),[]);
+});
+test('time mail: sealed content, safe opening, per-device skip independent of echo and rewards',()=>{
+ const a=app(null,true),day='2027-01-16';
+ a.run("state.lifeNotes=[{day:'2026-10-16',id:'m',title:'<title>',note:'<private>'}];delete state.worldEcho;state.gardenUnlocked=[]");
+ const before=a.json('state'),html=a.run(`timeMailbox('${day}')`);
+ assert.match(html,/时光来信/);assert.match(html,/worldEchoOpen/);assert.doesNotMatch(html,/private|title>|2026-10-16/);
+ a.run(`timeMailSkip('${day}')`);
+ assert.equal(a.run(`timeMailbox('${day}')`),a.run(`worldEchoMarkup('${day}')`));
+ assert.deepEqual(a.json('state'),before);
+ assert.equal(a.json(`worldEchoRead('${day}')`).grant,true);
+ assert.equal(a.run("timeMailbox('2027-04-16').includes('时光来信')"),true);
+});
+test('time mail: page and reply use the chosen original, not a duplicate or an edited original',()=>{
+ const a=app(null,true);
+ a.run(`Date=class extends Date{constructor(...args){super(...(args.length?args:[2027,2,31,10]))}static now(){return +new this()}};
+ state.lifeNotes=['a','b'].map((id,i)=>({id,day:'2026-12-31',time:2-i,note:'<private>'+id,title:'<story>'+id,tags:[],cat:null}));`);
+ const before=a.json('[state.lifeNotes,state.coins,state.xp,state.log]');
+ a.run("timeMailOpen(1)");
+ const html=a.run("el('modal').innerHTML");
+ assert.match(html,/&lt;private&gt;b/);assert.doesNotMatch(html,/<private>|写句后话/);assert.match(html,/写回信/);
+ const n=html.match(/recordTraceInvoke\((\d+)\)">写回信/)[1];a.run('recordTraceInvoke('+n+')');
+ assert.match(a.run("el('modal').innerHTML"),/mail-reply[\s\S]*&lt;story&gt;b/);
+ assert.doesNotMatch(a.run("el('modal').innerHTML"),/id="life-note"/);
+ a.run("closeModal()");assert.match(a.run("el('modal').innerHTML"),/&lt;private&gt;b/);
+ assert.deepEqual(a.json('[state.lifeNotes,state.coins,state.xp,state.log]'),before);
+});
+
+test('time mail: remove same-day overlap with world memories, keep other echoes available',()=>{
+ const a=app(null,true);
+ a.run("state.lifeNotes=[{day:'2026-10-01',id:'m',title:'due',note:'one'}];delete state.worldEcho");
+ assert.equal(a.run("worldEchoPlan('2027-01-01').kind"),'memory');
+ assert.equal(a.run("worldEchoMemory('2027-01-01')"),null);
+ a.run("state.lifeNotes.push({day:'2026-11-02',id:'other',title:'another',note:'two'})");
+ assert.equal(a.run("worldEchoMemory('2027-01-01').note"),'two');
+ assert.equal(a.run("timeMailRows('2027-01-01')[0].entry.note"),'one');
+});
+test('time mail: threaded replies survive reload, source edits and later delivery without new notes or rewards',()=>{
+ const a=app(null,true);
+ a.run(`Date=class extends Date{constructor(...args){super(...(args.length?args:[2027,2,31,10]))}static now(){return +new this()}};
+ lifeSaveNote('',{day:'2026-12-31',title:'original',note:'text',tags:[],cat:null});
+ const source=lifeEntries()[0],ref=imprintSource(source);state.imprintRecordKeywords={[imprintRecordKey(ref)]:['word']};save()`);
+ const before=a.json('state');
+ assert.equal(a.run("timeMailSaveReply(ref,' ')"),false);
+ assert.equal(a.run("timeMailSaveReply(ref,'x'.repeat(2001))"),false);
+ assert.equal(a.run("timeMailSaveReply(ref,'<reply>')"),true);
+ assert.equal(a.run("timeMailSaveReply(ref,'second')"),true);
+ const snapshot=a.json('state'),{timeMailReplies,...other}=snapshot;
+ assert.deepEqual(other,before);
+ assert.equal(a.run('valid(state)'),true);
+ assert.deepEqual(Object.values(timeMailReplies),[[{day:'2027-03-31',text:'<reply>'},{day:'2027-03-31',text:'second'}]]);
+ assert.equal(a.run("lifeEntries().length"),1);
+ assert.equal(a.run("timeMailRows('2027-06-30').length"),1);
+ assert.match(a.run('lifeCard(source)'),/text[\s\S]*回信 · 2[\s\S]*&lt;reply&gt;/);
+ assert.match(a.run('lifeMarkdown([source])'),/text[\s\S]*2027-03-31 · 回信[\s\S]*second/);
+ assert.doesNotMatch(a.run("timeMailbox('2027-06-30')"),/reply|second/);
+ const b=app(JSON.parse(a.storage.get('lifequest-v1')));
+ assert.deepEqual(b.json('state.timeMailReplies'),timeMailReplies);
+ assert.match(b.run("timeMailThread(timeMailRows('2027-06-30')[0].entry)"),/second/);
+ b.run("state.lifeNotes[0].note='edited';save()");
+ assert.equal(b.run('timeMailReplies(lifeEntries()[0]).length'),2);
+ b.run("state.lifeNotes=[];save()");
+ assert.deepEqual(b.json('state.timeMailReplies'),{});
+});
+test('time mail: independent daily and bookmarked sources, cancelled treasure, failure rollback and backup validation',()=>{
+ const a=app(null,true);
+ a.run(`const day='2026-11-30',daily=recordTraceRef('daily',day),rhythm=recordTraceRef('rhythm',day);
+ state.rhythm.days[day]={initial:30,adjust:0,cap:30,season:'2',notes:'rest',journeyNote:'walk'};
+ state.lifeTreasureRefs=[rhythm];save()`);
+ assert.equal(a.run("timeMailSaveReply(daily,'A')"),true);
+ assert.equal(a.run("timeMailSaveReply(rhythm,'B')"),true);
+ assert.deepEqual(a.json("timeMailRows('2027-02-28').map(m=>timeMailReplies(m.entry)[0].text).sort()"),['A','B']);
+ a.run("lifeTreasureSet(rhythm,false)");
+ assert.equal(a.run("timeMailRows('2027-02-28').length"),1);
+ assert.equal(a.run("timeMailReplies(imprintRecordEntry(rhythm))[0].text"),'B');
+ const before=a.json("state");
+ assert.equal(a.run("valid({...state,timeMailReplies:{bad:[{text:'X'}]}})"),false);
+ a.run("localStorage.setItem=()=>{throw Error('storage full')}");
+ assert.equal(a.run("timeMailSaveReply(daily,'lost')"),false);
+ assert.deepEqual(a.json("state"),before);
+});
