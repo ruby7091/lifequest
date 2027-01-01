@@ -365,51 +365,46 @@ function journeyReferenceGoal(rows,goals,plans,today){
  options.sort((a,b)=>a.active/goals[a.cat]-b.active/goals[b.cat]||goals[b.cat]-b.active-(goals[a.cat]-a.active)||a.cat-b.cat);
  const r=options[0];return r?{cat:r.cat,active:r.active,target:goals[r.cat]}:null;
 }
-function journeyReferenceSeasonEvidence(group,season,today,phaseFor=patternInnerPhase){
- if(!Number.isInteger(season)||season<0||season>3)return null;
- const samples=group.samples.filter(s=>s.day<today&&phaseFor(s.day,today)?.i===season);
- const p=atlasFeedbackProfile({samples}),days=new Set(samples.map(s=>s.day)).size;
- return p.count>=8&&days>=3?{count:p.count,recovery:p.recovery,drain:p.drain,neutral:p.neutral,days}:null;
+// Titles are presentation only. Decisions use plan timing and the existing EP estimates.
+function journeyReferenceFacts(plans,today=date()){
+ return plans.map(t=>({name:typeof t.name==='string'?t.name.trim():'',minutes:plannedMinutes(t,today),start:Number.isFinite(t.order)?t.order:t.scheduledStart,energy:taskEstimateEnergy(t)}));
 }
-function journeyReferenceEligibility(e,plans,mode){
- if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return {recovery:false,goal:false};
- const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
- return {recovery:e.raw<0||low||forecastRisk||mode>=2,goal:!e.unknown&&!forecastRisk&&!low&&e.raw>=e.initial*.6&&plans.length<=2&&(mode===0||mode===1)};
+function journeyReferenceEligibility(e,plans,mode,facts=journeyReferenceFacts(plans)){
+ if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return {recovery:false,goal:false,risk:0,low:false,drain:0};
+ const forecastMin=Math.min(0,...(Array.isArray(e.forecastPoints)?e.forecastPoints.filter(Number.isFinite):[]));
+ const risk=forecastMin<Math.min(0,e.raw)?-forecastMin:0,low=e.raw<=e.initial*.3,drain=epRound(facts.reduce((sum,t)=>sum+Math.max(0,-(t.energy??0)),0));
+ const light=facts.length<=2&&facts.every(t=>Number.isFinite(t.minutes)&&t.minutes>=0&&Number.isFinite(t.energy))&&facts.reduce((sum,t)=>sum+t.minutes,0)<=60&&drain<=e.initial*.25;
+ return {recovery:low||risk>0,goal:mode===0&&!e.unknown&&!risk&&e.raw>=e.initial*.8&&light,risk,low,drain};
 }
-// Select from the existing unfinished plan; the title is presentation only.
-function journeyReferenceTaskContext(plans,mode,cautious,today=date()){
- const relevant=plans.map(t=>{
-  const name=typeof t.name==='string'?t.name.trim():'';
-  const minutes=plannedMinutes(t,today),timed=Number.isFinite(t.order)||Number.isFinite(t.scheduledStart),due=validPlanDay(t.deadline)&&t.deadline<=today;
-  const energy=taskEstimateEnergy(t);
-  return {name,minutes,timed,due,calendar:!!t.calendarKey,energy};
- }).filter(t=>t.name&&(t.timed||t.due||t.minutes>=45||t.energy<0));
- relevant.sort((a,b)=>Number(b.due)-Number(a.due)||Number(b.timed)-Number(a.timed)||(b.minutes||0)-(a.minutes||0)||(a.energy??0)-(b.energy??0));
- const first=relevant[0];if(!first)return '';
- const title=t=>'「'+Array.from(t.name.replace(/\s+/g,' ')).slice(0,48).join('')+(Array.from(t.name.replace(/\s+/g,' ')).length>48?'…':'')+'」';
- const duration=t=>Number.isFinite(t.minutes)&&t.minutes>0?'（预计'+t.minutes+'分钟）':'';
- let text=first.due?title(first)+'的截止日期已到或临近，可结合实际情况优先处理。':first.timed?'今日尚有'+title(first)+'的定时安排'+duration(first)+'，可为其预留精力。':title(first)+duration(first)+(cautious?'可根据实际精力灵活推进。':'可按既定计划推进。');
- const second=relevant.find(t=>t.name!==first.name&&!t.timed&&!t.due&&!t.calendar);
- if(second)text+=title(second)+(cautious&&second.minutes>=45?'可考虑分段推进。':cautious?'可根据剩余精力灵活安排。':mode===0&&second.minutes>=45?'可预留一段完整的投入时间。':'可与其他安排保持适当间隔。');
- return text;
+function journeyReferenceTitle(name){
+ const chars=Array.from(name.replace(/\s+/g,' '));return '「'+chars.slice(0,24).join('')+(chars.length>24?'…':'')+'」';
+}
+function journeyReferenceTightGap(facts,now){
+ const timed=facts.filter(t=>t.name&&Number.isFinite(t.start)&&Number.isFinite(t.minutes)&&t.minutes>0&&t.start+t.minutes*60000>now).sort((a,b)=>a.start-b.start);
+ for(let i=1;i<timed.length;i++){
+  const a=timed[i-1],b=timed[i],end=a.start+a.minutes*60000,gap=(b.start-end)/60000;
+  if(gap>=0&&gap<=10&&(end-Math.max(now,a.start))/60000+b.minutes>=120)return journeyReferenceTitle(a.name)+'与'+journeyReferenceTitle(b.name)+(gap<1?'之间未预留间隔':'之间仅间隔'+Math.floor(gap)+'分钟')+'；若条件允许，可预留休息时间。';
+ }
+ return '';
 }
 function journeyReferenceData(e,plans,profiles,mode,context={}){
  if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return null;
- const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
- const eligibility=journeyReferenceEligibility(e,plans,mode),candidates=(eligibility.recovery?profiles:[]).map(g=>({g,p:atlasFeedbackProfile(g)})).filter(({g,p})=>p.direction==='recovery'&&p.count>=8&&p.median>0&&new Set(g.samples.map(s=>s.day)).size>=3).sort((a,b)=>b.p.recovery/b.p.count-a.p.recovery/a.p.count||b.p.count-a.p.count||a.g.name.localeCompare(b.g.name,'zh-CN')).slice(0,2);
- const count=plans.length,unknown=e.unknown||0;
- const goalAllowed=eligibility.goal;
- const goal=goalAllowed?context.goal||null:null;
- const cautious=e.raw<0||forecastRisk||low||mode>=2,taskContext=journeyReferenceTaskContext(plans,mode,cautious);
- let summary='',basis='';
- if(e.raw<0||forecastRisk||low||mode===3){
-  summary=count?'为接下来的安排留一点余力。':'今天可以给自己留一些恢复空间。';
-  basis=e.raw<0?'当前能量已超支。':low?'当前剩余能量较少。':forecastRisk?'按现有安排估算，后续可能出现能量超支。':'今日处于休养状态。';
- }else if(mode===2&&(taskContext||candidates.length)){summary='适度放缓节奏，为今日留出余裕。';basis='今日处于温和状态。';}
- else if(goal){summary='如果还有余力，可以留一点时间给'+reflectName(goal.cat).split(' · ')[0]+'元素。';basis='这是你主动设定的本周活动频率目标，不是必须完成的任务。';}
- else if(taskContext){summary=mode===0?'合理利用今日的充沛精力。':'保持平稳节奏，按计划推进。';basis=mode===0?'今日处于充沛状态。':'今日处于日常状态。';}
- else return null;
- return {summary,basis,taskContext,count,unknown,goal,candidates:(e.raw<0||low||forecastRisk||mode>=2)?candidates.map(({g,p})=>({name:g.name,count:p.count,recovery:p.recovery,days:new Set(g.samples.map(s=>s.day)).size,season:context.seasonEvidence?.(g)||null})):[]};
+ const facts=journeyReferenceFacts(plans),eligibility=journeyReferenceEligibility(e,plans,mode,facts),{risk,low,drain}=eligibility;
+ const pressure=low&&drain>=Math.max(2,Math.max(0,e.raw)*.5)&&Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<=e.initial*.3);
+ const notes=[],largest=facts.filter(t=>t.name&&Number.isFinite(t.energy)&&t.energy<0).sort((a,b)=>a.energy-b.energy)[0];
+ const expense=largest?'；'+journeyReferenceTitle(largest.name)+'预计消耗 '+epRound(-largest.energy)+' EP':'';
+ if(risk>0)notes.push('按已估算安排，能量最低可能超支 '+epRound(risk)+' EP'+expense+'。');
+ else if(pressure)notes.push('剩余 '+Math.max(0,e.raw)+' EP，待办预计消耗 '+drain+' EP'+expense+'。');
+ else {const gap=journeyReferenceTightGap(facts,context.now??Date.now());if(gap)notes.push(gap);}
+ // Only non-routine recovery evidence, and only when energy is actually constrained.
+ const routine=/^(吃饭|用餐|进餐|三餐|早餐|午餐|晚餐|早饭|午饭|晚饭|喝水|饮水|睡觉|睡眠)$/;
+ const candidates=(eligibility.recovery?profiles:[]).filter(g=>g.name&&!routine.test(g.name.trim())&&!facts.some(t=>t.name===g.name.trim())).map(g=>({g,p:atlasFeedbackProfile(g)})).filter(({g,p})=>p.direction==='recovery'&&p.count>=8&&p.median>0&&new Set(g.samples.filter(s=>Number.isFinite(s.energy)).map(s=>s.day)).size>=3).sort((a,b)=>b.p.recovery/b.p.count-a.p.recovery/a.p.count||b.p.count-a.p.count).slice(0,1);
+ const recovery=candidates[0];
+ if(recovery&&(!notes.length||risk>0||pressure))notes.push('近30天，'+journeyReferenceTitle(recovery.g.name)+'的反馈多为恢复，可作为间歇活动。');
+ const goal=eligibility.goal&&!notes.length?context.goal||null:null;
+ if(goal)notes.push('本周'+reflectName(goal.cat).split(' · ')[0]+'元素已记录 '+goal.active+'/'+goal.target+' 天，今日尚无此类安排。');
+ if(!notes.length)return null;
+ return {notes,goal,candidates:candidates.map(({g,p})=>({name:g.name,count:p.count,recovery:p.recovery,days:new Set(g.samples.filter(s=>Number.isFinite(s.energy)).map(s=>s.day)).size})),count:plans.length,unknown:e.unknown||0};
 }
 let journeyReferenceOpen=false,journeyReferenceDay='';
 function journeyReferenceIsOpen(){return journeyReferenceOpen&&journeyReferenceDay===date()}
@@ -420,11 +415,10 @@ function toggleJourneyReference(button){
 function journeyReferenceMarkup(e,d,plans=null){
  if(previewDay()!==date()||!dailyChosen()||!dailyJourney().wake||dailyJourney().sleep)return '';
  const today=date();plans=plans??plannedActivities();const eligibility=journeyReferenceEligibility(e,plans,d.mode),goals=vitalityGoals(),needGoal=eligibility.goal&&goals.some(v=>v>0);
- const profiles=eligibility.recovery?reviewEnergyAtlas(jfrom(jord(today)-30),jfrom(jord(today)-1),'subjective'):[],goal=needGoal?journeyReferenceGoal(vitalityData({from:bweek(today),to:today},today).rows,goals,plans,today):null,phase=profiles.length?patternInnerPhase(today,today):null;
- const r=journeyReferenceData(e,plans,profiles,d.mode,{goal,seasonEvidence:g=>journeyReferenceSeasonEvidence(g,phase?.i,today)});
-
- if(!r)return '';
- return '<div class="journey-reference-body" id="home-journey-reference" '+(journeyReferenceIsOpen()?'':'hidden')+'><small class="journey-reference-label">旅程参考</small><strong class="journey-reference-summary">'+esc(r.summary)+'</strong><p>'+esc(r.basis)+(r.taskContext?' '+esc(r.taskContext):'')+(r.unknown?' 部分任务尚未估算能量。':'')+'</p>'+(r.candidates.length?'<small>有恢复反馈的活动 · 近30天</small>'+r.candidates.map(x=>'<div class="journey-reference-option"><strong>'+esc(x.name)+'</strong><small>'+x.recovery+'/'+x.count+' 次反馈为恢复 · '+x.days+' 天有记录</small>'+(x.season?'<small>同一内在季节：恢复 '+x.season.recovery+'/'+x.season.count+' 次 · '+x.season.days+' 天有记录（含日期估算）</small>':'')+'</div>').join(''):'')+(r.goal?'<div class="journey-reference-option"><strong>'+esc(reflectName(r.goal.cat))+'</strong><small>本周已记录 '+r.goal.active+' / '+r.goal.target+' 天 · 仅为自定目标</small></div>':'')+'<small class="journey-reference-note">按实际感受选择，未记录不等于没有安排。</small>'+(r.candidates.length?'<button type="button" class="ghost" onclick="energyAtlas()">查看活动图谱 ›</button>':'')+'</div>';
+ const profiles=eligibility.recovery?reviewEnergyAtlas(jfrom(jord(today)-30),jfrom(jord(today)-1),'subjective'):[],goal=needGoal?journeyReferenceGoal(vitalityData({from:bweek(today),to:today},today).rows,goals,plans,today):null;
+ const r=journeyReferenceData(e,plans,profiles,d.mode,{goal});
+ if(!r){journeyReferenceOpen=false;return '';}
+ return '<div class="journey-reference-body" id="home-journey-reference" '+(journeyReferenceIsOpen()?'':'hidden')+'><small class="journey-reference-label">旅程参考</small>'+r.notes.map(note=>'<p>'+esc(note)+'</p>').join('')+'</div>';
 }
 function journeyReferenceButton(){
  return '<button type="button" class="ghost journey-reference-toggle" title="旅程参考" aria-label="旅程参考" aria-expanded="'+journeyReferenceIsOpen()+'" aria-controls="home-journey-reference" onclick="event.preventDefault();event.stopPropagation();toggleJourneyReference(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></button>';
