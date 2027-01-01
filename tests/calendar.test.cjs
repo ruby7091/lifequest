@@ -4987,11 +4987,14 @@ test('journey reference requires meaningful conditions and sufficient subjective
 
 test('journey reference suggests only selected frequency goals when energy allows and avoids already recorded or planned categories',()=>{
  const a=app();a.run("var d='2026-12-16',rows=[{cat:1,active:0,days:[]},{cat:3,active:1,days:['2026-12-15']},{cat:4,active:1,days:['2026-12-16']}],goals=[0,4,0,3,5,0,0],goal=journeyReferenceGoal(rows,goals,[{cat:1}],d),e={raw:24,initial:30,forecastPoints:[20],unknown:0}");
- const before=a.json('state');assert.equal(a.run('goal.cat'),3);assert.equal(a.run('journeyReferenceData(e,[],[],1,{goal}).goal.cat'),3);assert.equal(a.run('journeyReferenceData({...e,raw:5},[],[],1,{goal}).goal'),null);assert.equal(a.run('journeyReferenceData({...e,forecastPoints:[-1]},[],[],0,{goal}).goal'),null);assert.equal(a.run('journeyReferenceData(e,[],[],3,{goal}).goal'),null);assert.equal(a.run('journeyReferenceData({...e,unknown:1},[],[],1,{goal})'),null);assert.equal(a.run("journeyReferenceGoal(rows,[0,0,0,0,0,0,0],[],d)"),null);assert.deepEqual(a.json('state'),before);
+ const before=a.json('state');assert.equal(a.run('goal.cat'),3);assert.equal(a.run('journeyReferenceData(e,[],[],0,{goal}).goal.cat'),3);assert.equal(a.run('journeyReferenceData({...e,raw:5},[],[],1,{goal})'),null);assert.equal(a.run('journeyReferenceData({...e,forecastPoints:[-1]},[],[],0,{goal}).goal'),null);assert.equal(a.run('journeyReferenceData(e,[],[],3,{goal})'),null);assert.equal(a.run('journeyReferenceData(e,[],[],1,{goal})'),null);assert.equal(a.run('journeyReferenceData({...e,unknown:1},[],[],1,{goal})'),null);assert.equal(a.run("journeyReferenceGoal(rows,[0,0,0,0,0,0,0],[],d)"),null);assert.equal(a.run("journeyReferenceData(e,[{name:'课程',minutes:180,energyMode:'manual',energy:-3}],[],0,{goal})"),null);assert.deepEqual(a.json('state'),before);
 });
-test('same inner season is supporting evidence only and requires sufficient historical dates',()=>{
- const a=app();a.run("var group={samples:Array.from({length:9},(_,i)=>({day:'2026-12-'+(10+i%3),energy:i===0?-1:2}))},phaseFor=()=>({i:0}),today='2026-12-16'");
- const x=a.json('journeyReferenceSeasonEvidence(group,0,today,phaseFor)');assert.equal(x.count,9);assert.equal(x.recovery,8);assert.equal(x.days,3);assert.equal(a.run('journeyReferenceSeasonEvidence(group,1,today,phaseFor)'),null);assert.equal(a.run('journeyReferenceSeasonEvidence({samples:group.samples.slice(0,5)},0,today,phaseFor)'),null);assert.equal(a.run('journeyReferenceSeasonEvidence(group,0,"2026-12-12",phaseFor)'),null);assert.equal(a.run("journeyReferenceData({raw:22,initial:30,forecastPoints:[],unknown:0},[],[],1,{seasonEvidence:()=>({count:9})})"),null);
+test('journey reference excludes basic recovery routines, planned recovery and insufficient evidence',()=>{
+ const a=app();a.run("var e={raw:5,initial:20,forecastPoints:[],unknown:0},g={name:'散步',samples:Array.from({length:9},(_,i)=>({day:'2026-12-'+(10+i%3),energy:i===0?-1:2}))}");
+ assert.equal(a.run("journeyReferenceData(e,[],[{...g,name:'吃饭'}],2)"),null);
+ assert.equal(a.run("journeyReferenceData(e,[],[{...g,samples:g.samples.slice(0,5)}],2)"),null);
+ assert.equal(a.run("journeyReferenceData(e,[{name:'散步',minutes:20,energyMode:'manual',energy:2}],[g],2)"),null);
+ const r=a.json("journeyReferenceData(e,[],[g],2)");assert.match(r.notes[0],/散步/);assert.doesNotMatch(r.notes[0],/8\/9|天有记录/);
 });
 
 
@@ -7860,22 +7863,40 @@ test('time mail: independent daily and bookmarked sources, cancelled treasure, f
  assert.deepEqual(a.json("state"),before);
 });
 
-test('journey reference uses at most two task names from structured arrangements, not title keywords',()=>{
- const a=app();a.run("var d=date(),e={raw:20,initial:20,forecastPoints:[15],unknown:0},p=[{name:'小班授课',order:1,minutes:180,energyMode:'manual',energy:-5},{name:'教材修改',order:Infinity,minutes:60,energyMode:'manual',energy:-2},{name:'紧急重要深度任务',order:Infinity,minutes:5,energyMode:'manual',energy:0}]");
- const before=a.json('state'),r=a.json('journeyReferenceData(e,p,[],2)');
- assert.match(r.taskContext,/小班授课/);assert.match(r.taskContext,/教材修改/);assert.doesNotMatch(r.taskContext,/紧急重要深度任务/);
- for(const mode of [0,1,2,3])assert.ok(a.run('journeyReferenceData(e,p,[],'+mode+').taskContext'));
- assert.equal(a.run("journeyReferenceData(e,[{name:'紧急重要',minutes:5,energyMode:'manual',energy:0}],[],1)"),null);
+test('journey reference identifies the largest known drain instead of title keywords in all states',()=>{
+ const a=app();a.run("var e={raw:20,initial:20,forecastPoints:[-5,-7],unknown:0},p=[{name:'小班授课',minutes:180,energyMode:'manual',energy:-25},{name:'教材修改',minutes:60,energyMode:'manual',energy:-2},{name:'紧急重要深度任务',minutes:5,energyMode:'manual',energy:0}]");
+ const before=a.json('state');
+ for(const mode of [0,1,2,3]){const r=a.json('journeyReferenceData(e,p,[],'+mode+')');assert.match(r.notes[0],/超支 7 EP.*小班授课.*消耗 25 EP/);assert.doesNotMatch(r.notes[0],/紧急重要深度任务|教材修改/);}
+ assert.equal(a.run("journeyReferenceData({...e,forecastPoints:[20]},[{name:'紧急重要',minutes:5,energyMode:'manual',energy:0}],[],1)"),null);
  assert.deepEqual(a.json('state'),before);
 });
+test('journey reference uses recorded schedule gaps and real low-budget pressure, not overlap or mood',()=>{
+ const a=app();a.run("var now=+new Date(date()+'T08:00:00'),m=60000,e={raw:30,initial:30,forecastPoints:[29,28],unknown:0},p=[{name:'上课',order:now+60*m,minutes:90,energyMode:'manual',energy:-1},{name:'会议',order:now+155*m,minutes:40,energyMode:'manual',energy:-1}]");
+ const r=a.json("journeyReferenceData(e,p,[],1,{now})");assert.match(r.notes[0],/上课.*会议.*5分钟/);
+ assert.equal(a.run("journeyReferenceData(e,[p[0],{...p[1],order:now+120*m}],[],1,{now})"),null);
+ assert.equal(a.run("journeyReferenceData(e,[p[0],{...p[1],order:now+170*m}],[],1,{now})"),null);
+ assert.equal(a.run("journeyReferenceData(e,p,[],1,{now:now+200*m})"),null);
+ const low=a.json("journeyReferenceData({raw:5,initial:20,forecastPoints:[2],unknown:0},[{name:'备课',minutes:45,energyMode:'manual',energy:-3}],[],2)");
+ assert.match(low.notes[0],/剩余 5 EP.*消耗 3 EP.*备课/);
+ assert.equal(a.run("journeyReferenceData({raw:5,initial:20,forecastPoints:[4],unknown:0},[{name:'背词',minutes:15,energyMode:'manual',energy:-1}],[],2)"),null);
+});
 test('home energy reference replaces quick adjustment, keeps separate disclosure and escapes titles',()=>{
- const a=app();a.run("var prevChosen=dailyChosen,prevJourney=dailyJourney,prevPlans=plannedActivities;dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});plannedActivities=()=>[{name:'<img src=x>',order:1,minutes:90,energyMode:'manual',energy:-5}];state.rhythm.days[date()]={mode:2,initial:20,cap:50,adjust:0}");
+ const a=app();a.run("var prevChosen=dailyChosen,prevJourney=dailyJourney,prevPlans=plannedActivities;dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});plannedActivities=()=>[{name:'<img src=x>',order:1,minutes:90,energyMode:'manual',energy:-25}];state.rhythm.days[date()]={mode:2,initial:20,cap:50,adjust:0}");
  const before=a.json('state'),unopened=a.run('compactHomeEnergy([],0,0)');
  assert.match(unopened,/class="ghost journey-reference-toggle"/);assert.match(unopened,/aria-expanded="false" aria-controls="home-journey-reference"/);assert.match(unopened,/id="home-journey-reference" hidden/);
- assert.doesNotMatch(unopened,/energy-event-quick|<details class="journey-reference"|<img src=x>/);assert.match(unopened,/&lt;img src=x&gt;/);assert.match(unopened,/home-energy-caret/);
+ assert.doesNotMatch(unopened,/energy-event-quick|<details class="journey-reference"|<img src=x>/);assert.match(unopened,/&lt;img src=x&gt;/);assert.match(unopened,/home-energy-caret/);assert.doesNotMatch(unopened,/查看活动图谱|有恢复反馈的活动|今日处于/);
  a.run("var control={setAttribute:(k,v)=>control[k]=v},panel=el('home-journey-reference');panel.hidden=true;toggleJourneyReference(control);");
  assert.equal(a.run('panel.hidden'),false);assert.equal(a.run("control['aria-expanded']"),'true');assert.equal(a.run('homeEnergyExpanded'),false);
  assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-expanded="true" aria-controls="home-journey-reference"/);
  a.run('toggleJourneyReference(control)');assert.equal(a.run('panel.hidden'),true);assert.deepEqual(a.json('state'),before);
  a.run('dailyChosen=prevChosen;dailyJourney=prevJourney;plannedActivities=prevPlans');
+});
+
+test('journey reference remains silent with full energy and light arrangements in all four states',()=>{
+ const a=app(),before=a.json('state');a.run("var e={raw:20,initial:20,forecastPoints:[19,18],unknown:0},p=[{name:'百词斩',minutes:15,energyMode:'manual',energy:-1},{name:'八段锦',minutes:15,energyMode:'manual',energy:-1}],meal={name:'吃饭',samples:Array.from({length:31},(_,i)=>({day:'2026-12-'+(10+i%18),energy:2}))}");
+ for(const mode of [0,1,2,3])assert.equal(a.run('journeyReferenceData(e,p,[meal],'+mode+')'),null);
+ assert.deepEqual(a.json('state'),before);
+ a.run("dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});plannedActivities=()=>p;state.rhythm.days[date()]={mode:2,initial:20,cap:50,adjust:0};reviewEnergyAtlas=()=>{throw Error('no history scan at full energy')}");
+ const snapshot=a.json('state'),html=a.run('compactHomeEnergy([],0,0)');
+ assert.doesNotMatch(html,/journey-reference-toggle|home-journey-reference/);assert.match(html,/home-energy-caret/);assert.deepEqual(a.json('state'),snapshot);
 });
