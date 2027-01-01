@@ -376,6 +376,23 @@ function journeyReferenceEligibility(e,plans,mode){
  const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
  return {recovery:e.raw<0||low||forecastRisk||mode>=2,goal:!e.unknown&&!forecastRisk&&!low&&e.raw>=e.initial*.6&&plans.length<=2&&(mode===0||mode===1)};
 }
+// Select from the existing unfinished plan; the title is presentation only.
+function journeyReferenceTaskContext(plans,mode,cautious,today=date()){
+ const relevant=plans.map(t=>{
+  const name=typeof t.name==='string'?t.name.trim():'';
+  const minutes=plannedMinutes(t,today),timed=Number.isFinite(t.order)||Number.isFinite(t.scheduledStart),due=validPlanDay(t.deadline)&&t.deadline<=today;
+  const energy=taskEstimateEnergy(t);
+  return {name,minutes,timed,due,calendar:!!t.calendarKey,energy};
+ }).filter(t=>t.name&&(t.timed||t.due||t.minutes>=45||t.energy<0));
+ relevant.sort((a,b)=>Number(b.due)-Number(a.due)||Number(b.timed)-Number(a.timed)||(b.minutes||0)-(a.minutes||0)||(a.energy??0)-(b.energy??0));
+ const first=relevant[0];if(!first)return '';
+ const title=t=>'「'+Array.from(t.name.replace(/\s+/g,' ')).slice(0,48).join('')+(Array.from(t.name.replace(/\s+/g,' ')).length>48?'…':'')+'」';
+ const duration=t=>Number.isFinite(t.minutes)&&t.minutes>0?'（预计'+t.minutes+'分钟）':'';
+ let text=first.due?title(first)+'的截止日期已到或临近，可结合实际情况优先处理。':first.timed?'今日尚有'+title(first)+'的定时安排'+duration(first)+'，可为其预留精力。':title(first)+duration(first)+(cautious?'可根据实际精力灵活推进。':'可按既定计划推进。');
+ const second=relevant.find(t=>t.name!==first.name&&!t.timed&&!t.due&&!t.calendar);
+ if(second)text+=title(second)+(cautious&&second.minutes>=45?'可考虑分段推进。':cautious?'可根据剩余精力灵活安排。':mode===0&&second.minutes>=45?'可预留一段完整的投入时间。':'可与其他安排保持适当间隔。');
+ return text;
+}
 function journeyReferenceData(e,plans,profiles,mode,context={}){
  if(!Number.isFinite(e.raw)||!Number.isFinite(e.initial)||e.initial<=0)return null;
  const low=e.raw<=e.initial*.3,forecastRisk=Array.isArray(e.forecastPoints)&&e.forecastPoints.some(v=>Number.isFinite(v)&&v<0);
@@ -383,31 +400,38 @@ function journeyReferenceData(e,plans,profiles,mode,context={}){
  const count=plans.length,unknown=e.unknown||0;
  const goalAllowed=eligibility.goal;
  const goal=goalAllowed?context.goal||null:null;
+ const cautious=e.raw<0||forecastRisk||low||mode>=2,taskContext=journeyReferenceTaskContext(plans,mode,cautious);
  let summary='',basis='';
  if(e.raw<0||forecastRisk||low||mode===3){
   summary=count?'为接下来的安排留一点余力。':'今天可以给自己留一些恢复空间。';
-  basis=e.raw<0?'当前账面能量已低于零。':low?'当前账面余额不超过起始预算的30%。':forecastRisk?'按现有任务估算，后续某个时点可能出现账面超支。':'今天选择了休养状态。';
- }else if(mode===2&&candidates.length){summary='可以考虑安排一项有恢复记录的活动。';basis='今天选择了温和状态，并且有足量历史主观恢复反馈。';}
+  basis=e.raw<0?'当前能量已超支。':low?'当前剩余能量较少。':forecastRisk?'按现有安排估算，后续可能出现能量超支。':'今日处于休养状态。';
+ }else if(mode===2&&(taskContext||candidates.length)){summary='适度放缓节奏，为今日留出余裕。';basis='今日处于温和状态。';}
  else if(goal){summary='如果还有余力，可以留一点时间给'+reflectName(goal.cat).split(' · ')[0]+'元素。';basis='这是你主动设定的本周活动频率目标，不是必须完成的任务。';}
+ else if(taskContext){summary=mode===0?'合理利用今日的充沛精力。':'保持平稳节奏，按计划推进。';basis=mode===0?'今日处于充沛状态。':'今日处于日常状态。';}
  else return null;
- return {summary,basis,count,unknown,goal,candidates:(e.raw<0||low||forecastRisk||mode>=2)?candidates.map(({g,p})=>({name:g.name,count:p.count,recovery:p.recovery,days:new Set(g.samples.map(s=>s.day)).size,season:context.seasonEvidence?.(g)||null})):[]};
+ return {summary,basis,taskContext,count,unknown,goal,candidates:(e.raw<0||low||forecastRisk||mode>=2)?candidates.map(({g,p})=>({name:g.name,count:p.count,recovery:p.recovery,days:new Set(g.samples.map(s=>s.day)).size,season:context.seasonEvidence?.(g)||null})):[]};
 }
 let journeyReferenceOpen=false,journeyReferenceDay='';
-function rememberJourneyReference(node){if(node.isConnected){journeyReferenceOpen=node.open;journeyReferenceDay=date()}}
+function journeyReferenceIsOpen(){return journeyReferenceOpen&&journeyReferenceDay===date()}
+function toggleJourneyReference(button){
+ const panel=el('home-journey-reference');if(!panel)return;
+ journeyReferenceOpen=panel.hidden;journeyReferenceDay=date();panel.hidden=!journeyReferenceOpen;button.setAttribute('aria-expanded',String(journeyReferenceOpen));
+}
 function journeyReferenceMarkup(e,d,plans=null){
  if(previewDay()!==date()||!dailyChosen()||!dailyJourney().wake||dailyJourney().sleep)return '';
  const today=date();plans=plans??plannedActivities();const eligibility=journeyReferenceEligibility(e,plans,d.mode),goals=vitalityGoals(),needGoal=eligibility.goal&&goals.some(v=>v>0);
- if(!eligibility.recovery&&!needGoal)return '';
  const profiles=eligibility.recovery?reviewEnergyAtlas(jfrom(jord(today)-30),jfrom(jord(today)-1),'subjective'):[],goal=needGoal?journeyReferenceGoal(vitalityData({from:bweek(today),to:today},today).rows,goals,plans,today):null,phase=profiles.length?patternInnerPhase(today,today):null;
  const r=journeyReferenceData(e,plans,profiles,d.mode,{goal,seasonEvidence:g=>journeyReferenceSeasonEvidence(g,phase?.i,today)});
 
  if(!r)return '';
- const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg>';
- return '<details class="journey-reference" '+(journeyReferenceOpen&&journeyReferenceDay===today?'open ':'')+'ontoggle="rememberJourneyReference(this)"><summary>'+icon+'<span class="journey-reference-copy"><small>旅程参考</small><strong>'+esc(r.summary)+'</strong></span><span class="journey-reference-chevron" aria-hidden="true">›</span></summary><div class="journey-reference-body"><p>'+esc(r.basis)+' 今日还有 '+r.count+' 项已记录的未完成安排。'+(r.unknown?'其中 '+r.unknown+' 项能量未估算。':'')+'</p>'+(r.candidates.length?'<small>可考虑的活动 · 近30个已过去日期</small>'+r.candidates.map(x=>'<div class="journey-reference-option"><strong>'+esc(x.name)+'</strong><small>'+x.recovery+'/'+x.count+' 次反馈为恢复 · '+x.days+' 天有记录</small>'+(x.season?'<small>同一内在季节：恢复 '+x.season.recovery+'/'+x.season.count+' 次 · '+x.season.days+' 天有记录（含日期估算）</small>':'')+'</div>').join(''):'')+(r.goal?'<div class="journey-reference-option"><strong>'+esc(reflectName(r.goal.cat))+'</strong><small>本周已记录 '+r.goal.active+' / '+r.goal.target+' 天 · 仅为自定目标</small></div>':'')+'<small class="journey-reference-note">仅供参考，按实际感受选择；未记录不等于没有安排。</small>'+(r.candidates.length?'<button type="button" class="ghost" onclick="energyAtlas()">查看活动图谱 ›</button>':'')+'</div></details>';
+ return '<div class="journey-reference-body" id="home-journey-reference" '+(journeyReferenceIsOpen()?'':'hidden')+'><small class="journey-reference-label">旅程参考</small><strong class="journey-reference-summary">'+esc(r.summary)+'</strong><p>'+esc(r.basis)+(r.taskContext?' '+esc(r.taskContext):'')+(r.unknown?' 部分任务尚未估算能量。':'')+'</p>'+(r.candidates.length?'<small>有恢复反馈的活动 · 近30天</small>'+r.candidates.map(x=>'<div class="journey-reference-option"><strong>'+esc(x.name)+'</strong><small>'+x.recovery+'/'+x.count+' 次反馈为恢复 · '+x.days+' 天有记录</small>'+(x.season?'<small>同一内在季节：恢复 '+x.season.recovery+'/'+x.season.count+' 次 · '+x.season.days+' 天有记录（含日期估算）</small>':'')+'</div>').join(''):'')+(r.goal?'<div class="journey-reference-option"><strong>'+esc(reflectName(r.goal.cat))+'</strong><small>本周已记录 '+r.goal.active+' / '+r.goal.target+' 天 · 仅为自定目标</small></div>':'')+'<small class="journey-reference-note">按实际感受选择，未记录不等于没有安排。</small>'+(r.candidates.length?'<button type="button" class="ghost" onclick="energyAtlas()">查看活动图谱 ›</button>':'')+'</div>';
+}
+function journeyReferenceButton(){
+ return '<button type="button" class="ghost journey-reference-toggle" title="旅程参考" aria-label="旅程参考" aria-expanded="'+journeyReferenceIsOpen()+'" aria-controls="home-journey-reference" onclick="event.preventDefault();event.stopPropagation();toggleJourneyReference(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg></button>';
 }
 let homeEnergyExpanded=false;
 function rememberHomeEnergy(node){if(node.isConnected)homeEnergyExpanded=node.open}
-function compactHomeEnergy(active,n,earned){let plans=plannedActivities(),e=energyToday(null,plans),d=dayRecord();return '<section class="home-energy-compact"><details class="home-energy-details" '+(homeEnergyExpanded?'open ':'')+'ontoggle="rememberHomeEnergy(this)"><summary><span class="home-energy-main">'+resourceIcon('ep')+' <strong>'+e.remaining+'</strong><small> / '+e.initial+' EP</small></span><button type="button" class="ghost energy-event-quick" aria-label="记录能量变化" onclick="event.preventDefault();event.stopPropagation();energyEventForm()">±</button><span class="home-energy-caret" aria-hidden="true">›</span>'+(e.raw<0?'<span class="home-energy-alert">今日实际能量已超支。</span>':'')+'</summary><div class="home-energy-detail"><div class="bar"><span style="width:'+dailyEnergyPercent(e)+'%"></span></div><div class="flex between"><small>'+dailyIcons[d.mode]+' '+dailyModes[d.mode]+'状态 · 今日任务 '+n+'/'+active.length+'</small><small>'+resourceIcon('coin')+' +'+earned+'</small></div><div class="home-energy-actions"><button type="button" class="ghost" onclick="dailyModeForm()">调整状态</button><button type="button" class="ghost" onclick="energyCalibrationForm()">校准能量</button><button type="button" class="ghost" onclick="switchPage(\'rhythm\')">能量与节律 ›</button></div>'+'</div></details></section>'+journeyReferenceMarkup(e,d,plans)}
+function compactHomeEnergy(active,n,earned){let plans=plannedActivities(),e=energyToday(null,plans),d=dayRecord(),reference=journeyReferenceMarkup(e,d,plans);return '<section class="home-energy-compact"><details class="home-energy-details" '+(homeEnergyExpanded?'open ':'')+'ontoggle="rememberHomeEnergy(this)"><summary><span class="home-energy-main">'+resourceIcon('ep')+' <strong>'+e.remaining+'</strong><small> / '+e.initial+' EP</small></span>'+(reference?journeyReferenceButton():'')+'<span class="home-energy-caret" aria-hidden="true">›</span>'+(e.raw<0?'<span class="home-energy-alert">今日实际能量已超支。</span>':'')+'</summary><div class="home-energy-detail"><div class="bar"><span style="width:'+dailyEnergyPercent(e)+'%"></span></div><div class="flex between"><small>'+dailyIcons[d.mode]+' '+dailyModes[d.mode]+'状态 · 今日任务 '+n+'/'+active.length+'</small><small>'+resourceIcon('coin')+' +'+earned+'</small></div><div class="home-energy-actions"><button type="button" class="ghost" onclick="dailyModeForm()">调整状态</button><button type="button" class="ghost" onclick="energyCalibrationForm()">校准能量</button><button type="button" class="ghost" onclick="switchPage(\'rhythm\')">能量与节律 ›</button></div>'+'</div></details>'+reference+'</section>'}
 
 /* V0.11: capture and planning are independent; null duration is not zero. */
 function validTaskMinutes(v){return v===null||v===undefined||Number.isInteger(v)&&v>=0&&v<=1440}

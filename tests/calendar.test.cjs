@@ -1821,11 +1821,11 @@ test('manual energy events update chronological EP and reports without creating 
  assert.equal(a.run("energyEventPut('eventa',d,'午休',3)"),true);assert.equal(a.run('energyToday().raw'),20);assert.equal(a.run('energyEventRows(d).length'),2);
  const b=app(a.json('state'));assert.equal(b.run('energyToday().raw'),20);assert.equal(b.run('energyEventRows().length'),2);
 });
-test('energy events respect cap, validate input and render quick entry',()=>{
+test('energy events respect cap, validate input and retain the ledger record entry',()=>{
  const a=app();a.run("state.log=[];state.rhythm.days[date()]={initial:39,cap:40,adjust:0};var d=date()");
  assert.equal(a.run("energyEventPut('a',d,'休息',5)"),true);assert.equal(a.run('energyToday().raw'),40);
  for(const expr of ["energyEventPut('b',d,'',2)","energyEventPut('b',d,'家务',0)","energyEventPut('b',d,'家务',201)","energyEventPut('b',addPlanDays(d,1),'休息',2)"])assert.equal(a.run(expr),false);
- assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-label="记录能量变化"/);
+ assert.doesNotMatch(a.run('compactHomeEnergy([],0,0)'),/aria-label="记录能量变化"/);a.run('energyLedgerModal()');assert.match(a.run("el('modal').innerHTML"),/onclick="energyEventForm\(\)">± 记录能量/);
  a.run('energyEventForm()');assert.match(a.run("el('modal').innerHTML"),/name="event" type="text"/);assert.doesNotMatch(a.run("el('modal').innerHTML"),/自定义事件|name="custom"/);
 });
 
@@ -2874,7 +2874,7 @@ test('expanded home energy card has one compact row of three actions in the requ
  const row=html.match(/<div class="home-energy-actions">([\s\S]*?)<\/div>/)?.[1];assert.ok(row);
  assert.deepEqual([...row.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(m=>m[1]),['调整状态','校准能量','能量与节律 ›']);
  assert.match(row,/onclick="dailyModeForm\(\)"/);assert.match(row,/onclick="energyCalibrationForm\(\)"/);assert.match(row,/onclick="switchPage\('rhythm'\)"/);
- assert.match(html,/aria-label="记录能量变化"/);
+ assert.doesNotMatch(html,/aria-label="记录能量变化"/);assert.match(html,/home-energy-caret/);
  assert.match(css,/\.home-energy-actions\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
  assert.match(css,/\.home-energy-detail \.home-energy-actions button\{[^}]*min-height:44px/);
 });
@@ -5153,7 +5153,8 @@ test('life album puts treasures first and indexes recorded dates without recalcu
 });
 
 test('daily review distinguishes confirmed initial, neutral and missing energy and returns via the common trace stack',()=>{
- const a=app();a.run("var now=date(),d=i=>addPlanDays(now,-i);state.behaviors=[];state.log=[{id:'neutral',type:'energy_event',date:d(2),text:'散步',energy:0},{id:'t1',type:'task',date:d(1),text:'阅读',cat:4,minutes:20}];state.rhythm.days=Object.fromEntries([0,1,2,3].map(i=>[d(i),{initial:30,cap:50,adjust:0,...(i===3?{}:{checkedAt:+new Date(d(i)+'T08:00:00')})}]))");
+ const a=app(),anchor=new Date(2026,11,15,12); // Keep the three sample days in the same month, including on the first day of a real month.
+ a.context.Date=class extends Date{constructor(...args){super(...(args.length?args:[+anchor]))}static now(){return +anchor}};a.run("var now=date(),d=i=>addPlanDays(now,-i);state.behaviors=[];state.log=[{id:'neutral',type:'energy_event',date:d(2),text:'散步',energy:0},{id:'t1',type:'task',date:d(1),text:'阅读',cat:4,minutes:20}];state.rhythm.days=Object.fromEntries([0,1,2,3].map(i=>[d(i),{initial:30,cap:50,adjust:0,...(i===3?{}:{checkedAt:+new Date(d(i)+'T08:00:00')})}]))");
  const before=a.json('state');
  assert.equal(a.run("reviewDailyEnergyLabel(reflectEnergyDay(d(1)))"),'起始 30 EP · 剩余未记录');
  assert.equal(a.run("reviewDailyEnergyLabel(reflectEnergyDay(d(2)))"),'起始 30 EP · 剩余 30 EP');
@@ -5504,7 +5505,7 @@ test('home primary controls and character review settings gain space without cha
  assert.match(css,/\.home-page-heading \.page-heading-actions\{gap:0;align-items:center\}/);
  assert.match(home,/planningMonthToggle\(\)/);assert.match(home,/role="switch"/);
  assert.match(a.run('todayPendingSummary()'),/class="pending-title">任务板/);
- assert.match(a.run('compactHomeEnergy([],0,0)'),/energyEventForm\(\)/);
+ assert.doesNotMatch(a.run('compactHomeEnergy([],0,0)'),/energyEventForm\(\)/);assert.match(a.run('compactHomeEnergy([],0,0)'),/home-energy-caret/);
  for(const tab of ['review','settings'])assert.match(a.run("profileView('"+tab+"')"),new RegExp('data-profile-tab="'+tab+'"'));
  assert.match(css,/\.profile-tab-panel\[data-profile-tab=review\],\.profile-tab-panel\[data-profile-tab=settings\]\{padding-top:5px\}/);
  assert.match(a.run("profileView('review')"),/periodReview\(\)/);assert.match(a.run("profileView('settings')"),/driveView\(\)/);
@@ -7857,4 +7858,24 @@ test('time mail: independent daily and bookmarked sources, cancelled treasure, f
  a.run("localStorage.setItem=()=>{throw Error('storage full')}");
  assert.equal(a.run("timeMailSaveReply(daily,'lost')"),false);
  assert.deepEqual(a.json("state"),before);
+});
+
+test('journey reference uses at most two task names from structured arrangements, not title keywords',()=>{
+ const a=app();a.run("var d=date(),e={raw:20,initial:20,forecastPoints:[15],unknown:0},p=[{name:'小班授课',order:1,minutes:180,energyMode:'manual',energy:-5},{name:'教材修改',order:Infinity,minutes:60,energyMode:'manual',energy:-2},{name:'紧急重要深度任务',order:Infinity,minutes:5,energyMode:'manual',energy:0}]");
+ const before=a.json('state'),r=a.json('journeyReferenceData(e,p,[],2)');
+ assert.match(r.taskContext,/小班授课/);assert.match(r.taskContext,/教材修改/);assert.doesNotMatch(r.taskContext,/紧急重要深度任务/);
+ for(const mode of [0,1,2,3])assert.ok(a.run('journeyReferenceData(e,p,[],'+mode+').taskContext'));
+ assert.equal(a.run("journeyReferenceData(e,[{name:'紧急重要',minutes:5,energyMode:'manual',energy:0}],[],1)"),null);
+ assert.deepEqual(a.json('state'),before);
+});
+test('home energy reference replaces quick adjustment, keeps separate disclosure and escapes titles',()=>{
+ const a=app();a.run("var prevChosen=dailyChosen,prevJourney=dailyJourney,prevPlans=plannedActivities;dailyChosen=()=>true;dailyJourney=()=>({wake:1,sleep:null});plannedActivities=()=>[{name:'<img src=x>',order:1,minutes:90,energyMode:'manual',energy:-5}];state.rhythm.days[date()]={mode:2,initial:20,cap:50,adjust:0}");
+ const before=a.json('state'),unopened=a.run('compactHomeEnergy([],0,0)');
+ assert.match(unopened,/class="ghost journey-reference-toggle"/);assert.match(unopened,/aria-expanded="false" aria-controls="home-journey-reference"/);assert.match(unopened,/id="home-journey-reference" hidden/);
+ assert.doesNotMatch(unopened,/energy-event-quick|<details class="journey-reference"|<img src=x>/);assert.match(unopened,/&lt;img src=x&gt;/);assert.match(unopened,/home-energy-caret/);
+ a.run("var control={setAttribute:(k,v)=>control[k]=v},panel=el('home-journey-reference');panel.hidden=true;toggleJourneyReference(control);");
+ assert.equal(a.run('panel.hidden'),false);assert.equal(a.run("control['aria-expanded']"),'true');assert.equal(a.run('homeEnergyExpanded'),false);
+ assert.match(a.run('compactHomeEnergy([],0,0)'),/aria-expanded="true" aria-controls="home-journey-reference"/);
+ a.run('toggleJourneyReference(control)');assert.equal(a.run('panel.hidden'),true);assert.deepEqual(a.json('state'),before);
+ a.run('dailyChosen=prevChosen;dailyJourney=prevJourney;plannedActivities=prevPlans');
 });
