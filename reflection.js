@@ -312,8 +312,8 @@ function reportSegments(items,current,fn,extra=''){
 function reportDateText(day){return Number(day.slice(5,7))+'月'+Number(day.slice(8,10))+'日'}
 function reportDateRange(p){return p.from.slice(0,4)===p.to.slice(0,4)?reportDateText(p.from)+' — '+reportDateText(p.to):p.from+' — '+p.to}
 function reportPeriodToolbar(mode,p,action,detail='',legacy=null){
- const custom=customReviewPeriod(mode),selected=custom?[mode,custom.label]:legacy;
- const options=reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===mode?'selected':'')+'>'+label+'</option>').join('')+(selected?'<option value="'+esc(selected[0])+'" selected'+(custom?'':' disabled')+'>'+esc(selected[1])+'</option>':'')+'<option value="choose-month">选择月份…</option><option value="choose-year">选择年份…</option>';
+ const yearMode='year:'+date().slice(0,4),custom=customReviewPeriod(mode),selected=custom&&mode!==yearMode?[mode,custom.label]:legacy;
+ const options=reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===mode?'selected':'')+'>'+label+'</option>').join('')+(selected?'<option value="'+esc(selected[0])+'" selected'+(custom?'':' disabled')+'>'+esc(selected[1])+'</option>':'')+'<option value="choose-month">选择月份…</option><option value="'+yearMode+'" '+(mode===yearMode?'selected':'')+'>今年</option><option value="choose-year">选择年份…</option>';
  return '<div class="review-period-toolbar"><label class="review-period-choice'+(custom?' custom-period':'')+'"><select aria-label="统计周期" onchange="'+esc(action)+'">'+options+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(p)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div></div>';
 }
 function reportReviewDate(r,metric,tab='overview'){
@@ -825,13 +825,21 @@ function validReviewPeriod(mode,today=date()){return reviewPeriods.some(x=>x[0]=
 function validAtlasPeriod(mode,today=date()){return atlasPeriods.some(x=>x[0]===mode)||!!customReviewPeriod(mode,today)}
 function reviewPeriod(mode,today=date()){return customReviewPeriod(mode,today)||reflectPeriod(reviewPeriods.some(x=>x[0]===mode)?mode:'week',today)}
 function reviewPeriodKind(mode){return mode.startsWith('year:')?'year':mode.startsWith('month:')||mode.endsWith('month')?'month':'week'}
+// Use ordinary year/month fields: Safari's intrinsic native month input can
+// overflow a narrow bottom sheet even with width:100%.
+function reportPeriodMonthLimit(year,today=date()){
+ const y=String(year);if(!/^\d{4}$/.test(y)||Number(y)<1001||y>today.slice(0,4))return 0;
+ return y===today.slice(0,4)?Number(today.slice(5,7)):12;
+}
 function reportPeriodPicker(kind,mode,open,back){
- const current=date(),p=atlasPeriod(mode),month=kind==='month',value=month?p.from.slice(0,7):p.from.slice(0,4);
+ const current=date(),p=atlasPeriod(mode),month=kind==='month',year=p.from.slice(0,4),selectedMonth=p.from.slice(5,7);
  return recordTraceInvoke(recordTraceRegister(()=>{
-  const label=month?'选择月份':'选择年份',input=month?'<input name="period" type="month" min="1001-01" max="'+current.slice(0,7)+'" value="'+value+'" required>':'<input name="period" type="number" inputmode="numeric" min="1001" max="'+current.slice(0,4)+'" step="1" value="'+value+'" required>';
-  modal(label,'<form id="report-period-picker"><label class="field">'+(month?'月份':'年份')+input+'</label><button class="primary full" type="submit">查看统计</button><button class="ghost full" type="button" onclick="closeModal()">取消</button></form>');
-  const form=el('report-period-picker');
-  form.onsubmit=e=>{e.preventDefault();const next=kind+':'+String(form.elements.period.value);if(!customReviewPeriod(next)){toast('请选择有效的历史月份或年份。');return}recordTraceStack.pop();open(next)};
+  const label=month?'选择月份':'选择年份',yearField='<label class="field">年份<input name="year" type="number" inputmode="numeric" min="1001" max="'+current.slice(0,4)+'" step="1" value="'+year+'" required></label>';
+  const monthField=month?'<label class="field">月份<select name="month" required>'+Array.from({length:12},(_,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'"'+(v===selectedMonth?' selected':'')+(i+1>reportPeriodMonthLimit(year,current)?' disabled':'')+'>'+(i+1)+'月</option>'}).join('')+'</select></label>':'';
+  modal(label,'<form id="report-period-picker"><div class="report-period-fields'+(month?'':' single')+'">'+yearField+monthField+'</div><button class="primary full" type="submit">查看统计</button><button class="ghost full" type="button" onclick="closeModal()">取消</button></form>');
+  const form=el('report-period-picker'),update=()=>{const f=form.elements,limit=reportPeriodMonthLimit(f.year.value);if(!month||!limit)return;for(const option of f.month.options)option.disabled=Number(option.value)>limit;if(Number(f.month.value)>limit||!f.month.value)f.month.value=String(limit).padStart(2,'0')};
+  if(month){form.oninput=update;form.onchange=update}
+  form.onsubmit=e=>{e.preventDefault();const f=form.elements,next=kind+':'+String(f.year.value)+(month?'-'+String(f.month.value):'');if(!customReviewPeriod(next)){toast('请选择有效的历史月份或年份。');return}recordTraceStack.pop();open(next)};
  },back,'返回统计'));
 }
 function reviewPrevious(p,mode){

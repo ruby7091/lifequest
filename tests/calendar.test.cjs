@@ -7676,7 +7676,7 @@ test('default atlas shows weekly gross recovery and drain, traces records and re
 
 test('energy atlas shares journey review period menu and preserves selected natural period across all tabs',()=>{
  const a=app();a.run("state.log=[];state.behaviors=[];energyAtlas()");
- const before=a.json('state'),expected=['本周','上周','本月','上月','选择月份…','选择年份…'];
+ const before=a.json('state'),expected=['本周','上周','本月','上月','选择月份…','今年','选择年份…'];
  const markup=()=>a.run("el('modal').innerHTML"),select=()=>markup().match(/<select aria-label="统计周期" onchange="energySelectPeriod\(this.value\)">([\s\S]*?)<\/select>/)[1];
  const labels=()=>[...select().matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map(m=>m[1]);
  for(const mode of ['week','lastweek','month','lastmonth']){
@@ -8080,17 +8080,17 @@ test('selected historical year and month preserve totals, drill-down, picker can
  const before=a.json('state'),html=()=>a.run("el('modal').innerHTML");
  assert.equal(a.run("reviewData(m).current.totalMinutes"),180);assert.equal(a.run("reviewData(yr).current.totalMinutes"),240);
  a.run("periodReview(m,'minutes','effort')");assert.match(html(),/3 h/);assert.match(html(),/选择月份…/);assert.match(html(),/选择年份…/);
- a.run("periodReview('choose-year','minutes','effort')");assert.match(html(),/name="period" type="number"/);a.run("closeModal()");assert.match(html(),/month:\d{4}-02" selected/);
- a.run("periodReview('choose-month','minutes','effort')");assert.match(html(),/name="period" type="month"/);
- a.run("el('report-period-picker').elements={period:{value:y+'-02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("periodReview('choose-year','minutes','effort')");assert.match(html(),/name="year" type="number"/);a.run("closeModal()");assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("periodReview('choose-month','minutes','effort')");assert.match(html(),/select name="month"/);
+ a.run("el('report-period-picker').elements={year:{value:y},month:{value:'02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.match(html(),/month:\d{4}-02" selected/);
  a.run("reviewDailyReport(m)");assert.ok(html().includes(a.run("reportDateRange(reviewPeriod(m))")));
  a.run("periodReview(yr,'xp','effort')");assert.match(html(),/14 XP/);
  a.run("periodReview(m,'minutes','review')");assert.ok(html().includes('data-start="'+a.run("y+'-02-01'")+'"'));
  a.run("periodReview(yr,'minutes','review')");assert.doesNotMatch(html(),/id="deep-review-form"/);
  a.run("energyAtlas();energySelectPeriod(yr)");
  for(const tab of ['activity','rhythm','season']){a.run("energyTabOpen('"+tab+"')");assert.match(html(),/year:\d{4}" selected/);assert.equal(a.run('energyNavState.mode'),a.run('yr'))}
- a.run("energyTabOpen('activity');energySelectPeriod('choose-month')");assert.match(html(),/name="period" type="month"/);
- a.run("el('report-period-picker').elements={period:{value:y+'-02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.equal(a.run('energyNavState.mode'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("energyTabOpen('activity');energySelectPeriod('choose-month')");assert.match(html(),/select name="month"/);
+ a.run("el('report-period-picker').elements={year:{value:y},month:{value:'02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.equal(a.run('energyNavState.mode'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
  a.run("periodReview(m,'minutes','rhythm');energyReportForReview(m,'minutes')");assert.equal(a.run('energyNavState.mode'),a.run('m'));a.run('energyBackToReview()');assert.match(html(),/month:\d{4}-02" selected/);
  a.run("imprintOpen(m,'review');imprintReport(m,'notes')");assert.equal(a.run('lifeJournalPeriod'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
  assert.deepEqual(a.json('state'),before);
@@ -8131,4 +8131,38 @@ test('unassigned correction is optional for future matching and does not change 
  a.context.localStorage.setItem=()=>{throw new Error('write failure')};
  assert.equal(a.run("reviewReclassifyActivity({...spec,cat:4},0,'period',false)"),false);
  assert.equal(a.run('JSON.stringify(state)'),a.run('corrected'));
+});
+
+
+test('report month picker uses bounded responsive year and month controls instead of a native month input',()=>{
+ const a=app(),html=()=>a.run("el('modal').innerHTML");
+ a.run("var y=String(Number(date().slice(0,4))-1),current=date().slice(0,4);periodReview('month:'+y+'-12','minutes','effort');periodReview('choose-month','minutes','effort')");
+ assert.match(html(),/report-period-fields/);assert.match(html(),/name="year" type="number"/);assert.match(html(),/select name="month"/);assert.doesNotMatch(html(),/type="month"/);
+ assert.equal(a.run("reportPeriodMonthLimit('2026','2027-01-02')"),12);
+ assert.equal(a.run("reportPeriodMonthLimit('2027','2027-01-02')"),1);
+ assert.equal(a.run("reportPeriodMonthLimit('2028','2027-01-02')"),0);
+ a.run("var f=el('report-period-picker');f.elements={year:{value:current},month:{value:'12',options:Array.from({length:12},(_,i)=>({value:String(i+1).padStart(2,'0'),disabled:false}))}};f.oninput()");
+ const max=a.run("reportPeriodMonthLimit(current)");
+ assert.equal(a.run("Number(f.elements.month.value)"),max);
+ assert.equal(a.run("f.elements.month.options.filter(o=>o.disabled).length"),12-max);
+ a.run("f.elements.year.value=y;f.oninput()");assert.equal(a.run("f.elements.month.options.filter(o=>o.disabled).length"),0);
+ a.run("f.elements.month.value='02';f.onsubmit({preventDefault(){}})");assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("periodReview('choose-year','minutes','effort')");assert.match(html(),/report-period-fields single/);assert.doesNotMatch(html(),/select name="month"/);
+ a.run("el('report-period-picker').elements={year:{value:y}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.match(html(),/year:\d{4}" selected/);
+ const css=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ assert.match(css,/#report-period-picker \.report-period-fields\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/#report-period-picker \.field input,#report-period-picker \.field select\{[^}]*width:100%;min-width:0;max-width:100%;-webkit-min-logical-width:0/);
+});
+
+
+test('current year is a direct shared report shortcut without duplicate selected options',()=>{
+ const a=app(),html=()=>a.run("el('modal').innerHTML");
+ a.run("var y='year:'+date().slice(0,4);periodReview(y,'minutes','effort')");
+ assert.match(html(),/选择月份…<\/option><option value="year:\d{4}" selected>今年<\/option><option value="choose-year">选择年份…/);
+ assert.equal(a.run("reviewPeriod(y).from"),a.run("date().slice(0,4)+'-01-01'"));
+ assert.equal(a.run("reviewPeriod(y).to"),a.run('date()'));
+ assert.equal((html().match(/<option value="year:\d{4}"/g)||[]).length,1);
+ a.run("energyAtlas();energySelectPeriod(y)");
+ for(const tab of ['activity','rhythm','season']){a.run("energyTabOpen('"+tab+"')");assert.match(html(),/year:\d{4}" selected>今年/)}
+ assert.doesNotMatch(html(),/id="report-period-picker"/);
 });
