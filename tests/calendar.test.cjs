@@ -8095,3 +8095,40 @@ test('selected historical year and month preserve totals, drill-down, picker can
  a.run("imprintOpen(m,'review');imprintReport(m,'notes')");assert.equal(a.run('lifeJournalPeriod'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
  assert.deepEqual(a.json('state'),before);
 });
+
+test('unassigned legacy task and focus activities can be classified without modifying uncertain reward settlement',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),t={id:'teach',...quickTaskDraft('文1',180,'daily'),cat:1,done:'',planDay:d,planInbox:false};state.tasks=[t];state.log=[{id:'c1',type:'task',taskId:t.id,date:d,text:'文1',minutes:180,coins:10,xp:6,energy:-3,note:'授课',activityType:'work'},{id:'f1',type:'focus',taskId:t.id,date:d,focusTitle:'文1',cat:null,minutes:30,coins:0,xp:2},{id:'old',type:'task',date:y,text:'文1',cat:7,minutes:180,coins:3,xp:2},{id:'other',type:'task',date:d,text:'小班文',minutes:180,coins:2,xp:1},{id:'known',type:'task',date:d,text:'文1',cat:4,minutes:15,coins:2,xp:3}];state.attr[1]=7;state.attr[4]=7;state.xp=14;state.coins=17;state.completions=4;save();var spec={name:'文1',cat:7,from:d,to:d},balances=JSON.stringify([state.attr,state.xp,state.coins,state.completions]),raw=JSON.stringify(state.log.map(({reviewElement,...l})=>l));");
+ assert.match(a.run("reviewInvestmentMarkup(7,recordTraceInvestmentRows(d,d,'minutes').filter(r=>r.cat===7),'minutes',()=>{},{from:d,to:d})"),/调整所属元素/);
+ assert.doesNotMatch(a.run("reviewInvestmentMarkup(7,recordTraceInvestmentRows(d,d,'xp').filter(r=>r.cat===7),'xp',()=>{},{from:d,to:d})"),/调整所属元素/);
+ assert.equal(a.run("reviewReclassifyRows(spec).length"),2);
+ assert.equal(a.run("reviewReclassifyActivity(spec,0,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[0].minutes"),180);
+ assert.equal(a.run("reflectElements(d,d).values[7].minutes"),180);
+ assert.equal(a.run("reflectElements(d,d).values[7].xp"),9);
+ assert.equal(a.run("reviewEnergyAtlas(d,d,'all','0')[0].name"),'文1');
+ assert.equal(a.run("t.cat"),1);
+ assert.equal(a.run("JSON.stringify([state.attr,state.xp,state.coins,state.completions])"),a.run('balances'));
+ assert.equal(a.run("JSON.stringify(state.log.map(({reviewElement,...l})=>l))"),a.run('raw'));
+ assert.equal(a.run("correctionCat(state.log[0])"),null);
+ a.run("completionDetail('c1')");assert.match(a.run("el('modal').innerHTML"),/原经验元素/);
+ assert.equal(a.run("reviewReclassifyActivity({...spec,cat:0},2,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[2].minutes"),180);
+ assert.equal(a.run("reviewReclassifyActivity(spec,0,'all',true)"),true);
+ assert.equal(a.run('t.cat'),0);
+ assert.equal(a.run("reflectElements(y,y).values[0].minutes"),180);
+ assert.equal(a.run("JSON.stringify([state.attr,state.xp,state.coins,state.completions])"),a.run('balances'));
+ const b=app(a.json('state'));assert.deepEqual(b.json("state.log.map(l=>reviewRecordCat(l))"),[2,2,0,7,4]);
+});
+
+test('unassigned correction is optional for future matching and does not change investment reward basis or survive failed storage',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),start=+new Date(d+'T10:00:00'),end=start+1800000;state.log=[{id:'legacy',type:'task',text:'阅读',date:d,minutes:30,coins:0,xp:0,actualPlacement:{start,end,kind:'actual'}},{id:'event',type:'energy_event',text:'阅读',date:d,cat:4,energy:0,coins:0,xp:0,energyStartedAt:start,time:end}];state.journeys=[];state.behaviors=[];state.investmentXPEnabled=true;save();var spec={cat:7,name:'阅读',from:d,to:d},before=JSON.stringify(state),receipts=JSON.stringify(state.log.filter(l=>l.type==='investment_xp'));");
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[4].minutes"),30);
+ assert.equal(a.run("JSON.stringify(state.log.filter(l=>l.type==='investment_xp'))"),a.run('receipts'));
+ a.run("var corrected=JSON.stringify(state)");
+ a.context.localStorage.setItem=()=>{throw new Error('write failure')};
+ assert.equal(a.run("reviewReclassifyActivity({...spec,cat:4},0,'period',false)"),false);
+ assert.equal(a.run('JSON.stringify(state)'),a.run('corrected'));
+});

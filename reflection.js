@@ -104,6 +104,9 @@ function recordTraceFocus(days,tab,metric,filters){
 }
 const reflectColors=['#b49a60','#78916e','#6f9bab','#bd826c','#a38b70','#51485f','#72998f'];
 function reflectCat(n){return Number.isInteger(n)&&n>=0&&n<7?n:7}
+// Historic tasks may have no trustworthy settlement element. Keep their reward ledger
+// untouched; a separately confirmed activity element is used only for activity reporting.
+function reviewRecordCat(l){const cat=reflectCat(l?.cat);return cat===7&&['task','focus'].includes(l?.type)?reflectCat(l.reviewElement):cat}
 function reflectName(i){return reflectCat(i)===7?'未归属':state.cats[i]}
 function reflectPeriod(mode='week',today=date()){let n=jord(today),w=jord(bweek(today)),month=today.slice(0,7)+'-01';if(mode==='lastweek')return {from:jfrom(w-7),to:jfrom(w-1),label:'上周'};if(mode==='month')return {from:month,to:today,label:'本月'};if(mode==='lastmonth'){let end=jfrom(jord(month)-1);return {from:end.slice(0,7)+'-01',to:end,label:'上月'}}return {from:jfrom(w),to:jfrom(n),label:'本周'}}
 function reflectIn(day,from,to){return typeof day==='string'&&day>=from&&day<=to&&Number.isFinite(jord(day))}
@@ -119,7 +122,8 @@ function reflectInvestmentRange(l){
 // Keep task identity distinct from the normalized name used to match an energy event.
 function reflectActivityIdentity(row){return JSON.stringify([row.cat,row.taskId?'task':'name',row.taskId||row.activityKey])}
 function reflectActivityNameKey(row){return JSON.stringify([row.cat,row.activityKey])}
-function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTaskIds=null,scopedLogs=null){
+function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTaskIds=null,scopedLogs=null,rewardBasis=false){
+ const activityCat=l=>rewardBasis?reflectCat(l.cat):reviewRecordCat(l);
  let logs=(scopedLogs||state.log).filter(l=>reflectIn(l.date,from,to)&&(!onlyTaskIds||onlyTaskIds.has(l.taskId)&&['task','focus'].includes(l.type))),tasks=logs.filter(l=>l.type==='task'),focus=logs.filter(l=>l.type==='focus'),byTask=new Map(),byFocus=new Map(focus.filter(l=>l.id).map(l=>[l.id,l])),usedFocus=new Set(),rows=[],missing=0;
  // Only exact, independently recorded intervals can establish separate investment.
  const timedTaskRows=new Map(),timedTaskKeys=new Set(),linkedTimedFocus=new Map(),visibleLinkedFocus=new Set();
@@ -140,12 +144,12 @@ function reflectActivityRows(from,to,includeNames=false,includeRefs=false,onlyTa
    for(const f of linked)if(!actualRange||!reflectInvestmentRange(f))usedFocus.add(f);
    if(!range&&linked.length===1&&reflectMinutes(linked[0].minutes)===mins)range=reflectInvestmentRange(linked[0]);
   }
-  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'task',taskId:l.taskId||'',activityKey:reflectInvestmentKey(l.text||'未命名任务'),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})};
+  const row={cat:activityCat(l),day:l.date,minutes:mins,source:'task',taskId:l.taskId||'',activityKey:reflectInvestmentKey(l.text||'未命名任务'),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('task',l.id)}:{}),...(includeNames?{name:l.text||'未命名任务'}:{})};
   if(actualRange&&key)timedTaskRows.set(row,key);rows.push(row);
  }
  for(const l of focus)if(!usedFocus.has(l)){
   let mins=reflectMinutes(l.minutes),range=reflectInvestmentRange(l);if(!mins)missing++;
-  const row={cat:reflectCat(l.cat),day:l.date,minutes:mins,source:'focus',taskId:l.taskId||'',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})};
+  const row={cat:activityCat(l),day:l.date,minutes:mins,source:'focus',taskId:l.taskId||'',activityKey:reflectInvestmentKey(focusRecordTitle(l)),sortId:String(l.id||''),range,...(includeRefs?{ref:recordTraceRef('focus',l.id)}:{}),...(includeNames?{name:focusRecordTitle(l)}:{})};
   const key=l.taskId?l.taskId+':'+l.date:'';if(range&&timedTaskKeys.has(key))linkedTimedFocus.set(row,key);rows.push(row);
  }
  if(!onlyTaskIds&&!scopedLogs)for(const p of state.journeys)for(const r of p.records){if(!reflectIn(r.day,from,to)||r.focusId&&byFocus.has(r.focusId))continue;let mins=reflectMinutes(r.minutes);if(!mins)missing++;rows.push({cat:reflectCat(p.cat),day:r.day,minutes:mins,source:'journey',...(includeRefs?{ref:recordTraceRef('journey',r.id,p.id)}:{}),...(includeNames?{name:p.name||'长期旅程'}:{})})}
@@ -211,7 +215,7 @@ function investmentXpPlan(){
  for(const p of state.journeys||[])for(const r of p.records||[])if(!r.focusId&&reflectIn(r.day,'0001-01-01',today)&&reflectMinutes(r.minutes)){const v={p,r};manual.push(v);add(manualByDay,r.day,v);days.push(r.day)}
  if(!days.length)return {raw,receipts:[],totals:Array(7).fill(0),oldTotals:investmentXpTotals(old),skipped:0};
  days.sort();
- const rows=reflectActivityRows(days[0],days.at(-1),true,true).rows,events=new Map(rows.filter(r=>r.source==='energy_event').map(r=>[r.sortId,r])),baseRows=rows.filter(r=>['task','focus'].includes(r.source)),visibleIds=new Set(baseRows.map(r=>r.sortId)),uncertain=new Map();
+ const rows=reflectActivityRows(days[0],days.at(-1),true,true,null,null,true).rows,events=new Map(rows.filter(r=>r.source==='energy_event').map(r=>[r.sortId,r])),baseRows=rows.filter(r=>['task','focus'].includes(r.source)),visibleIds=new Set(baseRows.map(r=>r.sortId)),uncertain=new Map();
  for(const r of rows)if(['task','focus'].includes(r.source)&&!r.range&&(r.minutes>0||r.source==='task'))add(uncertain,r.day,r);
  const same=(name,cat,l)=>reflectCat(l.cat)===cat&&reflectInvestmentKey(l.type==='focus'?focusRecordTitle(l):l.text)===reflectInvestmentKey(name);
  const linked=(l,p)=>l.linkedJourneyId===p.id||l.taskJourneyId===p.id||l.journeyId===p.id;
@@ -453,7 +457,7 @@ function energyReport(days=7,key='drain',context=null){if(!arguments.length){ene
 const lifeKinds=[['all','全部'],['task','任务'],['focus','专注'],['journey','旅程'],['rhythm','身心'],['energy','能量'],['behavior','行为']];
 function lifeMigrate(s){let seen=new Set();s.lifeNotes=(Array.isArray(s.lifeNotes)?s.lifeNotes:[]).filter(n=>n&&Number.isFinite(jord(n.day))&&typeof n.note==='string'&&n.note.trim()).map(n=>{let id=jid(n.id)&&!seen.has(n.id)?n.id:uid();seen.add(id);return {id,day:n.day,title:jtxt(n.title||'随笔',100),note:jtxt(n.note,10000),tags:libraryTagNames(n.tags),cat:Number.isInteger(n.cat)&&n.cat>=0&&n.cat<7?n.cat:null,time:Number.isFinite(n.time)?n.time:null}});if(s.imprintKeywords!==undefined)s.imprintKeywords=imprintKeywordSettings(s.imprintKeywords);if(s.lifeTreasureRefs!==undefined)s.lifeTreasureRefs=lifeTreasureClean(s.lifeTreasureRefs);deepReviewMigrate(s);return s}
 function lifeEntries(from=null,to=null,onlyDays=null){const inScope=day=>onlyDays?onlyDays.has(day):from===null||to===null||reflectIn(day,from,to);let rows=[],focus=new Map(state.log.filter(l=>l.type==='focus'&&l.id).map(l=>[l.id,l])),pairs=new Map();for(const p of state.journeys)for(const r of p.records)if(r.focusId)pairs.set(r.focusId,{p,r});function push(e){if(inScope(e.day)&&typeof e.note==='string'&&e.note.trim()&&Number.isFinite(jord(e.day)))rows.push(e)}
- for(const l of state.log){if(!inScope(l.date))continue;if(l.type==='energy_event')push({kind:'energy',id:l.id,day:l.date,time:l.time,title:l.text,note:energyEventNote(l.energyNote),cat:energyEventDuration(l)>0?l.cat:undefined,minutes:energyEventDuration(l),energy:l.energy});if(l.type==='task')push({kind:'task',id:l.id,day:l.date,time:l.time,title:l.text,note:l.note,tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy});if(l.type==='focus'){let pair=pairs.get(l.id);push({kind:pair?'journey':'focus',also:pair?'focus':'',id:l.id,day:l.date,time:l.time,title:pair?pair.p.name:focusRecordTitle(l),journeyKind:pair?'long':'',note:[...new Set([l.note,pair?.r.note].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n'),tags:l.tags,cat:l.cat,minutes:l.minutes,energy:l.energy,estimatedEnergy:l.estimatedEnergy,focusRecord:l,edit:'focus',projectId:pair?.p.id})}}
+ for(const l of state.log){if(!inScope(l.date))continue;if(l.type==='energy_event')push({kind:'energy',id:l.id,day:l.date,time:l.time,title:l.text,note:energyEventNote(l.energyNote),cat:energyEventDuration(l)>0?l.cat:undefined,minutes:energyEventDuration(l),energy:l.energy});if(l.type==='task')push({kind:'task',id:l.id,day:l.date,time:l.time,title:l.text,note:l.note,tags:l.tags,cat:reviewRecordCat(l),minutes:l.minutes,energy:l.energy});if(l.type==='focus'){let pair=pairs.get(l.id);push({kind:pair?'journey':'focus',also:pair?'focus':'',id:l.id,day:l.date,time:l.time,title:pair?pair.p.name:focusRecordTitle(l),journeyKind:pair?'long':'',note:[...new Set([l.note,pair?.r.note].filter(n=>typeof n==='string'&&n.trim()))].join('\n\n'),tags:l.tags,cat:reviewRecordCat(l),minutes:l.minutes,energy:l.energy,estimatedEnergy:l.estimatedEnergy,focusRecord:l,edit:'focus',projectId:pair?.p.id})}}
  for(const p of state.journeys)for(const r of p.records){if(r.focusId&&focus.has(r.focusId))continue;push({kind:'journey',journeyKind:'long',id:r.id,day:r.day,title:p.name,note:r.note,cat:p.cat,minutes:r.minutes,energy:r.energy,projectId:p.id,edit:r.focusId?'none':'journey'})}
  for(const [day,d] of Object.entries(state.rhythm.days)){push({kind:'rhythm',id:day,day,title:'身心状态',note:d.notes,initial:d.initial});push({kind:'journey',journeyKind:'daily',id:'daily-'+day,day,title:'旅程随记',note:d.journeyNote,edit:'daily'})}
  for(const b of state.behaviors||[])for(const e of b.entries)push({kind:'behavior',id:e.id,day:e.day,time:e.time,title:b.name,note:e.note,cat:b.cat,minutes:e.minutes,energy:e.energy,behaviorId:b.id});
@@ -855,7 +859,7 @@ function reviewEnergySamples(from,to){
  const logs=state.log.filter(l=>reflectIn(l.date,from,to)&&['task','focus','behavior','behavior_activity','energy_event'].includes(l.type)&&Number.isFinite(l.energy)&&l.energySource!=='settled');
  // Synthetic evidence is read-only and shared by activity and daily reports.
  logs.push(...reflectManualNeutralLogs(from,to,logs));
- return logs.map(l=>{const clock=patternActivityTime(l);return {name:String(l.type==='focus'?focusRecordTitle(l):l.text||'未命名活动').trim()||'未命名活动',cat:reflectCat(l.cat),day:l.date,time:Number.isFinite(l.time)?l.time:null,energy:l.energy,minutes:l.type==='energy_event'?reflectMinutes(energyEventDuration(l)):reflectMinutes(l.taskEnergyMinutes??l.taskSessionFeedbackMinutes??l.minutes),source:reviewSampleSource(l),kind:reviewSampleKind(l),recordType:l.type,note:typeof (l.type==='energy_event'?l.energyNote:l.note)==='string'?(l.type==='energy_event'?l.energyNote:l.note):'',id:typeof l.id==='string'?l.id:'',ref:recordTraceLogRef(l),start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind}});
+ return logs.map(l=>{const clock=patternActivityTime(l);return {name:String(l.type==='focus'?focusRecordTitle(l):l.text||'未命名活动').trim()||'未命名活动',cat:reviewRecordCat(l),day:l.date,time:Number.isFinite(l.time)?l.time:null,energy:l.energy,minutes:l.type==='energy_event'?reflectMinutes(energyEventDuration(l)):reflectMinutes(l.taskEnergyMinutes??l.taskSessionFeedbackMinutes??l.minutes),source:reviewSampleSource(l),kind:reviewSampleKind(l),recordType:l.type,note:typeof (l.type==='energy_event'?l.energyNote:l.note)==='string'?(l.type==='energy_event'?l.energyNote:l.note):'',id:typeof l.id==='string'?l.id:'',ref:recordTraceLogRef(l),start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind}});
 }
 function reviewEnergyAtlas(from,to,source='all',element='all'){
  const groups=new Map();
@@ -1206,26 +1210,26 @@ function investmentActivityPortrait(name,cat,period){
 }
 // Reclassify the original ledger rows, never the derived report totals or reward receipts.
 function reviewReclassifyRows(spec,scope='period'){
- if(!spec||!Number.isInteger(spec.cat)||spec.cat<0||spec.cat>6||!normalizeTaskName(spec.name))return [];
+ if(!spec||!Number.isInteger(spec.cat)||spec.cat<0||spec.cat>7||!normalizeTaskName(spec.name))return [];
  const name=normalizeTaskName(spec.name),inScope=l=>scope==='all'||reflectIn(l.date,spec.from,spec.to);
- const candidates=state.log.filter(l=>['task','focus'].includes(l.type)&&l.cat===spec.cat&&validPlanDay(l.date)&&l.date<=date()&&inScope(l)&&(!spec.taskId||l.taskId===spec.taskId));
+ const candidates=state.log.filter(l=>['task','focus'].includes(l.type)&&reviewRecordCat(l)===spec.cat&&validPlanDay(l.date)&&l.date<=date()&&inScope(l)&&(!spec.taskId||l.taskId===spec.taskId));
  // A completed task may hide its linked focus in the deduplicated report. Move both together.
  const seeds=candidates.filter(l=>normalizeTaskName(l.type==='focus'?focusRecordTitle(l):l.text)===name),selected=new Set(seeds),keys=new Set(seeds.filter(l=>l.taskId).map(l=>l.taskId+':'+l.date));
  return candidates.filter(l=>selected.has(l)||l.taskId&&keys.has(l.taskId+':'+l.date));
 }
 function reviewReclassifyFutureTasks(spec){
- const key=normalizeTaskName(spec.name);return state.tasks.filter(t=>!isTaskGroup(t)&&(!done(t)||recurring(t))&&t.cat===spec.cat&&normalizeTaskName(t.name)===key&&(!spec.taskId||t.id===spec.taskId));
+ const key=normalizeTaskName(spec.name);return state.tasks.filter(t=>!isTaskGroup(t)&&(!done(t)||recurring(t))&&(spec.cat===7||t.cat===spec.cat)&&normalizeTaskName(t.name)===key&&(!spec.taskId||t.id===spec.taskId));
 }
 function reviewReclassifyActivity(spec,target,scope='period',future=true){
  if(!spec||!Number.isInteger(target)||target<0||target>6||target===spec.cat||!['period','all'].includes(scope))return false;
  const rows=reviewReclassifyRows(spec,scope),tasks=future?reviewReclassifyFutureTasks(spec):[];
  if(!rows.length||rows.some(l=>!Number.isSafeInteger(l.xp??0)||(l.xp??0)<0))return false;
  if(focusLocked()&&tasks.some(t=>t.id===state.timer.task)){toast('请先结束此任务的专注。');return false}
- const xp=rows.reduce((n,l)=>n+(l.xp||0),0),old=state.attr[spec.cat],next=state.attr[target];
- if(!Number.isSafeInteger(xp)||!Number.isSafeInteger(old)||old<xp||!Number.isSafeInteger(next+xp)){toast('元素经验余额不匹配，未调整记录。');return false}
+ const settled=rows.filter(l=>reflectCat(l.cat)<7),xp=settled.reduce((n,l)=>n+(l.xp||0),0),old=state.attr[spec.cat],next=state.attr[target];
+ if(!Number.isSafeInteger(xp)||(settled.length&&(!Number.isSafeInteger(old)||old<xp))||!Number.isSafeInteger(next+xp)){toast('元素经验余额不匹配，未调整记录。');return false}
  const before=JSON.stringify(state);
- for(const l of rows)l.cat=target;
- state.attr[spec.cat]-=xp;state.attr[target]+=xp;
+ for(const l of rows){if(reflectCat(l.cat)===7)l.reviewElement=target;else l.cat=target}
+ if(settled.length){state.attr[spec.cat]-=xp;state.attr[target]+=xp}
  if(future){
   const remembered=rememberedTaskMatch(spec.name),sample=tasks[0]||state.tasks.find(t=>normalizeTaskName(t.name)===normalizeTaskName(spec.name)),type=remembered?.rewardType||(sample?rewardType(sample)[0]:activityTypes().some(r=>r[0]===rows[0].activityType)?rows[0].activityType:rewardType({name:spec.name,cat:target})[0]);
   for(const t of tasks){t.cat=target;if(taskParent(t))t.inheritParentCat=false;t.matchUpdatedAt=Date.now();if(state.timer.task===t.id&&!focusLocked())state.timer.cat=target}
@@ -1236,13 +1240,14 @@ function reviewReclassifyActivity(spec,target,scope='period',future=true){
 function reviewReclassifyForm(spec){
  const initial=reviewReclassifyRows(spec);
  if(!initial.length){toast('没有可调整的任务或专注记录。');return}
- modal('调整所属元素','<p>'+esc(spec.name)+' · '+esc(reflectName(spec.cat))+'</p><form id="review-reclassify"><label class="field">调整至<select name="target" required><option value="">请选择元素</option>'+state.cats.map((name,i)=>i===spec.cat?'':'<option value="'+i+'">'+esc(name)+'</option>').join('')+'</select></label><label class="field">历史范围<select name="scope"><option value="period">本期 · '+esc(spec.from)+' 至 '+esc(spec.to)+'</option><option value="all">全部历史</option></select></label><div id="review-reclassify-summary" class="card"></div><label class="flex"><input type="checkbox" name="future" checked> 同步修正未来同名任务与匹配</label><small class="muted">时长、能量、随记和已获得的金币经验不变；仅转移对应元素经验。</small><button class="primary full" type="submit">确认调整</button></form>');
- const f=el('review-reclassify'),update=()=>{const rows=reviewReclassifyRows(spec,f.elements.scope.value||'period'),xp=rows.reduce((n,l)=>n+(l.xp||0),0);el('review-reclassify-summary').textContent=rows.length+' 条关联记录 · '+xp+' XP'};
+ modal('调整所属元素','<p>'+esc(spec.name)+' · '+esc(reflectName(spec.cat))+'</p><form id="review-reclassify"><label class="field">调整至<select name="target" required><option value="">请选择元素</option>'+state.cats.map((name,i)=>i===spec.cat?'':'<option value="'+i+'">'+esc(name)+'</option>').join('')+'</select></label><label class="field">历史范围<select name="scope"><option value="period">本期 · '+esc(spec.from)+' 至 '+esc(spec.to)+'</option><option value="all">全部历史</option></select></label><div id="review-reclassify-summary" class="card"></div><label class="flex"><input type="checkbox" name="future" '+(spec.cat===7?'':'checked')+'> 同步修正未来同名任务与匹配</label><small class="muted">不改变活动类型与原始时长、能量、随记。已有结算元素的经验按原规则转移；原结算元素不明的旧记录仅修正活动归属，经验流水保持原样。</small><button class="primary full" type="submit">确认调整</button></form>');
+ const f=el('review-reclassify'),update=()=>{const rows=reviewReclassifyRows(spec,f.elements.scope.value||'period'),xp=rows.filter(l=>reflectCat(l.cat)<7).reduce((n,l)=>n+(l.xp||0),0),unknown=rows.filter(l=>reflectCat(l.cat)===7).length;el('review-reclassify-summary').textContent=rows.length+' 条关联记录'+(xp?' · 转移 '+xp+' XP':'')+(unknown?' · '+unknown+' 条仅修正活动归属':'')};
  f.elements.scope.onchange=update;update();
  f.onsubmit=e=>{e.preventDefault();const target=f.elements.target.value;if(target===''||!reviewReclassifyActivity(spec,Number(target),f.elements.scope.value,!!f.elements.future.checked))return;closeModal();render();toast('所属元素已调整')};
 }
-function reviewReclassifyEntry(g,cat,period,back,nested){
- if(!period||cat<0||cat>6||!g.records.some(r=>['task','focus'].includes(r.source)||['task','focus'].includes(r.ref?.type)))return '';
+function reviewReclassifyEntry(g,cat,period,back,nested,metric){
+ if(metric==='xp'&&cat===7&&g.records.some(r=>state.log.some(l=>l.id===r.ref?.id&&['task','focus'].includes(l.type)&&reviewRecordCat(l)<7&&reflectCat(l.cat)===7)))return '<small class="muted">活动归属已修正，原经验元素无法确认，保留原流水。</small>';
+ if(!period||cat<0||cat>7||metric==='xp'&&cat===7||!g.records.some(r=>['task','focus'].includes(r.source)||['task','focus'].includes(r.ref?.type)))return '';
  const spec={name:g.name,cat,from:period.from,to:period.to,...(nested&&g.records[0].taskId?{taskId:g.records[0].taskId}:{})};
  return recordTraceButton(()=>reviewReclassifyForm(spec),back,'调整所属元素');
 }
@@ -1258,7 +1263,7 @@ function reviewInvestmentMarkup(cat,rows,metric,back,period){
    '<strong class="review-activity-group-duration">'+value+'</strong>'+
    '<small class="review-activity-group-share" aria-label="占'+(nested?'本项目':'本元素')+shareLabel+' '+share+'%">'+share+'%</small>'+
    '<span class="review-activity-group-arrow" aria-hidden="true"></span><span class="review-activity-share-track" data-element="'+cat+'" aria-hidden="true"><i style="width:'+(denominator?g.amount/denominator*100:0)+'%"></i></span></summary>'+
-   (g.projectId?'<div class="review-activity-groups review-project-children">'+children.map(child=>renderGroup(child,g.amount,prefix+':'+g.key,true)).join('')+'</div>':recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.length>0?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+reviewReclassifyEntry(g,cat,period,back,nested))+'</details>';
+   (g.projectId?'<div class="review-activity-groups review-project-children">'+children.map(child=>renderGroup(child,g.amount,prefix+':'+g.key,true)).join('')+'</div>':recordTraceRowsMarkup(g.records,back)+(period&&metric!=='xp'&&g.records.length>0?recordTraceButton(()=>investmentActivityPortrait(g.name,cat,period),back,'查看活动画像'):'')+reviewReclassifyEntry(g,cat,period,back,nested,metric))+'</details>';
  };
  const groupsMarkup=groups.map(g=>renderGroup(g)).join('');
  return '<div class="review-activity-groups" data-review-activity-element="'+cat+'">'+groupsMarkup+'</div>';

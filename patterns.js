@@ -107,7 +107,7 @@ function patternFocusStats(rows){
 function patternFocusRows(days=30,today=date()){
  const p=patternPeriod(days,today);
  return state.log.filter(l=>l.type==='focus'&&reflectIn(l.date,p.from,p.to)&&Number.isFinite(l.minutes)&&l.minutes>0).map(l=>{
- const clock=patternActivityTime(l),name=focusRecordTitle(l),cat=reflectCat(l.cat),tags=[...new Set([...String(l.tags||'').split(/[，,]/),...(Array.isArray(l.taskTags)?l.taskTags:[])].map(t=>String(t).trim()).filter(Boolean))];
+ const clock=patternActivityTime(l),name=focusRecordTitle(l),cat=reviewRecordCat(l),tags=[...new Set([...String(l.tags||'').split(/[，,]/),...(Array.isArray(l.taskTags)?l.taskTags:[])].map(t=>String(t).trim()).filter(Boolean))];
  // Manual duration-only logs do not establish a planned target or a session time.
  return {id:l.id,day:l.date,name,cat,subject:JSON.stringify([cat,normalizeTaskName(name)]),tags,minutes:l.minutes,mood:l.focusMood,planned:l.source!=='manual'&&Number.isFinite(l.plannedMinutes)&&l.plannedMinutes>0?l.plannedMinutes:null,start:clock.start,at:clock.at,end:clock.end,timeKind:clock.kind};
  });
@@ -198,6 +198,6 @@ function focusInvestmentStats(mode='week',today=date()){
  mode=mode==='month'?'month':'week';const n=jord(today),start=mode==='week'?jord(bweek(today)):jord(today.slice(0,7)+'-01'),previousEnd=start-1,previousStart=mode==='week'?start-7:jord(jfrom(previousEnd).slice(0,7)+'-01'),elapsed=n-start+1,matched=Math.min(elapsed,previousEnd-previousStart+1),end=start+matched-1,priorEnd=previousStart+matched-1;
  const current={from:jfrom(start),to:jfrom(end)},previous={from:jfrom(previousStart),to:jfrom(priorEnd)},allCurrent=focusInvestmentRows(jfrom(start),today),currentRows=allCurrent.filter(l=>l.date<=current.to),priorRows=focusInvestmentRows(previous.from,previous.to),sum=rows=>rows.reduce((n,l)=>n+l.minutes,0),byDay=rows=>{const map=new Map();for(const l of rows)map.set(l.date,(map.get(l.date)||0)+l.minutes);return map},a=byDay(currentRows),b=byDay(priorRows),span=mode==='week'?1:7,count=mode==='week'?7:5;
  const buckets=Array.from({length:count},(_,i)=>{const lo=i*span,hi=Math.min(lo+span,matched),label=mode==='week'?'一二三四五六日'[i]:((lo+1)+'–'+Math.min(lo+span,31)+'日');if(lo>=matched)return {label,current:null,previous:null};let x=0,y=0;for(let j=lo;j<hi;j++){x+=a.get(jfrom(start+j))||0;y+=b.get(jfrom(previousStart+j))||0}return {label,current:x,previous:y}});
- const minutes=sum(allCurrent),elements=Array.from({length:8},(_,cat)=>({cat,minutes:sum(allCurrent.filter(l=>reflectCat(l.cat)===cat))})).filter(r=>r.cat<7||r.minutes>0);
+ const minutes=sum(allCurrent),elements=Array.from({length:8},(_,cat)=>({cat,minutes:sum(allCurrent.filter(l=>reviewRecordCat(l)===cat))})).filter(r=>r.cat<7||r.minutes>0);
  return {mode,current,previous,elapsed,matched,minutes,currentMinutes:sum(currentRows),previousMinutes:sum(priorRows),buckets,elements};
 }
