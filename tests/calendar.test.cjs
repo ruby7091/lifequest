@@ -7676,7 +7676,7 @@ test('default atlas shows weekly gross recovery and drain, traces records and re
 
 test('energy atlas shares journey review period menu and preserves selected natural period across all tabs',()=>{
  const a=app();a.run("state.log=[];state.behaviors=[];energyAtlas()");
- const before=a.json('state'),expected=['本周','上周','本月','上月'];
+ const before=a.json('state'),expected=['本周','上周','本月','上月','选择月份…','选择年份…'];
  const markup=()=>a.run("el('modal').innerHTML"),select=()=>markup().match(/<select aria-label="统计周期" onchange="energySelectPeriod\(this.value\)">([\s\S]*?)<\/select>/)[1];
  const labels=()=>[...select().matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map(m=>m[1]);
  for(const mode of ['week','lastweek','month','lastmonth']){
@@ -8062,4 +8062,73 @@ test('nine-type migration does not steal keyword matches from customized rules w
  assert.equal(b.run("smartMatch('探望父母').rewardType"),'customcommute');
  assert.equal(b.run("smartMatch('陪伴家人').rewardType"),b.run("state.activityDefaultIds.customliving"));
  assert.equal(b.run("smartMatch('拖地').rewardType"),'life');
+});
+
+
+test('custom calendar periods include complete historical months and years, clip current periods and reject future dates',()=>{
+ const a=app();
+ assert.deepEqual(a.json("reviewPeriod('month:2024-02','2026-01-02')"),{from:'2024-02-01',to:'2024-02-29',label:'2024年2月'});
+ assert.deepEqual(a.json("reviewPeriod('month:2026-01','2026-01-02')"),{from:'2026-01-01',to:'2026-01-02',label:'2026年1月'});
+ assert.deepEqual(a.json("atlasPeriod('year:2025','2026-01-02')"),{from:'2025-01-01',to:'2025-12-31',label:'2025年'});
+ assert.deepEqual(a.json("atlasPeriod('year:2026','2026-01-02')"),{from:'2026-01-01',to:'2026-01-02',label:'2026年'});
+ assert.deepEqual(a.json("reviewPrevious(reviewPeriod('year:2025','2026-01-02'),'year:2025')"),{from:'2024-01-01',to:'2024-12-30'});
+ for(const mode of ['month:2026-02','year:2027','month:2025-13','year:2025-01','month:2025','year:0999','month:bad'])assert.equal(a.run("validReviewPeriod("+JSON.stringify(mode)+",'2026-01-02')"),false);
+});
+
+test('selected historical year and month preserve totals, drill-down, picker cancel and atlas tabs without saved-state changes',()=>{
+ const a=app();a.run("var y=String(Number(date().slice(0,4))-1),m='month:'+y+'-02',yr='year:'+y,d=y+'-02-10';state.log=[{id:'task1',type:'task',date:d,text:'授课',cat:0,minutes:180,xp:10,energy:-3},{id:'task2',type:'task',date:y+'-03-01',text:'备课',cat:0,minutes:60,xp:4,energy:-2},{id:'energy1',type:'energy_event',date:d,text:'吃饭',cat:1,energy:3,time:+new Date(d+'T10:00:00')}];state.journeys=[];state.behaviors=[];state.rhythm.days={};");
+ const before=a.json('state'),html=()=>a.run("el('modal').innerHTML");
+ assert.equal(a.run("reviewData(m).current.totalMinutes"),180);assert.equal(a.run("reviewData(yr).current.totalMinutes"),240);
+ a.run("periodReview(m,'minutes','effort')");assert.match(html(),/3 h/);assert.match(html(),/选择月份…/);assert.match(html(),/选择年份…/);
+ a.run("periodReview('choose-year','minutes','effort')");assert.match(html(),/name="period" type="number"/);a.run("closeModal()");assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("periodReview('choose-month','minutes','effort')");assert.match(html(),/name="period" type="month"/);
+ a.run("el('report-period-picker').elements={period:{value:y+'-02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("reviewDailyReport(m)");assert.ok(html().includes(a.run("reportDateRange(reviewPeriod(m))")));
+ a.run("periodReview(yr,'xp','effort')");assert.match(html(),/14 XP/);
+ a.run("periodReview(m,'minutes','review')");assert.ok(html().includes('data-start="'+a.run("y+'-02-01'")+'"'));
+ a.run("periodReview(yr,'minutes','review')");assert.doesNotMatch(html(),/id="deep-review-form"/);
+ a.run("energyAtlas();energySelectPeriod(yr)");
+ for(const tab of ['activity','rhythm','season']){a.run("energyTabOpen('"+tab+"')");assert.match(html(),/year:\d{4}" selected/);assert.equal(a.run('energyNavState.mode'),a.run('yr'))}
+ a.run("energyTabOpen('activity');energySelectPeriod('choose-month')");assert.match(html(),/name="period" type="month"/);
+ a.run("el('report-period-picker').elements={period:{value:y+'-02'}};el('report-period-picker').onsubmit({preventDefault(){}})");assert.equal(a.run('energyNavState.mode'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("periodReview(m,'minutes','rhythm');energyReportForReview(m,'minutes')");assert.equal(a.run('energyNavState.mode'),a.run('m'));a.run('energyBackToReview()');assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("imprintOpen(m,'review');imprintReport(m,'notes')");assert.equal(a.run('lifeJournalPeriod'),a.run('m'));assert.match(html(),/month:\d{4}-02" selected/);
+ assert.deepEqual(a.json('state'),before);
+});
+
+test('unassigned legacy task and focus activities can be classified without modifying uncertain reward settlement',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),y=addPlanDays(d,-1),t={id:'teach',...quickTaskDraft('文1',180,'daily'),cat:1,done:'',planDay:d,planInbox:false};state.tasks=[t];state.log=[{id:'c1',type:'task',taskId:t.id,date:d,text:'文1',minutes:180,coins:10,xp:6,energy:-3,note:'授课',activityType:'work'},{id:'f1',type:'focus',taskId:t.id,date:d,focusTitle:'文1',cat:null,minutes:30,coins:0,xp:2},{id:'old',type:'task',date:y,text:'文1',cat:7,minutes:180,coins:3,xp:2},{id:'other',type:'task',date:d,text:'小班文',minutes:180,coins:2,xp:1},{id:'known',type:'task',date:d,text:'文1',cat:4,minutes:15,coins:2,xp:3}];state.attr[1]=7;state.attr[4]=7;state.xp=14;state.coins=17;state.completions=4;save();var spec={name:'文1',cat:7,from:d,to:d},balances=JSON.stringify([state.attr,state.xp,state.coins,state.completions]),raw=JSON.stringify(state.log.map(({reviewElement,...l})=>l));");
+ assert.match(a.run("reviewInvestmentMarkup(7,recordTraceInvestmentRows(d,d,'minutes').filter(r=>r.cat===7),'minutes',()=>{},{from:d,to:d})"),/调整所属元素/);
+ assert.doesNotMatch(a.run("reviewInvestmentMarkup(7,recordTraceInvestmentRows(d,d,'xp').filter(r=>r.cat===7),'xp',()=>{},{from:d,to:d})"),/调整所属元素/);
+ assert.equal(a.run("reviewReclassifyRows(spec).length"),2);
+ assert.equal(a.run("reviewReclassifyActivity(spec,0,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[0].minutes"),180);
+ assert.equal(a.run("reflectElements(d,d).values[7].minutes"),180);
+ assert.equal(a.run("reflectElements(d,d).values[7].xp"),9);
+ assert.equal(a.run("reviewEnergyAtlas(d,d,'all','0')[0].name"),'文1');
+ assert.equal(a.run("t.cat"),1);
+ assert.equal(a.run("JSON.stringify([state.attr,state.xp,state.coins,state.completions])"),a.run('balances'));
+ assert.equal(a.run("JSON.stringify(state.log.map(({reviewElement,...l})=>l))"),a.run('raw'));
+ assert.equal(a.run("correctionCat(state.log[0])"),null);
+ a.run("completionDetail('c1')");assert.match(a.run("el('modal').innerHTML"),/原经验元素/);
+ assert.equal(a.run("reviewReclassifyActivity({...spec,cat:0},2,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[2].minutes"),180);
+ assert.equal(a.run("reviewReclassifyActivity(spec,0,'all',true)"),true);
+ assert.equal(a.run('t.cat'),0);
+ assert.equal(a.run("reflectElements(y,y).values[0].minutes"),180);
+ assert.equal(a.run("JSON.stringify([state.attr,state.xp,state.coins,state.completions])"),a.run('balances'));
+ const b=app(a.json('state'));assert.deepEqual(b.json("state.log.map(l=>reviewRecordCat(l))"),[2,2,0,7,4]);
+});
+
+test('unassigned correction is optional for future matching and does not change investment reward basis or survive failed storage',()=>{
+ const a=app(undefined,true);
+ a.run("var d=date(),start=+new Date(d+'T10:00:00'),end=start+1800000;state.log=[{id:'legacy',type:'task',text:'阅读',date:d,minutes:30,coins:0,xp:0,actualPlacement:{start,end,kind:'actual'}},{id:'event',type:'energy_event',text:'阅读',date:d,cat:4,energy:0,coins:0,xp:0,energyStartedAt:start,time:end}];state.journeys=[];state.behaviors=[];state.investmentXPEnabled=true;save();var spec={cat:7,name:'阅读',from:d,to:d},before=JSON.stringify(state),receipts=JSON.stringify(state.log.filter(l=>l.type==='investment_xp'));");
+ assert.equal(a.run("reviewReclassifyActivity(spec,4,'period',false)"),true);
+ assert.equal(a.run("reflectElements(d,d).values[4].minutes"),30);
+ assert.equal(a.run("JSON.stringify(state.log.filter(l=>l.type==='investment_xp'))"),a.run('receipts'));
+ a.run("var corrected=JSON.stringify(state)");
+ a.context.localStorage.setItem=()=>{throw new Error('write failure')};
+ assert.equal(a.run("reviewReclassifyActivity({...spec,cat:4},0,'period',false)"),false);
+ assert.equal(a.run('JSON.stringify(state)'),a.run('corrected'));
 });
