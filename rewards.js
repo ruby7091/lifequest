@@ -38,17 +38,95 @@ function compactRewardPreview(r,error='',ep=null){el('rewardCoinsPreview').textC
 function previewReward(){let f=el('taskform');if(!f?.elements?.rewardChoice)return;let e=f.elements;toggleRewardFields(e);let choice=readRewardChoice(e);if(!choice){compactRewardPreview(null,'请检查奖励范围');return}let auto=choice.rewardMode==='auto',t={id:f.dataset.taskId,name:e.name.value,cat:+e.cat.value,repeat:e.repeat.value,minutes:readTaskMinutes(f),energyLevel:state.tasks.find(x=>x.id===f.dataset.taskId)?.energyLevel??smartMatch(e.name.value).level,rewardType:e.rewardType.value,coins:+e.coins.value,xp:+e.xp.value,...choice};let saved=state.tasks.find(x=>x.id===t.id);if(saved)t.completionDraft=saved.completionDraft;Object.assign(t,taskEnergyDefaults(editEnergyBasis||saved||{},t.name,editEnergyKeep||!!saved));let r=taskEstimateReward(t);if(e.rewardType.options?.[0])e.rewardType.options[0].textContent='智能匹配（'+rewardType({...t,rewardType:''})[1]+'）';compactRewardPreview(r,'',taskEstimateEnergy(t))}
 function completionReward(id){let t=state.tasks.find(x=>x.id===id),f=el('taskcompletion');if(!t||!f?.elements)return;let m=f.elements.minutes.value,r=m===''?(actualTimeFormDay(f)===date()?taskEstimateReward(t):null):taskRewardRange(t,+m,actualTimeFormDay(f));el('completeReward').textContent=r?'确认完成 · '+rewardRangeText(r):'确认完成 · 待填写时长'}
 
-function activityTypeUsed(id){return state.tasks.filter(t=>t.rewardType===id).length}
+// One source of truth for the reference counts and the reassignment picker.
+function activityTypeReferenceRows(id){
+ const rows=[],tasks=state.tasks.filter(t=>t.rewardType===id),taskIds=new Set(tasks.map(t=>t.id)),logIds=new Set(state.log.filter(l=>l.type==='focus'&&l.activityType===id).map(l=>l.id));
+ const add=(group,key,ref,title,detail='',field='activityType',locked=false)=>rows.push({group,key:JSON.stringify([group,...key]),ref,title,detail,field,locked});
+ for(const t of tasks)add('tasks',[t.id],t,t.name||'任务',isTaskGroup(t)?'项目':done(t)?'已完成':t.planDay||'','rewardType',Boolean(focusLocked()&&state.timer.task===t.id||anyPendingActual(t)||t.completionDraft));
+ for(const [index,l] of state.log.entries()){
+  const logKey=l.id?[l.id]:['legacy',index,l.date,l.text??'',l.time??null];
+  const detail=[l.date,l.type==='energy_event'?energyEventDuration(l):l.minutes].filter(x=>x!==undefined&&x!==null&&x!=='').map((x,i)=>i===1?x+' 分钟':x).join(' · ');
+  if(l.activityType===id){
+   if(l.type==='task')add('taskRecords',logKey,l,l.text||'任务完成记录',detail);
+   else if(l.type==='focus')add('focusRecords',logKey,l,focusRecordTitle(l),detail);
+   else if(l.type==='energy_event')add('energyRecords',logKey,l,l.text||'能量时间段',detail);
+  }else if(!l.activityType&&l.type==='focus'&&taskIds.has(l.taskId))add('legacyFocus',logKey,l,focusRecordTitle(l),detail+' · 原类型未记录');
+ }
+ // A journey's mirrored focus link is not an independent source.
+ for(const [i,p] of (state.journeys||[]).entries())for(const [j,r] of (p.records||[]).entries())if(r.activityType===id&&(!r.focusId||!logIds.has(r.focusId)))add('journeyRecords',[p.id??i,r.id??j],r,p.name||'旅程记录',r.day||'');
+ const rule=(scope,key,r,title)=>{if(r?.rewardType===id)add('rules',[scope,...key],r,title,'','rewardType')};
+ for(const r of state.matchRules)rule('match',[r.id],r,'关键词 · '+r.keywords);
+ rule('fallback',[],state.matchFallback,'全局默认匹配');
+ for(const [i,r] of state.calendar.rules.entries())rule('calendar',[i,r.keywords],r,'日历 · '+r.keywords);
+ for(const r of state.reminderRules?.rules||[])rule('reminder',[r.id],r,'提醒事项 · '+(r.keywords||r.list));
+ rule('reminderFallback',[],state.reminderRules?.fallback,'提醒事项默认匹配');
+ for(const r of state.matchMemory||[])rule('memory',[normalizeTaskName(r.name)],r,'匹配记忆 · '+r.name);
+ return rows;
+}
+function activityTypeReferences(id){
+ const r={tasks:0,taskRecords:0,focusRecords:0,legacyFocus:0,energyRecords:0,journeyRecords:0,activeFocus:0,rules:0};
+ for(const row of activityTypeReferenceRows(id))r[row.group]++;
+ r.activeFocus=focusLocked()&&(state.tasks.some(t=>t.id===state.timer.task&&rewardType(t)[0]===id)||!state.timer.task&&rewardType(timerRewardTask(state.timer))[0]===id)?1:0;
+ return r;
+}
+function activityTypeUsed(id){const r=activityTypeReferences(id);return Object.entries(r).reduce((n,[k,v])=>n+(k==='rules'?0:v),0)}
+function activityTypeReferenceSummary(r){
+ return [['tasks','项任务'],['taskRecords','条任务完成记录'],['focusRecords','条专注记录'],['legacyFocus','条旧专注（关联当前任务）'],['energyRecords','条能量时间段'],['journeyRecords','条旅程记录'],['activeFocus','项进行中专注'],['rules','项匹配规则或记忆']].filter(([k])=>r[k]).map(([k,label])=>r[k]+' '+label).join(' · ')||'暂无引用';
+}
+function activityTypeReferenceMarkup(id){const r=activityTypeReferences(id);return '<p class="muted">引用情况：'+esc(activityTypeReferenceSummary(r))+'</p>'+(activityTypeReferenceRows(id).length?'<button type="button" class="ghost full" onclick="activityTypeReassignForm(\''+id+'\')">调整关联 ›</button>':'')}
+function activityTypeChangeConfirm(id){const r=activityTypeReferences(id);return !Object.values(r).some(Boolean)||confirm('此类型已被引用：\n'+activityTypeReferenceSummary(r)+'。\n名称将同步显示，新倍率仅影响未来结算，已结算金币和经验不变。是否继续？')}
+
+const activityReassignGroups=[['tasks','任务'],['taskRecords','任务完成记录'],['focusRecords','专注记录'],['legacyFocus','旧专注（未记录类型）'],['energyRecords','能量时间段'],['journeyRecords','旅程记录'],['rules','匹配规则与记忆']];
+function activityTypeReassign(source,target,keys){
+ const types=activityTypes(),ids=new Set(types.map(t=>t[0]));
+ if(source===target||!ids.has(source)||!ids.has(target)||!Array.isArray(keys)||!keys.length||new Set(keys).size!==keys.length)return false;
+ const rows=activityTypeReferenceRows(source),byKey=new Map(rows.map(r=>[r.key,r]));
+ if(byKey.size!==rows.length)return false;
+ const picked=keys.map(k=>byKey.get(k));if(picked.some(r=>!r||r.locked))return false;
+ const selectedTasks=new Set(picked.filter(r=>r.group==='tasks').map(r=>r.ref));
+ // Preserve unselected children's classification instead of silently moving them with the parent.
+ const inheritance=[];
+ for(const parent of selectedTasks)if(isTaskGroup(parent))for(const child of taskGroupChildren(parent))if(taskGroupInherits(child,parent,'rewardType')&&!selectedTasks.has(child))inheritance.push({child,type:child.rewardType||source});
+ const isInherited=new Map([...selectedTasks].map(t=>[t,taskGroupInherits(t,taskParent(t),'rewardType')]));
+ const before=JSON.stringify(state);
+ for(const {child,type} of inheritance){child.rewardType=type;child.inheritParentRewardType=false}
+ for(const row of picked){
+  const r=row.ref;
+  r[row.field]=target;
+  if(row.group==='tasks'){
+   const parent=taskParent(r);if(parent)r.inheritParentRewardType=Boolean(isInherited.get(r)&&selectedTasks.has(parent));
+   r.matchUpdatedAt=Date.now();
+  }
+  // Keep mirrored journey links synchronized, only if they had this same stored type.
+  if(r.id&&(row.group==='focusRecords'||row.group==='legacyFocus'))for(const p of state.journeys||[])for(const j of p.records||[])if(j.focusId===r.id&&j.activityType===source)j.activityType=target;
+ }
+ return saveStateOrRollback(before);
+}
+function activityTypeReassignForm(id){
+ const type=activityTypes().find(t=>t[0]===id);if(!type)return;
+ const rows=activityTypeReferenceRows(id);
+ const groups=activityReassignGroups.map(([key,name])=>{
+  const items=rows.filter(r=>r.group===key);if(!items.length)return '';
+  return '<details class="activity-reassign-group"'+(key==='tasks'?' open':'')+'><summary>'+name+' <small>'+items.length+'</small></summary><button type="button" class="ghost" onclick="activityTypeSelectGroup(this)">全选 / 取消</button>'+items.map(r=>'<label class="activity-reassign-row"><input type="checkbox" name="activityRef" value="'+esc(r.key)+'" '+(r.locked?'disabled':'')+'><span><strong>'+esc(r.title)+'</strong>'+(r.detail||r.locked?'<small>'+esc([r.detail,r.locked?'请先结束专注或处理待确认记录':''].filter(Boolean).join(' · '))+'</small>':'')+'</span></label>').join('')+'</details>';
+ }).join('');
+ const opts=activityTypes().filter(t=>t[0]!==id).map(t=>'<option value="'+esc(t[0])+'">'+esc(t[1])+'</option>').join('');
+ modal('调整关联 · '+esc(type[1]),'<form id="activity-reassign-form"><label class="field">新的活动类型<select name="target" required><option value="">请选择</option>'+opts+'</select></label>'+groups+(groups?'':'<p class="muted">暂无可调整的引用。</p>')+'<p class="muted">仅调整勾选记录的活动类型，保留时长、元素、EP 与已结算奖励。</p><button type="submit" class="primary full" '+(!groups||!opts?'disabled':'')+'>确认调整</button></form><button class="ghost full" onclick="activityTypeEdit(\''+id+'\')">返回活动类型</button>','journal-sheet');
+ const form=el('activity-reassign-form');
+ form.onsubmit=e=>{e.preventDefault();const target=e.target.elements.target.value,keys=Array.from(e.target.querySelectorAll('input[name="activityRef"]:checked:not(:disabled)')).map(x=>x.value);if(!keys.length||!target){toast('请选择记录与新的活动类型。');return}if(!confirm('将 '+keys.length+' 条关联调整为「'+matchTypeName(target)+'」？历史奖励不变。'))return;if(!activityTypeReassign(id,target,keys)){if(!storageIssue)toast('关联已变化或暂不能调整，请重新选择。');return}render();activityTypeReassignForm(id);toast('已调整 '+keys.length+' 条关联')};
+}
+function activityTypeSelectGroup(button){const items=Array.from(button.closest('details').querySelectorAll('input[name="activityRef"]:not(:disabled)')),checked=items.some(x=>!x.checked);for(const input of items)input.checked=checked}
+
+
 function activityTypeNameValid(name,id){return typeof name==='string'&&name.trim().length>0&&name.trim().length<=30&&!activityTypes().some(x=>x[0]!==id&&typeNameKey(x[1])===typeNameKey(name))}
 function activityTypeFactorValid(n){return Number.isFinite(n)&&n>=0&&n<=3}
-function saveActivityType(id,name,c,x){if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(c)||!activityTypeFactorValid(x))return false;let list=activityTypes(),i=list.findIndex(t=>t[0]===id);if(id&&i<0)return false;if(!id&&list.length>=40)return false;let row=[id||'custom'+uid(),name.trim(),rewardMultiplier(c),rewardMultiplier(x)];if(i>=0)list[i]=row;else list.push(row);state.activityTypes=list;save();return true}
+function saveActivityType(id,name,c,x){if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(c)||!activityTypeFactorValid(x))return false;let list=activityTypes().map(t=>t.slice()),i=list.findIndex(t=>t[0]===id);if(id&&i<0)return false;if(!id&&list.length>=40)return false;const before=JSON.stringify(state);let row=[id||'custom'+uid(),name.trim(),rewardMultiplier(c),rewardMultiplier(x)];if(i>=0)list[i]=row;else list.push(row);state.activityTypes=list;return saveStateOrRollback(before)}
 function restoreActivityType(id){let d=defaultRewardTypes.find(x=>x[0]===id);if(!d||!activityTypeNameValid(d[1],id))return false;return saveActivityType(id,d[1],d[2],d[3])}
-function deleteActivityType(id){let list=activityTypes();if(defaultRewardTypes.some(x=>x[0]===id)||!list.some(x=>x[0]===id)||activityTypeUsed(id)||matchRuleUsed(id))return false;state.activityTypes=list.filter(x=>x[0]!==id);save();return true}
+function deleteActivityType(id){let list=activityTypes();if(defaultRewardTypes.some(x=>x[0]===id)||!list.some(x=>x[0]===id)||activityTypeUsed(id)||matchRuleUsed(id))return false;const before=JSON.stringify(state);state.activityTypes=list.filter(x=>x[0]!==id);return saveStateOrRollback(before)}
 function activityTypesForm(){let list=activityTypes();modal('活动类型管理','<p>基础系数与全局、七元素倍率相乘。修改只影响以后自动结算，固定奖励和已完成记录不变。</p><div class="card">'+list.map(x=>'<div class="statline"><div class="grow"><strong>'+esc(x[1])+'</strong><br><small>金币 ×'+x[2].toFixed(1)+' · XP ×'+x[3].toFixed(1)+(defaultRewardTypes.some(d=>d[0]===x[0])?' · 内置':' · 自定义')+'</small></div><button class="ghost" onclick="activityTypeEdit(\''+x[0]+'\')">编辑 ›</button></div>').join('')+'</div><button class="primary full" '+(list.length>=40?'disabled':'')+' onclick="activityTypeEdit()">＋ 新增活动类型</button><button class="ghost full" onclick="balancedRewardPresetForm()">应用推荐活动与倍率 ›</button><p class="muted">内置类型用于智能匹配，名称和系数可修改。自定义类型在任务高级设置中手动选择。最多40种（含8种内置类型）。</p>')}
 function activityFactorField(key,label,v){return '<label class="reward-slider"><span>'+label+' <strong id="activity-'+key+'-value">×'+v.toFixed(1)+'</strong></span><input type="range" name="'+key+'" min="0" max="3" step="0.1" value="'+v+'" oninput="el(\'activity-'+key+'-value\').textContent=\'×\'+Number(this.value).toFixed(1)"><span class="range-marks"><small>0</small><small>1.0</small><small>2.0</small><small>3.0</small></span></label>'}
-function activityTypeEdit(id=''){let t=id?activityTypes().find(x=>x[0]===id):['','',1,1];if(!t)return;let built=defaultRewardTypes.some(x=>x[0]===id);modal(id?'编辑活动类型':'新增活动类型','<form id="activityform">'+field('名称','name',t[1],'text','maxlength="30"')+activityFactorField('coins','金币基础系数',t[2])+activityFactorField('xp','经验基础系数',t[3])+'<button class="primary full" type="submit">保存</button></form>'+(built?'<button class="ghost full" onclick="resetActivityTypeUI(\''+id+'\')">恢复此类型默认设置</button>':id?'<button class="danger full" style="margin-top:10px" onclick="deleteActivityTypeUI(\''+id+'\')">删除此类型</button>':'')+'<button class="ghost full" onclick="activityTypesForm()">返回活动类型管理</button>');el('activityform').onsubmit=e=>{e.preventDefault();let f=e.target.elements;if(!saveActivityType(id,f.name.value,Number(f.coins.value),Number(f.xp.value))){toast('名称不能为空或重复，系数须为0–3。');return}render();activityTypesForm();toast('活动类型已保存')}}
-function resetActivityTypeUI(id){if(!confirm('恢复该活动类型原来的名称与基础系数？'))return;if(!restoreActivityType(id)){toast('默认名称已被使用，请先修改重名类型。');return}render();activityTypesForm();toast('已恢复默认')}
-function deleteActivityTypeUI(id){if(activityTypeUsed(id)||matchRuleUsed(id)){toast('仍有任务或匹配规则使用此类型，请先修改引用。');return}if(!confirm('删除此自定义活动类型？历史奖励不会改变。'))return;if(!deleteActivityType(id)){toast('无法删除此类型。');return}render();activityTypesForm();toast('已删除')}
+function activityTypeEdit(id=''){let t=id?activityTypes().find(x=>x[0]===id):['','',1,1];if(!t)return;let built=defaultRewardTypes.some(x=>x[0]===id);modal(id?'编辑活动类型':'新增活动类型','<form id="activityform">'+(id?activityTypeReferenceMarkup(id):'')+field('名称','name',t[1],'text','maxlength="30"')+activityFactorField('coins','金币基础系数',t[2])+activityFactorField('xp','经验基础系数',t[3])+'<button class="primary full" type="submit">保存</button></form>'+(built?'<button class="ghost full" onclick="resetActivityTypeUI(\''+id+'\')">恢复此类型默认设置</button>':id?'<button class="danger full" style="margin-top:10px" onclick="deleteActivityTypeUI(\''+id+'\')">删除此类型</button>':'')+'<button class="ghost full" onclick="activityTypesForm()">返回活动类型管理</button>');el('activityform').onsubmit=e=>{e.preventDefault();let f=e.target.elements,name=f.name.value,coins=Number(f.coins.value),xp=Number(f.xp.value);if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(coins)||!activityTypeFactorValid(xp)){toast('名称不能为空或重复，系数须为0–3。');return}if(id&&(name.trim()!==t[1]||rewardMultiplier(coins)!==t[2]||rewardMultiplier(xp)!==t[3])&&!activityTypeChangeConfirm(id))return;if(!saveActivityType(id,name,coins,xp)){if(!storageIssue)toast('活动类型未保存。');return}render();activityTypesForm();toast('活动类型已保存')}}
+function resetActivityTypeUI(id){if(!confirm('恢复该活动类型原来的名称与基础系数？\n'+activityTypeReferenceSummary(activityTypeReferences(id))+'。\n历史奖励不变。'))return;if(!restoreActivityType(id)){toast('默认名称已被使用，请先修改重名类型。');return}render();activityTypesForm();toast('已恢复默认')}
+function deleteActivityTypeUI(id){const r=activityTypeReferences(id);if(Object.values(r).some(Boolean)){toast('暂不能删除：'+activityTypeReferenceSummary(r)+'。请先处理引用。');if(activityTypeReferenceRows(id).length)activityTypeReassignForm(id);return}if(!confirm('暂无引用。删除此自定义活动类型？历史奖励不会改变。'))return;if(!deleteActivityType(id)){toast('无法删除此类型。');return}render();activityTypesForm();toast('已删除')}
 
 function resourceIcon(k){const shapes={ep:'<g transform="scale(1.333333)"><path d="M24 3 C37 17 42 24 34 36 C28 45 13 43 9 31 C5 20 19 18 24 3Z" fill="#CFC2E8" stroke="#9985BD" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 15 C30 25 32 29 27 35 C20 40 13 32 18 26Z" fill="#F1EAF9"/></g>',coin:'<circle cx="32" cy="34" r="26" fill="#C39A47"/><circle cx="32" cy="30" r="26" fill="#E9C575" stroke="#C39A47" stroke-width="1.5"/><circle cx="32" cy="30" r="20" fill="none" stroke="#F5DC9C" stroke-width="2"/><path d="M32 17Q34 27 45 30Q34 33 32 43Q30 33 19 30Q30 27 32 17Z" fill="#F5DC9C" stroke="#C39A47"/>',xp:'<path d="M32 5 40 22 59 32 40 40 32 59 22 40 5 32 22 22Z" fill="#8FBBB9"/><path d="M32 5V32H5L22 22Z" fill="#C4DED8"/><path d="M32 32H59L40 40 32 59Z" fill="#719E9E"/><path d="M32 5 40 22 59 32 40 40 32 59 22 40 5 32 22 22Z" fill="none" stroke="#739E9D" stroke-width="1.8" stroke-linejoin="round"/><circle cx="32" cy="32" r="4.5" fill="#E5F0EC"/>'};return '<svg class="resource-icon resource-'+k+'" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'+(shapes[k]||'')+'</svg>'}
 function energyPreviewTone(ep){return ep>0?'positive':ep<0?'negative':'neutral'}
