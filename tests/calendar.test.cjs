@@ -89,7 +89,7 @@ test('import is explicit, no reward/EP until manual completion; ledger survives 
   assert.equal(a.run('plannedActivities().length'),1);
   assert.equal(a.run('energyToday().planned'),-3.9);
   a.run('complete(state.tasks[0].id);complete(state.tasks[0].id)');
-  assert.equal(a.run('state.coins'),before[0]+54);assert.equal(a.run('state.completions'),before[2]+1);
+  assert.equal(a.run('state.coins'),before[0]+68);assert.equal(a.run('state.completions'),before[2]+1);
   assert.equal(a.run('energyToday().raw'),before[3]-3.9);assert.equal(a.run('plannedActivities().length'),0);
   a.run('state.tasks=[];importCalendarEvent(0);save()');assert.equal(a.run('state.tasks.length'),0);
   const restored=app(a.json('state'));assert.equal(restored.run('state.calendar.imported.length'),1);
@@ -179,7 +179,7 @@ test('quick matching differentiates work, learning and recovery; feedback calibr
  a.run("state.tasks.push({id:'testtask',...quickTaskDraft('备课',60),done:''})");
  const before=a.json('[state.coins,state.xp,state.completions]');
  a.run("complete('testtask',{energy:-7,minutes:60,note:'synthetic note',calibrate:true});complete('testtask',{energy:-7,minutes:60,calibrate:true})");
- assert.equal(a.run('state.coins'),before[0]+54);assert.equal(a.run('state.xp'),before[1]+29);assert.equal(a.run('state.completions'),before[2]+1);
+ assert.equal(a.run('state.coins'),before[0]+68);assert.equal(a.run('state.xp'),before[1]+19);assert.equal(a.run('state.completions'),before[2]+1);
  assert.equal(a.run('state.log[0].estimatedEnergy'),-3.9);assert.equal(a.run('state.log[0].energy'),-7);assert.equal(a.run('state.log[0].note'),'synthetic note');assert.equal(a.run('energyToday().raw'),33);
  assert.equal(a.run("energyOf(quickTaskDraft('备课',30))"),-3);
  a.run("state.tasks[0].smartEstimate=false");assert.equal(a.run('energyOf(state.tasks[0])'),-3.9);
@@ -257,7 +257,7 @@ test('existing fixed tasks stay fixed, explicit conversion preserves historical 
  assert.equal(app(a.json('state')).run('state.rewardSettings.coins[1]'),3);
 });
 test('linked focus logs minutes without duplicate payout, legacy credits offset later task reward',()=>{
- const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick();focusPause();finishFocusConfirmed(30)");
+ const a=app();a.run("state.tasks=[{id:'linked',...quickTaskDraft('备课',60),rewardType:'work',done:''}];state.timer.task='linked';state.timer.cat=0;state.timer.duration=30;state.timer.end=Math.max(+new Date(date()+'T00:00:00'),Date.now()-1);state.timer.remaining=0;tick();focusPause();finishFocusConfirmed(30)");
  assert.equal(a.run('state.coins'),0);assert.equal(a.run('state.xp'),0);assert.equal(a.run('state.focusMinutes'),30);assert.equal(a.run('state.log[0].minutes'),30);
  a.run("state.log.push({type:'focus',taskId:'linked',date:date(),coins:5,xp:4});complete('linked',{minutes:60,energy:-4})");
  assert.equal(a.run('state.coins'),49);assert.equal(a.run('state.xp'),25);
@@ -294,7 +294,7 @@ test('edit uses historical reward receipt after multiplier and category changes,
  assert.equal(a.run('state.log[0].cat'),4);assert.equal(a.run('valid(state)'),true);
 });
 test('insufficient coins block undo or downward reward edit without changing record, manual and legacy rewards remain fixed',()=>{
- const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[];complete('work',{minutes:60,energy:-4,note:'before'});state.coins=0");
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),rewardType:'work',done:''}];state.log=[];complete('work',{minutes:60,energy:-4,note:'before'});state.coins=0");
  const id=JSON.stringify(a.run('state.log[0].id')),before=a.json('state');
  assert.equal(a.run("undoCompletion('work',"+id+")"),false);
  assert.equal(a.run("editCompletion("+id+",{minutes:30,energy:-2,note:'bad'})"),false);
@@ -348,7 +348,7 @@ test('weekly form rejects empty selection and calendar tasks stay one-time',()=>
  assert.match(a.run("weekdayFields({repeat:'weekly',weekdays:[1,5]},'quick')"),/name="weekday5" checked/);
 });
 test('weekly rewards only offset same-day focus and historical completion does not block next occurrence',()=>{
- const a=app();a.run("state.tasks=[{id:'week',...quickTaskDraft('备课',60,'weekly'),weekdays:[new Date().getDay()],done:'2020-01-01'}];state.log=[{id:'old',type:'focus',taskId:'week',date:'2020-01-01',coins:15,xp:15},{id:'now',type:'focus',taskId:'week',date:date(),coins:5,xp:5}]");
+ const a=app();a.run("state.tasks=[{id:'week',...quickTaskDraft('备课',60,'weekly'),rewardType:'work',weekdays:[new Date().getDay()],done:'2020-01-01'}];state.log=[{id:'old',type:'focus',taskId:'week',date:'2020-01-01',coins:15,xp:15},{id:'now',type:'focus',taskId:'week',date:date(),coins:5,xp:5}]");
  assert.equal(a.run('done(state.tasks[0])'),false);
  assert.deepEqual(a.json('taskReward(state.tasks[0])'),{coins:49,xp:24});
  a.run("complete('week',{minutes:60,energy:-4})");assert.equal(a.run('state.coins'),49);
@@ -399,35 +399,35 @@ test('monthly and interval tasks integrate with today scope, energy, rewards and
 
 test('activity defaults migrate old data without changing prior rewards, new types persist and use stable identity',()=>{
  const a=app(),old=a.json('state');delete old.activityTypes;old.coins=123;old.xp=456;old.tasks[0].rewardType='study';old.tasks[0].rewardMode='auto';
- const b=app(old);assert.equal(b.run('activityTypes().length'),8);assert.equal(b.run('state.coins'),123);assert.equal(b.run('state.xp'),456);
+ const b=app(old);assert.equal(b.run('activityTypes().length'),9);assert.equal(b.run('state.coins'),123);assert.equal(b.run('state.xp'),456);
  assert.equal(b.run("saveActivityType('study','英语成长',1.8,2)"),true);
  assert.equal(b.run("rewardType(state.tasks[0])[1]"),'英语成长');assert.equal(b.run("rewardType(quickTaskDraft('背单词',30))[1]"),'英语成长');
  assert.deepEqual(b.json("rewardAmount(quickTaskDraft('背单词',30))"),{coins:35,xp:48});
  assert.equal(b.run("saveActivityType('','深度阅读',2,1.5)"),true);let id=b.run('activityTypes().at(-1)[0]');assert.match(id,/^custom[a-z0-9]+$/);
  b.run("state.tasks[0].rewardType="+JSON.stringify(id));
- const c=app(b.json('state'));assert.equal(c.run('rewardType(state.tasks[0])[1]'),'深度阅读');assert.equal(c.run('activityTypes().length'),9);assert.equal(c.run('valid(state)'),true);
+ const c=app(b.json('state'));assert.equal(c.run('rewardType(state.tasks[0])[1]'),'深度阅读');assert.equal(c.run('activityTypes().length'),10);assert.equal(c.run('valid(state)'),true);
  assert.equal(c.run('deleteActivityType('+JSON.stringify(id)+')'),false);
  c.run("delete state.tasks[0].rewardType");assert.equal(c.run('deleteActivityType('+JSON.stringify(id)+')'),true);
  assert.equal(c.run("deleteActivityType('study')"),false);assert.equal(c.run("restoreActivityType('study')"),true);
- assert.equal(c.run("rewardType(quickTaskDraft('背单词',30))[1]"),'日常学习');
+ assert.equal(c.run("rewardType(quickTaskDraft('背单词',30))[1]"),'学习积累');
 });
 test('activity factors only affect future settlements, edits use the historical receipt',()=>{
- const a=app();a.run("state.tasks=[{id:'task',...quickTaskDraft('备课',60),done:''}];state.log=[];complete('task',{minutes:60,energy:-4})");
+ const a=app();a.run("state.tasks=[{id:'task',...quickTaskDraft('备课',60),rewardType:'work',done:''}];state.log=[];complete('task',{minutes:60,energy:-4})");
  assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].coins,state.log[0].xp]'),[54,29,54,29]);
  a.run("saveActivityType('work','普通工作',2,3)");
- assert.deepEqual(a.json("rewardAmount(quickTaskDraft('备课',60))"),{coins:90,xp:72});
+ assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('备课',60),rewardType:'work'})"),{coins:90,xp:72});
  assert.equal(a.run('state.coins'),54);assert.equal(a.run('state.xp'),29);
  a.run("editCompletion(state.log[0].id,{minutes:30,energy:-2})");
  assert.deepEqual(a.json('[state.coins,state.xp,state.log[0].coins,state.log[0].xp]'),[27,14,27,14]);
  assert.deepEqual(a.json("rewardAmount({...quickTaskDraft('备课',60),rewardMode:'manual',coins:9,xp:7})"),{coins:9,xp:7});
 });
 test('activity type settings reject duplicate names and invalid factors, expose sliders and show inferred type',()=>{
- const a=app();assert.equal(a.run("saveActivityType('','日常学习',2,2)"),false);
+ const a=app();assert.equal(a.run("saveActivityType('','学习积累',2,2)"),false);
  assert.equal(a.run("saveActivityType('work','普通工作',-1,2)"),false);assert.equal(a.run("saveActivityType('work','普通工作',2,4)"),false);
  assert.equal(a.run("saveActivityType('','  ',1,1)"),false);
  assert.match(a.run('rewardSettingsView()'),/活动类型管理/);a.run('activityTypesForm()');assert.match(a.run("el('modal').innerHTML"),/新增活动类型/);
  a.run("activityTypeEdit('study')");assert.equal((a.run("el('modal').innerHTML").match(/type="range"/g)||[]).length,2);
- assert.match(a.run("rewardTaskFields(quickTaskDraft('背单词',30))"),/智能匹配（日常学习）/);
+ assert.match(a.run("rewardTaskFields(quickTaskDraft('背单词',30))"),/智能匹配（学习积累）/);
  assert.equal(a.run("saveActivityType('','<自定义>',1,1)"),true);assert.match(a.run("rewardTaskFields(quickTaskDraft('备课',30))"),/&lt;自定义&gt;/);
 });
 
@@ -456,16 +456,16 @@ test('personal preset preserves user-modified types and existing task data; opti
  const a=app();a.run("saveActivityType('work','我的工作',2.2,2.3);state.tasks=[{id:'old',...quickTaskDraft('阅读',25),cat:1,rewardType:'study',done:''}];state.coins=222;state.xp=111");
  const old=a.json('state.tasks[0]');
  assert.equal(a.run('applyPersonalPreset()'),true);
- assert.equal(a.run('activityTypes().length'),13);
+ assert.equal(a.run('activityTypes().length'),9);
  assert.equal(a.run("activityTypes().find(x=>x[0]==='work')[1]"),'我的工作');
  assert.equal(a.run("activityTypes().find(x=>x[0]==='work')[2]"),2.2);
  assert.deepEqual(a.json('state.tasks[0]'),old);
  assert.deepEqual(a.json('[state.coins,state.xp]'),[222,111]);
- assert.equal(a.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'长期积累');
- assert.equal(a.run("rewardType(quickTaskDraft('精听',30))[1]"),'深度学习');
+ assert.equal(a.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'学习积累');
+ assert.equal(a.run("rewardType(quickTaskDraft('精听',30))[1]"),'学习积累');
  assert.equal(a.run("rewardType(quickTaskDraft('尊巴',45))[1]"),'身体锻炼');
- assert.equal(a.run('applyPersonalPreset()'),true);assert.equal(a.run('activityTypes().length'),13);
- const b=app(a.json('state'));assert.equal(b.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'长期积累');
+ assert.equal(a.run('applyPersonalPreset()'),true);assert.equal(a.run('activityTypes().length'),9);
+ const b=app(a.json('state'));assert.equal(b.run("rewardType(quickTaskDraft('阅读经济学人',30))[1]"),'学习积累');
 });
 test('calendar forecast and import share matching and real event duration; custom calendar overrides remain available',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];calendarSession.events=[{key:'s',title:'健身',start:Date.now(),end:Date.now()+3600000,day:date(),minutes:60,allDay:false}];calendarSession.syncedDay=date()");
@@ -480,7 +480,7 @@ test('calendar forecast and import share matching and real event duration; custo
 
 
 test('random rewards are opt-in, independent, per-task override and non-random previews',()=>{
- const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[]");
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),rewardType:'work',done:''}];state.log=[]");
  assert.deepEqual(a.json('state.randomRewards'),{enabled:false,coins:30,xp:10});
  assert.deepEqual(a.json('taskRewardRange(state.tasks[0])'),{coins:[54,54],xp:[29,29]});
  a.run("state.randomRewards.enabled=true");
@@ -492,7 +492,7 @@ test('random rewards are opt-in, independent, per-task override and non-random p
  try {a.run("taskRewardRange(state.tasks[0]);tasksView();taskCompletionForm('work')");assert.equal(a.run('draws'),0)} finally {a.run("Math.random=savedRandom")}
 });
 test('random settlement persists on undo and reload; corrections use the original draw and factors',()=>{
- const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),done:''}];state.log=[];state.randomRewards.enabled=true;chooseDailyMode(1)");
+ const a=app();a.run("state.tasks=[{id:'work',...quickTaskDraft('备课',60),rewardType:'work',done:''}];state.log=[];state.randomRewards.enabled=true;chooseDailyMode(1)");
  a.run("complete('work',{minutes:60,energy:-4})");const receipt=a.json('state.log[0].rewardReceipt'),coins=a.run('state.coins'),xp=a.run('state.xp');
  assert.ok(coins>=38&&coins<=70);assert.ok(xp>=26&&xp<=32);
  assert.equal(a.run('energyToday().raw'),36);assert.equal(a.run('receiptValid(state.log[0].rewardReceipt)'),true);
@@ -3727,23 +3727,23 @@ test('minimal tag manager live search keeps edit links and does not change saved
  a.run("tagManagerRefresh('none')");assert.match(a.run("el('tag-manager-list').innerHTML"),/没有匹配/);a.run("tagManagerClear()");assert.equal(a.run("el('tag-manager-count').textContent"),'3 个标签');assert.deepEqual(a.json('state'),before);
 });
 
-test('detailed reward preset preserves saved records, reuses existing activity IDs and refines default matches',()=>{
+test('nine-type reward preset preserves saved records, custom type rates and matching rules',()=>{
  const a=app();a.run("state.coins=123;state.xp=456;state.log=[{id:'x',type:'task',date:date(),text:'历史',coins:20,xp:10,cat:1}];saveActivityType('study','我的学习',2,2);saveActivityType('','自定义学习',1.4,1.6);saveActivityType('','长期积累',2,2);state.tasks=[{id:'manual',...quickTaskDraft('固定任务',30),rewardMode:'manual',coins:9,xp:7,done:''}];state.matchRules.find(r=>r.id==='deep').minutes=50");
- const before=a.json('state');a.run('balancedRewardPresetForm()');assert.match(a.run("el('modal').innerHTML"),/应用推荐倍率/);assert.match(a.run("el('modal').innerHTML"),/创意设计/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('applyBalancedRewardPreset()'),true);
+ const before=a.json('state');a.run('balancedRewardPresetForm()');assert.match(a.run("el('modal').innerHTML"),/应用推荐倍率/);assert.match(a.run("el('modal').innerHTML"),/创造表达/);assert.deepEqual(a.json('state'),before);assert.equal(a.run('applyBalancedRewardPreset()'),true);
  const after=a.json('state');assert.deepEqual(after.rewardSettings,{globalCoins:.5,globalXp:.5,coins:[1.5,1.3,.8,1.3,1.3,.8,1],xp:[.8,1.6,1.2,1.6,1.6,1.2,1.4]});
- assert.deepEqual(after.activityTypes.find(x=>x[0]==='study'),['study','我的学习',1,1.2]);assert.deepEqual(after.activityTypes.find(x=>x[1]==='自定义学习'),before.activityTypes.find(x=>x[1]==='自定义学习'));assert.deepEqual(after.activityTypes.find(x=>x[1]==='长期积累'),[before.activityTypes.find(x=>x[1]==='长期积累')[0],'长期积累',1,1.5]);
+ assert.deepEqual(after.activityTypes.find(x=>x[0]==='study'),['study','我的学习',1,1.2]);assert.deepEqual(after.activityTypes.find(x=>x[1]==='自定义学习'),before.activityTypes.find(x=>x[1]==='自定义学习'));assert.deepEqual(after.activityTypes.find(x=>x[1]==='长期积累'),before.activityTypes.find(x=>x[1]==='长期积累'));
  for(const k of ['coins','xp','attr','tasks','log','matchFallback'])assert.deepEqual(after[k],before[k]);
  assert.deepEqual(after.matchRules.find(x=>x.id==='deep'),before.matchRules.find(x=>x.id==='deep'));
- assert.equal(a.run("rewardType(quickTaskDraft('英文阅读',60))[1]"),'长期积累');assert.equal(a.run("rewardType(quickTaskDraft('朋友聚会',60))[1]"),'社交互动');assert.equal(a.run("rewardType(quickTaskDraft('七境设计',60))[1]"),'创意设计');assert.equal(a.run("quickTaskDraft('七境设计',60).cat"),3);
+ assert.equal(a.run("rewardType(quickTaskDraft('英文阅读',60))[1]"),'我的学习');assert.equal(a.run("rewardType(quickTaskDraft('朋友聚会',60))[1]"),'生活经营');assert.equal(a.run("rewardType(quickTaskDraft('七境设计',60))[1]"),'创造表达');assert.equal(a.run("quickTaskDraft('七境设计',60).cat"),3);
  assert.deepEqual(a.json("rewardAmount({cat:0,rewardType:'hard',rewardMode:'auto'},60)"),{coins:68,xp:19});assert.deepEqual(a.json("rewardAmount({cat:1,rewardType:'study',rewardMode:'auto'},60)"),{coins:39,xp:58});assert.deepEqual(a.json("rewardAmount({cat:3,rewardType:'fun',rewardMode:'auto'},60)"),{coins:12,xp:5});assert.deepEqual(a.json('rewardAmount(state.tasks[0])'),{coins:9,xp:7});
  assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state.activityTypes'),after.activityTypes);assert.deepEqual(a.json('state.matchRules'),after.matchRules);const b=app(after);assert.deepEqual(b.json('state.rewardSettings'),after.rewardSettings);assert.deepEqual(b.json('state.activityTypes'),after.activityTypes);assert.equal(b.run('valid(state)'),true);
 });
-test('detailed preset refuses type limit atomically',()=>{
- const a=app();a.run("for(let i=0;i<32;i++)saveActivityType('','自定义'+i,1,1)");const before=a.json('state');assert.equal(a.run('balancedRewardPresetData()'),null);assert.equal(a.run('applyBalancedRewardPreset()'),false);assert.deepEqual(a.json('state'),before);
+test('nine-type preset works at the type limit without adding any types',()=>{
+ const a=app();a.run("for(let i=0;i<32;i++)saveActivityType('','自定义'+i,1,1)");const before=a.json('state');assert.equal(a.run('activityTypes().length'),40);assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state'),before);
 });
 
-test('detailed activity preset does not conflate renamed built-in type with a new specialized type',()=>{
- const a=app();a.run("saveActivityType('work','长期积累',2,2)");assert.equal(a.run('applyBalancedRewardPreset()'),true);const p=a.json('balancedRewardPresetData()');assert.notEqual(p.ids.work,p.ids.accumulate);assert.equal(p.types.find(x=>x[0]===p.ids.work)[2],1.2);assert.equal(p.types.find(x=>x[0]===p.ids.accumulate)[3],1.5);assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state.activityTypes'),p.types);
+test('nine-type preset preserves renamed core IDs without adding old specialized types',()=>{
+ const a=app();a.run("saveActivityType('work','长期积累',2,2)");assert.equal(a.run('applyBalancedRewardPreset()'),true);const p=a.json('balancedRewardPresetData()');assert.equal(p.types.length,9);assert.equal(p.types.filter(x=>x[1]==='长期积累').length,1);assert.equal(p.types.find(x=>x[0]===p.ids.work)[2],1.2);assert.equal(p.types.find(x=>x[0]===p.ids.study)[3],1.2);assert.equal(a.run('applyBalancedRewardPreset()'),true);assert.deepEqual(a.json('state.activityTypes'),p.types);
 });
 
 test('learning migration preserves customized matches and historical categories; creation preset uses wood',()=>{
@@ -3760,7 +3760,7 @@ test('calendar import omits duplicated energy dashboard and keeps import and for
 });
 
 test('current reward defaults align with recommendation and preserve existing saved multipliers',()=>{
- const a=app();assert.deepEqual(a.json('state.rewardSettings'),a.json('balancedRewardDefaults()'));assert.deepEqual(a.json('activityTypes()'),a.json('balancedActivityRows.slice(0,8)'));
+ const a=app();assert.deepEqual(a.json('state.rewardSettings'),a.json('balancedRewardDefaults()'));assert.deepEqual(a.json('activityTypes()'),a.json('defaultRewardTypes'));
  a.run("setRewardMultiplier(4,'coins',2.7)");const b=app(a.json('state'));assert.equal(b.run('state.rewardSettings.coins[4]'),2.7);b.run('resetRewardSettings()');assert.deepEqual(b.json('state.rewardSettings'),b.json('balancedRewardDefaults()'));
  b.run("saveActivityType('fun','娱乐',2,2);restoreActivityType('fun')");assert.deepEqual(b.json("activityTypes().find(x=>x[0]==='fun')"),['fun','休闲娱乐',.3,.1]);
 });
@@ -3771,9 +3771,9 @@ test('classification review changes future tasks only and explicit remembered ma
 });
 test('free and manually named focus share matching reward and receipt type',()=>{
  const a=app();a.run("state.tasks=[];state.log=[];applyBalancedRewardPreset();var d={name:'英文阅读',minutes:60,cat:4,subject:'',reward:true};var draft=manualFocusDraft(d);");
- assert.equal(a.run("rewardType(timerRewardTask(draft.timer))[1]"),'长期积累');assert.deepEqual(a.json('timerRewardRange(draft.timer,60)'),{coins:[39,39],xp:[72,72]});assert.deepEqual(a.json('timerReward(draft.timer,60)'),{coins:39,xp:72});
- assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('state.log[0].coins'),39);assert.equal(a.run('state.log[0].xp'),72);assert.equal(a.run("matchTypeName(state.log[0].activityType)"),'长期积累');
- assert.equal(a.run("rewardType(timerRewardTask({cat:1}))[1]"),'创造表达');assert.equal(a.run("rewardType(timerRewardTask({cat:4}))[1]"),'日常学习');assert.equal(a.run("rewardType(timerRewardTask({cat:3}))[1]"),'兴趣体验');
+ assert.equal(a.run("rewardType(timerRewardTask(draft.timer))[1]"),'学习积累');assert.deepEqual(a.json('timerRewardRange(draft.timer,60)'),{coins:[39,39],xp:[58,58]});assert.deepEqual(a.json('timerReward(draft.timer,60)'),{coins:39,xp:58});
+ assert.ok(a.run('recordManualFocus(d)'));assert.equal(a.run('state.log[0].coins'),39);assert.equal(a.run('state.log[0].xp'),58);assert.equal(a.run("matchTypeName(state.log[0].activityType)"),'学习积累');
+ assert.equal(a.run("rewardType(timerRewardTask({cat:1}))[1]"),'创造表达');assert.equal(a.run("rewardType(timerRewardTask({cat:4}))[1]"),'学习积累');assert.equal(a.run("rewardType(timerRewardTask({cat:3}))[1]"),'创造表达');
 });
 
 test('behavior analysis sibling tabs preserve independent periods and object, leaving details separate',()=>{
@@ -8019,4 +8019,47 @@ test('reassigning a linked focus also updates its same-type journey mirror once 
  assert.equal(a.run("state.journeys[0].records[1].activityType"),a.run('src'));
  assert.equal(a.run("activityTypeReferences(src).focusRecords"),0);
  assert.equal(a.run("activityTypeReferences(src).journeyRecords"),1);
+});
+
+test('nine default types migrate existing save safely: adopt existing IDs, keep historical references, retire old explore and preserve custom matches',()=>{
+ const a=app(null,true);
+ a.run("state.activityTypes=legacyBalancedActivityRows.slice(0,8).map(r=>r.slice());state.activityTypes.push(['customoldcreate','创造表达',2,2.2],['customoldliving','生活经营',1.7,1.8],['customdeep','深度学习',1.6,1.9],['custominterest','兴趣体验',1,1.2]);state.activityTypes.find(r=>r[0]==='work')[2]=2;state.activityTypes.find(r=>r[0]==='study')[1]='我的学习';delete state.activityTypeModel;delete state.activityDefaultIds;state.matchRules=legacyMatchDefaults({deep:'customdeep',living:'customoldliving',interest:'custominterest'});state.matchRules.find(x=>x.id==='deep').minutes=51;state.matchFallback=oldFallbackMatchDefault();state.reminderRules.fallback={...oldFallbackMatchDefault(),tags:[]};state.matchMemory=[{name:'老活动',cat:6,rewardType:'explore'}];state.tasks=[{id:'oldtask',...quickTaskDraft('老活动',30),rewardType:'explore',done:'',tags:[]}];state.log=[{id:'oldfocus',type:'focus',text:'专注 30 分钟',date:date(),minutes:30,cat:6,activityType:'explore',coins:2,xp:3,note:'',tags:'',focusMood:'',journeyId:'',notePending:false}];state.coins=2;state.xp=3;state.rewardSettings.globalCoins=.9;");
+ const old=a.json('state'),b=app(old);
+ assert.deepEqual(b.json('activityDefaultRows().map(x=>x[1])'),['职责工作','自主项目','学习积累','创造表达','身体锻炼','日常事务','生活经营','身心恢复','休闲娱乐']);
+ assert.equal(b.run("state.activityDefaultIds.customcreate"),'customoldcreate');assert.equal(b.run("state.activityDefaultIds.customliving"),'customoldliving');
+ assert.deepEqual(b.json("activityTypes().find(r=>r[0]==='customoldcreate')"),['customoldcreate','创造表达',2,2.2]);
+ assert.deepEqual(b.json("activityTypes().find(r=>r[0]==='work')"),['work','自主项目',2,1.2]);
+ assert.equal(b.run("activityTypes().find(r=>r[0]==='study')[1]"),'我的学习');
+ for(const key of ['tasks','log','coins','xp','rewardSettings','matchMemory'])assert.deepEqual(b.json('state.'+key),old[key]);
+ assert.equal(b.run("smartMatch('备课').rewardType"),'hard');assert.equal(b.run("smartMatch('拖地').rewardType"),'life');
+ assert.equal(b.run("smartMatch('探望父母').rewardType"),'customoldliving');
+ assert.equal(b.run("smartMatch('画画').rewardType"),'customoldcreate');
+ assert.equal(b.run("state.matchRules.find(x=>x.id==='deep').rewardType"),'customdeep');
+ assert.equal(b.run("state.matchRules.find(x=>x.id==='deep').minutes"),51);
+ assert.equal(b.run("state.matchFallback.rewardType"),'work');assert.equal(b.run("state.reminderRules.fallback.rewardType"),'work');
+ assert.equal(b.run("deleteActivityType('explore')"),false);
+ assert.equal(b.run("activityTypeReassign('explore','work',activityTypeReferenceRows('explore').map(r=>r.key))"),true);
+ assert.equal(b.run("deleteActivityType('explore')"),true);
+ const c=app(b.json('state'));assert.equal(c.run("activityTypes().some(r=>r[0]==='explore')"),false);assert.equal(c.run("state.log[0].activityType"),'work');assert.equal(c.run('state.coins'),2);assert.equal(c.run('state.xp'),3);
+ assert.deepEqual(c.json('state.activityTypes'),b.json('state.activityTypes'));assert.equal(c.run('valid(state)'),true);
+});
+test('default migration retains all previous types at the 40-type limit and new installs have exactly nine independent defaults',()=>{
+ const a=app(null,true);
+ assert.deepEqual(a.json('activityTypes().map(r=>r[1])'),['职责工作','自主项目','学习积累','创造表达','身体锻炼','日常事务','生活经营','身心恢复','休闲娱乐']);
+ assert.deepEqual(a.json("['备课','网站开发','阅读','画画','健身','拖地','探望家人','吃饭','打游戏'].map(n=>matchTypeName(smartMatch(n).rewardType))"),a.json('activityTypes().map(r=>r[1])'));
+ a.run("state.activityTypes=legacyBalancedActivityRows.slice(0,8).map(r=>r.slice());for(let i=0;i<32;i++)state.activityTypes.push(['customold'+i,'旧类型'+i,1,1]);delete state.activityTypeModel;delete state.activityDefaultIds;state.matchRules=legacyMatchDefaults();state.matchFallback=oldFallbackMatchDefault();");
+ const old=a.json('state'),b=app(old);
+ assert.equal(b.run('activityTypes().length'),42);
+ assert.equal(b.run("state.activityTypes.filter(t=>t[0].startsWith('customold')).length"),32);
+ assert.equal(b.run("saveActivityType('','测试新增',1,1)"),false);
+ const c=app(b.json('state'));assert.deepEqual(c.json('state.activityTypes'),b.json('state.activityTypes'));
+});
+test('nine-type migration does not steal keyword matches from customized rules when adding default keywords',()=>{
+ const a=app(null,true);
+ a.run("state.activityTypes=legacyBalancedActivityRows.slice(0,8).map(r=>r.slice());state.activityTypes.push(['customcommute','交通出行',1,1]);delete state.activityTypeModel;delete state.activityDefaultIds;state.matchRules=legacyMatchDefaults();state.matchRules.push({id:'customcommute',keywords:'通勤,探望',cat:2,rewardType:'customcommute',level:-1,minutes:20,enabled:true});state.matchFallback=oldFallbackMatchDefault();");
+ const b=app(a.json('state'));
+ assert.equal(b.run("smartMatch('通勤').rewardType"),'customcommute');
+ assert.equal(b.run("smartMatch('探望父母').rewardType"),'customcommute');
+ assert.equal(b.run("smartMatch('陪伴家人').rewardType"),b.run("state.activityDefaultIds.customliving"));
+ assert.equal(b.run("smartMatch('拖地').rewardType"),'life');
 });
