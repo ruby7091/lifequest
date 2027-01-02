@@ -4,18 +4,53 @@ const legacyRewardTypes=[
  ['hard','高强度工作',1.5,1],['work','普通工作',1,1],['study','主动学习',1.2,1.2],['life','日常事务',.8,.5],['sport','身体锻炼',1,1],['rest','休息恢复',.5,.3],['fun','娱乐活动',.2,.2],['explore','探索',1,1]
 ];
 const balancedRewardDefaults=()=>({globalCoins:.5,globalXp:.5,coins:[1.5,1.3,.8,1.3,1.3,.8,1],xp:[.8,1.6,1.2,1.6,1.6,1.2,1.4]});
-const balancedActivityRows=[['hard','职责工作',1.5,.8],['work','自主工作',1.2,1.2],['study','日常学习',1,1.2],['life','日常事务',.8,.5],['sport','身体锻炼',1.2,1.4],['rest','身心恢复',.5,.8],['fun','休闲娱乐',.3,.1],['explore','自由探索',1,1.3],['deep','深度学习',1.2,1.5],['accumulate','长期积累',1,1.5],['social','社交互动',1,1.2],['design','创意设计',1.2,1.5],['interest','兴趣体验',1,1.2],['reflect','自我反思',.8,1.2],['create','创造表达',1.2,1.5]];
-const defaultRewardTypes=balancedActivityRows.slice(0,8);
+// Stable IDs for the existing seven core types; creation/living may adopt an existing custom ID.
+const legacyBalancedActivityRows=[['hard','职责工作',1.5,.8],['work','自主工作',1.2,1.2],['study','日常学习',1,1.2],['life','日常事务',.8,.5],['sport','身体锻炼',1.2,1.4],['rest','身心恢复',.5,.8],['fun','休闲娱乐',.3,.1],['explore','自由探索',1,1.3],['deep','深度学习',1.2,1.5],['accumulate','长期积累',1,1.5],['social','社交互动',1,1.2],['design','创意设计',1.2,1.5],['interest','兴趣体验',1,1.2],['reflect','自我反思',.8,1.2],['create','创造表达',1.2,1.5]];
+const defaultRewardTypes=[['hard','职责工作',1.5,.8],['work','自主项目',1.2,1.2],['study','学习积累',1,1.2],['customcreate','创造表达',1.2,1.5],['sport','身体锻炼',1.2,1.4],['life','日常事务',.8,.5],['customliving','生活经营',1.2,1],['rest','身心恢复',.5,.8],['fun','休闲娱乐',.3,.1]];
+const balancedActivityRows=defaultRewardTypes;
 const rewardDefaults=balancedRewardDefaults;
 function rewardMultiplier(v,fallback=1){return typeof v==='number'&&Number.isFinite(v)?Math.round(Math.min(3,Math.max(0,v))*10)/10:fallback}
 function typeNameKey(v){return String(v).trim().normalize('NFKC').toLowerCase()}
-function normalizeActivityTypes(input){let raw=Array.isArray(input)?input:[],out=[],ids=new Set(),names=new Set();for(const base of defaultRewardTypes){let r=raw.find(x=>Array.isArray(x)&&x[0]===base[0]),n=typeof r?.[1]==='string'?r[1].trim().slice(0,30):base[1];if(!n||names.has(typeNameKey(n)))n=base[1];if(names.has(typeNameKey(n)))n=base[1]+'（'+base[0]+'）';out.push([base[0],n,rewardMultiplier(r?.[2],base[2]),rewardMultiplier(r?.[3],base[3])]);ids.add(base[0]);names.add(typeNameKey(n))}for(const r of raw){if(out.length>=40)break;if(!Array.isArray(r)||typeof r[0]!=='string'||!/^custom[a-z0-9]+$/.test(r[0])||ids.has(r[0])||typeof r[1]!=='string')continue;let n=r[1].trim().slice(0,30);if(!n||names.has(typeNameKey(n)))continue;out.push([r[0],n,rewardMultiplier(r[2]),rewardMultiplier(r[3])]);ids.add(r[0]);names.add(typeNameKey(n))}return out}
-function activityTypes(){return state.activityTypes||defaultRewardTypes}
-function rewardMigrate(s){s.activityTypes=normalizeActivityTypes(s.activityTypes);let d=rewardDefaults(),r=s.rewardSettings||{};s.rewardSettings={globalCoins:rewardMultiplier(r.globalCoins,d.globalCoins),globalXp:rewardMultiplier(r.globalXp,d.globalXp),coins:d.coins.map((v,i)=>rewardMultiplier(r.coins?.[i],v)),xp:d.xp.map((v,i)=>rewardMultiplier(r.xp?.[i],v))};for(const t of s.tasks){if(t.rewardMode!=='auto')t.rewardMode='manual';if(!s.activityTypes.some(x=>x[0]===t.rewardType))delete t.rewardType}return s}
-function inferLegacyRewardType(t){let name=String(t.name||''),cat=t.cat;if(cat===0)return /上课|授课|补课|讲课|试讲|teaching|teach class/i.test(name)||t.energyLevel===-3?'hard':'work';if(cat===1)return recommendedTypeId('create','explore');if(cat===4)return 'study';if(cat===3)return recommendedTypeId('interest','explore');if(cat===2)return /午休|小睡|睡觉|睡眠|休息|冥想|nap|sleep|rest/i.test(name)||t.energyLevel>0?'rest':'sport';if(cat===5)return recommendedTypeId('reflect','rest');return 'explore'}
-function recommendedTypeId(key,fallback){const name=balancedActivityRows.find(x=>x[0]===key)?.[1];return activityTypes().find(x=>x[1]===name&&!defaultRewardTypes.some(d=>d[0]===x[0]))?.[0]||fallback}
+function activityDefaultRows(s=state){return defaultRewardTypes.map(r=>[s.activityDefaultIds?.[r[0]]||r[0],...r.slice(1)])}
+function activityTypeIdValid(id){return typeof id==='string'&&(/^(hard|work|study|life|sport|rest|fun|explore)$/.test(id)||/^custom[a-z0-9]+$/.test(id))}
+function activitySchemePrepare(s){
+ const raw=Array.isArray(s.activityTypes)?s.activityTypes.filter(r=>Array.isArray(r)&&activityTypeIdValid(r[0])&&typeof r[1]==='string'):[],used=new Set(raw.map(r=>r[0])),chosen=new Set(),ids={};
+ for(const base of defaultRewardTypes.filter(r=>r[0]==='customcreate'||r[0]==='customliving')){
+  let id=s.activityDefaultIds?.[base[0]];
+  if(!/^custom[a-z0-9]+$/.test(id||'')||chosen.has(id)||!used.has(id))id=raw.find(r=>/^custom[a-z0-9]+$/.test(r[0])&&!chosen.has(r[0])&&typeNameKey(r[1])===typeNameKey(base[1]))?.[0];
+  if(!id){id=base[0];let n=1;while(used.has(id)||chosen.has(id))id=base[0]+(++n)}
+  ids[base[0]]=id;chosen.add(id);used.add(id);
+ }
+ s.activityDefaultIds=ids;
+ if(s.activityTypeModel!==2){
+  const arr=v=>Array.isArray(v)?v:[];
+  const oldExplore=[...s.tasks,...s.log,...arr(s.matchRules),...arr(s.matchMemory),...arr(s.calendar?.rules),...arr(s.reminderRules?.rules),...arr(s.journeys).flatMap(p=>arr(p.records)),s.matchFallback,s.reminderRules?.fallback].some(r=>r&&(r.rewardType==='explore'||r.activityType==='explore'));
+  if(oldExplore&&!raw.some(r=>r[0]==='explore'))raw.push(legacyBalancedActivityRows[7].slice());
+  // Rename only stock names, without changing IDs or a user's own coefficients.
+  const oldNames={hard:['高强度工作'],work:['普通工作','自主工作'],study:['主动学习','日常学习'],rest:['休息恢复'],fun:['娱乐活动']};
+  s.activityTypes=raw.map(r=>{const base=defaultRewardTypes.find(x=>x[0]===r[0]);return base&&oldNames[r[0]]?.includes(r[1])&&!raw.some(x=>x[0]!==r[0]&&typeNameKey(x[1])===typeNameKey(base[1]))?[r[0],base[1],r[2],r[3]]:r.slice()});
+ }
+}
+function normalizeActivityTypes(input,defaults=defaultRewardTypes){
+ const raw=Array.isArray(input)?input:[],out=[],ids=new Set(),names=new Set();
+ for(const base of defaults){
+  const r=raw.find(x=>Array.isArray(x)&&x[0]===base[0]);
+  let n=typeof r?.[1]==='string'?r[1].trim().slice(0,30):base[1];
+  if(!n||names.has(typeNameKey(n)))n=base[1];
+  // Never take the name of an unrelated existing type merely to introduce a default.
+  if(names.has(typeNameKey(n))||!r&&raw.some(x=>x[0]!==base[0]&&typeof x[1]==='string'&&typeNameKey(x[1])===typeNameKey(n)))n=base[1]+'（默认）';
+  let seq=1;while(names.has(typeNameKey(n)))n=base[1]+'（默认'+(++seq)+'）';
+  out.push([base[0],n,rewardMultiplier(r?.[2],base[2]),rewardMultiplier(r?.[3],base[3])]);ids.add(base[0]);names.add(typeNameKey(n));
+ }
+ // Existing valid rows are retained, including retired explore. Migration may exceed the 40 new-type limit.
+ for(const r of raw){if(!Array.isArray(r)||!activityTypeIdValid(r[0])||ids.has(r[0])||typeof r[1]!=='string')continue;let n=r[1].trim().slice(0,30);if(!n)continue;const label=n;let seq=1;while(names.has(typeNameKey(n)))n=label.slice(0,24)+'（'+(++seq)+'）';out.push([r[0],n,rewardMultiplier(r[2]),rewardMultiplier(r[3])]);ids.add(r[0]);names.add(typeNameKey(n))}
+ return out;
+}
+function activityTypes(){return state.activityTypes||activityDefaultRows()}
+function rewardMigrate(s){activitySchemePrepare(s);s.activityTypes=normalizeActivityTypes(s.activityTypes,activityDefaultRows(s));let d=rewardDefaults(),r=s.rewardSettings||{};s.rewardSettings={globalCoins:rewardMultiplier(r.globalCoins,d.globalCoins),globalXp:rewardMultiplier(r.globalXp,d.globalXp),coins:d.coins.map((v,i)=>rewardMultiplier(r.coins?.[i],v)),xp:d.xp.map((v,i)=>rewardMultiplier(r.xp?.[i],v))};for(const t of s.tasks){if(t.rewardMode!=='auto')t.rewardMode='manual';if(!s.activityTypes.some(x=>x[0]===t.rewardType))delete t.rewardType}return s}
+function inferLegacyRewardType(t){let name=String(t.name||''),cat=t.cat;if(cat===0)return /上课|授课|补课|讲课|试讲|备课|出题|批改|teaching|teach class/i.test(name)||t.energyLevel===-3?'hard':'work';if(cat===1)return state.activityDefaultIds.customcreate;if(cat===4)return 'study';if(cat===3)return state.activityDefaultIds.customcreate;if(cat===2)return /午休|小睡|睡觉|睡眠|休息|冥想|nap|sleep|rest/i.test(name)||t.energyLevel>0?'rest':'sport';if(cat===5)return 'rest';return 'work'}
 function inferRewardType(t){return keywordMatch(t.name)?.rewardType||inferLegacyRewardType(t)}
-function rewardType(t){return activityTypes().find(x=>x[0]===t.rewardType)||activityTypes().find(x=>x[0]===inferRewardType(t))||defaultRewardTypes[7]}
+function rewardType(t){return activityTypes().find(x=>x[0]===t.rewardType)||activityTypes().find(x=>x[0]===inferRewardType(t))||activityTypes().find(x=>x[0]==='work')||defaultRewardTypes[1]}
 function rewardAmount(t,minutes=t.minutes){if(t.rewardMode!=='auto')return {coins:Math.max(0,Math.min(100000,Math.round(Number(t.coins)||0))),xp:Math.max(0,Math.min(100000,Math.round(Number(t.xp)||0)))};let r=state.rewardSettings,k=rewardType(t),m=Math.max(0,Math.min(1440,Number(minutes)||0)),i=Number.isInteger(t.cat)&&t.cat>=0&&t.cat<7?t.cat:6;return {coins:Math.round(m*k[2]*r.globalCoins*r.coins[i]),xp:Math.round(m*k[3]*r.globalXp*r.xp[i])}}
 function taskReward(t,minutes=t.minutes){let r=rewardAmount(t,minutes);let credited=state.log.filter(l=>l.type==='focus'&&l.taskId===t.id&&t.id&&(!recurring(t)||l.date===date()));return {coins:Math.max(0,r.coins-credited.reduce((a,l)=>a+(l.coins||0),0)),xp:Math.max(0,r.xp-credited.reduce((a,l)=>a+(l.xp||0),0))}}
 function displayTaskReward(t){return done(t)?state.log.find(l=>l.type==='task'&&l.taskId===t.id&&l.date===t.done)||rewardAmount(t):taskReward(t)}
@@ -120,11 +155,11 @@ function activityTypeSelectGroup(button){const items=Array.from(button.closest('
 function activityTypeNameValid(name,id){return typeof name==='string'&&name.trim().length>0&&name.trim().length<=30&&!activityTypes().some(x=>x[0]!==id&&typeNameKey(x[1])===typeNameKey(name))}
 function activityTypeFactorValid(n){return Number.isFinite(n)&&n>=0&&n<=3}
 function saveActivityType(id,name,c,x){if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(c)||!activityTypeFactorValid(x))return false;let list=activityTypes().map(t=>t.slice()),i=list.findIndex(t=>t[0]===id);if(id&&i<0)return false;if(!id&&list.length>=40)return false;const before=JSON.stringify(state);let row=[id||'custom'+uid(),name.trim(),rewardMultiplier(c),rewardMultiplier(x)];if(i>=0)list[i]=row;else list.push(row);state.activityTypes=list;return saveStateOrRollback(before)}
-function restoreActivityType(id){let d=defaultRewardTypes.find(x=>x[0]===id);if(!d||!activityTypeNameValid(d[1],id))return false;return saveActivityType(id,d[1],d[2],d[3])}
-function deleteActivityType(id){let list=activityTypes();if(defaultRewardTypes.some(x=>x[0]===id)||!list.some(x=>x[0]===id)||activityTypeUsed(id)||matchRuleUsed(id))return false;const before=JSON.stringify(state);state.activityTypes=list.filter(x=>x[0]!==id);return saveStateOrRollback(before)}
-function activityTypesForm(){let list=activityTypes();modal('活动类型管理','<p>基础系数与全局、七元素倍率相乘。修改只影响以后自动结算，固定奖励和已完成记录不变。</p><div class="card">'+list.map(x=>'<div class="statline"><div class="grow"><strong>'+esc(x[1])+'</strong><br><small>金币 ×'+x[2].toFixed(1)+' · XP ×'+x[3].toFixed(1)+(defaultRewardTypes.some(d=>d[0]===x[0])?' · 内置':' · 自定义')+'</small></div><button class="ghost" onclick="activityTypeEdit(\''+x[0]+'\')">编辑 ›</button></div>').join('')+'</div><button class="primary full" '+(list.length>=40?'disabled':'')+' onclick="activityTypeEdit()">＋ 新增活动类型</button><button class="ghost full" onclick="balancedRewardPresetForm()">应用推荐活动与倍率 ›</button><p class="muted">内置类型用于智能匹配，名称和系数可修改。自定义类型在任务高级设置中手动选择。最多40种（含8种内置类型）。</p>')}
+function restoreActivityType(id){let d=activityDefaultRows().find(x=>x[0]===id);if(!d||!activityTypeNameValid(d[1],id))return false;return saveActivityType(id,d[1],d[2],d[3])}
+function deleteActivityType(id){let list=activityTypes();if(activityDefaultRows().some(x=>x[0]===id)||!list.some(x=>x[0]===id)||activityTypeUsed(id)||matchRuleUsed(id))return false;const before=JSON.stringify(state);state.activityTypes=list.filter(x=>x[0]!==id);return saveStateOrRollback(before)}
+function activityTypesForm(){let list=activityTypes();modal('活动类型管理','<p>基础系数与全局、七元素倍率相乘。修改只影响以后自动结算，固定奖励和已完成记录不变。</p><div class="card">'+list.map(x=>'<div class="statline"><div class="grow"><strong>'+esc(x[1])+'</strong><br><small>金币 ×'+x[2].toFixed(1)+' · XP ×'+x[3].toFixed(1)+(activityDefaultRows().some(d=>d[0]===x[0])?' · 默认':(x[0]==='explore'||legacyBalancedActivityRows.slice(8).some(r=>r[1]===x[1])?' · 旧分类':' · 自定义'))+'</small></div><button class="ghost" onclick="activityTypeEdit(\''+x[0]+'\')">编辑 ›</button></div>').join('')+'</div><button class="primary full" '+(list.length>=40?'disabled':'')+' onclick="activityTypeEdit()">＋ 新增活动类型</button><button class="ghost full" onclick="balancedRewardPresetForm()">应用推荐活动与倍率 ›</button><p class="muted">九种默认类型可编辑；旧类型与自定义类型清空引用后可删除。总数达到40种时不可新增。</p>')}
 function activityFactorField(key,label,v){return '<label class="reward-slider"><span>'+label+' <strong id="activity-'+key+'-value">×'+v.toFixed(1)+'</strong></span><input type="range" name="'+key+'" min="0" max="3" step="0.1" value="'+v+'" oninput="el(\'activity-'+key+'-value\').textContent=\'×\'+Number(this.value).toFixed(1)"><span class="range-marks"><small>0</small><small>1.0</small><small>2.0</small><small>3.0</small></span></label>'}
-function activityTypeEdit(id=''){let t=id?activityTypes().find(x=>x[0]===id):['','',1,1];if(!t)return;let built=defaultRewardTypes.some(x=>x[0]===id);modal(id?'编辑活动类型':'新增活动类型','<form id="activityform">'+(id?activityTypeReferenceMarkup(id):'')+field('名称','name',t[1],'text','maxlength="30"')+activityFactorField('coins','金币基础系数',t[2])+activityFactorField('xp','经验基础系数',t[3])+'<button class="primary full" type="submit">保存</button></form>'+(built?'<button class="ghost full" onclick="resetActivityTypeUI(\''+id+'\')">恢复此类型默认设置</button>':id?'<button class="danger full" style="margin-top:10px" onclick="deleteActivityTypeUI(\''+id+'\')">删除此类型</button>':'')+'<button class="ghost full" onclick="activityTypesForm()">返回活动类型管理</button>');el('activityform').onsubmit=e=>{e.preventDefault();let f=e.target.elements,name=f.name.value,coins=Number(f.coins.value),xp=Number(f.xp.value);if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(coins)||!activityTypeFactorValid(xp)){toast('名称不能为空或重复，系数须为0–3。');return}if(id&&(name.trim()!==t[1]||rewardMultiplier(coins)!==t[2]||rewardMultiplier(xp)!==t[3])&&!activityTypeChangeConfirm(id))return;if(!saveActivityType(id,name,coins,xp)){if(!storageIssue)toast('活动类型未保存。');return}render();activityTypesForm();toast('活动类型已保存')}}
+function activityTypeEdit(id=''){let t=id?activityTypes().find(x=>x[0]===id):['','',1,1];if(!t)return;let built=activityDefaultRows().some(x=>x[0]===id);modal(id?'编辑活动类型':'新增活动类型','<form id="activityform">'+(id?activityTypeReferenceMarkup(id):'')+field('名称','name',t[1],'text','maxlength="30"')+activityFactorField('coins','金币基础系数',t[2])+activityFactorField('xp','经验基础系数',t[3])+'<button class="primary full" type="submit">保存</button></form>'+(built?'<button class="ghost full" onclick="resetActivityTypeUI(\''+id+'\')">恢复此类型默认设置</button>':id?'<button class="danger full" style="margin-top:10px" onclick="deleteActivityTypeUI(\''+id+'\')">删除此类型</button>':'')+'<button class="ghost full" onclick="activityTypesForm()">返回活动类型管理</button>');el('activityform').onsubmit=e=>{e.preventDefault();let f=e.target.elements,name=f.name.value,coins=Number(f.coins.value),xp=Number(f.xp.value);if(!activityTypeNameValid(name,id)||!activityTypeFactorValid(coins)||!activityTypeFactorValid(xp)){toast('名称不能为空或重复，系数须为0–3。');return}if(id&&(name.trim()!==t[1]||rewardMultiplier(coins)!==t[2]||rewardMultiplier(xp)!==t[3])&&!activityTypeChangeConfirm(id))return;if(!saveActivityType(id,name,coins,xp)){if(!storageIssue)toast('活动类型未保存。');return}render();activityTypesForm();toast('活动类型已保存')}}
 function resetActivityTypeUI(id){if(!confirm('恢复该活动类型原来的名称与基础系数？\n'+activityTypeReferenceSummary(activityTypeReferences(id))+'。\n历史奖励不变。'))return;if(!restoreActivityType(id)){toast('默认名称已被使用，请先修改重名类型。');return}render();activityTypesForm();toast('已恢复默认')}
 function deleteActivityTypeUI(id){const r=activityTypeReferences(id);if(Object.values(r).some(Boolean)){toast('暂不能删除：'+activityTypeReferenceSummary(r)+'。请先处理引用。');if(activityTypeReferenceRows(id).length)activityTypeReassignForm(id);return}if(!confirm('暂无引用。删除此自定义活动类型？历史奖励不会改变。'))return;if(!deleteActivityType(id)){toast('无法删除此类型。');return}render();activityTypesForm();toast('已删除')}
 
@@ -136,25 +171,16 @@ let editEnergyBasis=null,editEnergyKeep=false;
 
 /* Explicit detailed reward policy; reuse IDs and preserve unrelated custom types. */
 function balancedRewardPresetData(){
- const types=activityTypes().map(x=>x.slice()),ids={},affected=[];
- for(const [key,name,coins,xp] of balancedActivityRows){
-  const base=defaultRewardTypes.find(x=>x[0]===key);
-  let label=name;
-  if(!base){let n=1;while(types.some(x=>defaultRewardTypes.some(d=>d[0]===x[0])&&typeNameKey(x[1])===typeNameKey(label)))label=name+'（推荐'+(n++===1?'':n-1)+'）'}
-  let row=base?types.find(x=>x[0]===key):types.find(x=>typeNameKey(x[1])===typeNameKey(label)&&!defaultRewardTypes.some(d=>d[0]===x[0]));
-  if(!row){if(types.length>=40)return null;let id='custom'+key,n=1;while(types.some(x=>x[0]===id))id='custom'+key+(n++);row=[id,label,coins,xp];types.push(row)}
-  if(base&&[base[1],legacyRewardTypes.find(x=>x[0]===key)?.[1]].some(n=>n&&typeNameKey(row[1])===typeNameKey(n))&&!types.some(x=>x!==row&&typeNameKey(x[1])===typeNameKey(name)))row[1]=name;
-  row[2]=coins;row[3]=xp;ids[key]=row[0];affected.push(row);
+ const defaults=activityDefaultRows(),types=activityTypes().map(r=>r.slice()),affected=[],ids={};
+ for(const [id,name,coins,xp] of defaults){
+  const row=types.find(r=>r[0]===id);if(!row)return null;
+  row[2]=coins;row[3]=xp;affected.push(row);ids[id]=id;
  }
- const old=matchDefaults(),target={deep:ids.deep,read:ids.accumulate,reflect:ids.reflect,interest:ids.interest};
- const rules=state.matchRules.map(r=>correctLearningRule(r,types)).map(r=>{let original=old.find(x=>x.id===r.id);return target[r.id]&&original&&['keywords','cat','rewardType','level','minutes','enabled'].every(k=>r[k]===original[k])?{...r,rewardType:target[r.id]}:{...r}});
- const extra=[{id:'social',keywords:'社交,朋友聚会,同学聚会,聚餐,拜访朋友,和朋友聊天',cat:3,rewardType:ids.social,level:0,minutes:60,enabled:true},{id:'design',keywords:'设计,七境开发,UI设计,创作,界面优化',cat:3,rewardType:ids.design,level:-2,minutes:45,enabled:true},{id:'create',keywords:'原创写作,英文创作,写文章,绘画创作,个人作品,创作文章,创造表达',cat:1,rewardType:ids.create,level:-2,minutes:45,enabled:true}];
- for(const r of extra){if(rules.length>=60)break;const existing=rules.some(x=>x.id===r.id||x.rewardType===r.rewardType||matchKeywords(x.keywords).some(k=>matchKeywords(r.keywords).includes(k)));if(!existing)rules.push(r)}
- return {settings:balancedRewardDefaults(),types,affected,rules,ids};
+ return {settings:balancedRewardDefaults(),types,affected,rules:state.matchRules.map(r=>({...r})),ids};
 }
-function applyBalancedRewardPreset(){const p=balancedRewardPresetData();if(!p)return false;state.rewardSettings=p.settings;state.activityTypes=p.types;state.matchRules=p.rules;return save()}
-function balancedRewardPresetForm(){const p=balancedRewardPresetData();if(!p){modal('推荐活动与倍率','<p>活动类型已达上限，无法补齐全部推荐类型。请先清理未使用的自定义类型。</p>');return}const s=p.settings;modal('推荐活动与倍率','<p class="muted">金币奖励付出，经验奖励成长。木、火、土优先；全局均为 ×0.5。</p><h3>七元素倍率</h3><div class="journal-card balanced-reward-table">'+state.cats.map((n,i)=>'<div><span>'+esc(n)+'</span><small>'+resourceIcon('coin')+' ×'+s.coins[i].toFixed(1)+'</small><small>XP ×'+s.xp[i].toFixed(1)+'</small></div>').join('')+'</div><h3>活动类型</h3><div class="journal-card balanced-reward-table">'+p.affected.map(x=>'<div><span>'+esc(x[1])+'</span><small>'+resourceIcon('coin')+' ×'+x[2].toFixed(1)+'</small><small>XP ×'+x[3].toFixed(1)+'</small></div>').join('')+'</div><p class="muted">应用后更新倍率、补齐活动类型，细化未修改过的相关默认匹配规则并补充社交、设计与创造表达规则；学习归土。保留现有任务、已自定义的匹配规则及其他自定义类型。历史奖励不变。</p><button class="primary full" onclick="applyBalancedRewardPresetUI()">应用推荐倍率与活动类型</button>','journal-sheet')}
-function applyBalancedRewardPresetUI(){if(!confirm('应用推荐活动类型、倍率和新增匹配建议？既有任务、历史奖励与已修改的匹配规则保留。'))return;if(!applyBalancedRewardPreset()){toast('方案未保存，请检查类型上限或重试保存。');return}closeModal();render();toast('推荐活动与倍率已应用')}
+function applyBalancedRewardPreset(){const p=balancedRewardPresetData();if(!p)return false;const before=JSON.stringify(state);state.rewardSettings=p.settings;state.activityTypes=p.types;return saveStateOrRollback(before)}
+function balancedRewardPresetForm(){const p=balancedRewardPresetData();if(!p){modal('推荐活动与倍率','<p>活动类型已达上限，无法补齐全部推荐类型。请先清理未使用的自定义类型。</p>');return}const s=p.settings;modal('推荐活动与倍率','<p class="muted">金币奖励付出，经验奖励成长。木、火、土优先；全局均为 ×0.5。</p><h3>七元素倍率</h3><div class="journal-card balanced-reward-table">'+state.cats.map((n,i)=>'<div><span>'+esc(n)+'</span><small>'+resourceIcon('coin')+' ×'+s.coins[i].toFixed(1)+'</small><small>XP ×'+s.xp[i].toFixed(1)+'</small></div>').join('')+'</div><h3>活动类型</h3><div class="journal-card balanced-reward-table">'+p.affected.map(x=>'<div><span>'+esc(x[1])+'</span><small>'+resourceIcon('coin')+' ×'+x[2].toFixed(1)+'</small><small>XP ×'+x[3].toFixed(1)+'</small></div>').join('')+'</div><p class="muted">仅更新九种默认类型与全局、七元素倍率。现有任务、自定义类型、匹配规则及历史奖励不变。</p><button class="primary full" onclick="applyBalancedRewardPresetUI()">应用推荐倍率与活动类型</button>','journal-sheet')}
+function applyBalancedRewardPresetUI(){if(!confirm('应用九类推荐倍率？既有任务、历史奖励与匹配规则保留。'))return;if(!applyBalancedRewardPreset()){toast('方案未保存，请检查类型上限或重试保存。');return}closeModal();render();toast('推荐活动与倍率已应用')}
 
 function taskClassificationSuggestion(t){
  if(!t||(!recurring(t)&&done(t))||state.timer.task===t.id&&focusLocked())return null;
