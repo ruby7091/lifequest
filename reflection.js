@@ -316,8 +316,8 @@ function reportPeriodToolbar(mode,p,action,detail='',legacy=null){
  const options=reviewPeriods.map(([value,label])=>'<option value="'+value+'" '+(value===mode?'selected':'')+'>'+label+'</option>').join('')+(selected?'<option value="'+esc(selected[0])+'" selected'+(custom?'':' disabled')+'>'+esc(selected[1])+'</option>':'')+'<option value="choose-month">选择月份…</option><option value="'+yearMode+'" '+(mode===yearMode?'selected':'')+'>今年</option><option value="choose-year">选择年份…</option>';
  return '<div class="review-period-toolbar"><label class="review-period-choice'+(custom?' custom-period':'')+'"><select aria-label="统计周期" onchange="'+esc(action)+'">'+options+'</select></label><div class="review-period-dates"><strong>'+reportDateRange(p)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div></div>';
 }
-function reportReviewDate(r,metric,tab='overview'){
- return reportPeriodToolbar(r.mode,r.p,"periodReview(this.value,'"+metric+"','"+tab+"')",r.recordDays+'/'+r.days+' 天有记录');
+function reportReviewDate(r,metric,tab='overview',focused=false){
+ return reportPeriodToolbar(r.mode,r.p,"periodReview(this.value,'"+metric+"','"+tab+"'"+(focused?',reviewNavigationElement':'')+")",r.recordDays+'/'+r.days+' 天有记录');
 }
 
 /* Effort report only: labelled ring, element disclosure and existing record drill-through. */
@@ -412,6 +412,7 @@ function reviewElementSelect(node,cat){
  if(!selected)return;
  const opening=!selected.open;
  details.forEach(d=>{d.open=d===selected&&opening});
+ if(root.dataset?.elementShortcut==='true')reviewNavigationElement=opening?cat:null;
  reviewElementSync(root);
 }
 const reviewRingStyles='<style>.review-elements .review-ring{max-width:380px;margin:8px auto 12px;overflow:visible}.review-ring-slice,.review-ring-label{cursor:pointer}.review-ring-slice:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}.review-ring-slice.selected path,.review-ring-slice.selected circle{filter:brightness(1.1)}.review-ring-label text{fill:var(--ink)}.review-ring-chip{fill:var(--metric);stroke:var(--line);stroke-width:.6}.review-ring-chip-value{fill:var(--muted);font-weight:500}.review-ring-label.selected .review-ring-chip{stroke:var(--green);stroke-width:1.2}.review-ring-leader{opacity:.65}.review-elements details[data-review-element]{border-bottom:1px solid var(--line)}.review-elements details[data-review-element]>summary{min-height:44px;cursor:pointer;list-style:none}.review-elements details[data-review-element]>summary::-webkit-details-marker{display:none}.review-elements details[data-review-element]>summary>span:after{content:"›";color:var(--muted);flex:none;margin-left:2px}.review-elements details[data-review-element][open]>summary>span:after{transform:rotate(90deg)}.review-elements details[data-review-element][open]>summary{color:var(--green)}.review-elements .review-element-empty{padding:4px 12px 10px}.review-elements .review-activity-share-track{grid-column:1/-1;height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:2px}.review-elements .review-activity-share-track i{height:100%;display:block;background:var(--element-gradient);border-radius:3px}</style>';
@@ -1279,14 +1280,23 @@ function reviewInvestmentMarkup(cat,rows,metric,back,period){
 function reviewActivityDuration(minutes){
  const h=Math.floor(minutes/60),m=minutes-h*60;return h?h+'h'+(m?' '+jf(m)+'m':''):jf(m)+'m';
 }
-let reviewNavigationMode='week';
-function periodReview(mode='week',metric='minutes',tab='overview'){
- if(mode==='choose-month'||mode==='choose-year'){const old=reviewNavigationMode;return reportPeriodPicker(mode.slice(7),old,next=>periodReview(next,metric,tab),()=>periodReview(old,metric,tab))}
+let reviewNavigationMode='week',reviewNavigationElement=null;
+// Growth attributes are shortcuts to the existing effort report, not a new report.
+function reviewFromAttribute(cat){
+ if(!Number.isInteger(cat)||cat<0||cat>6)return false;
+ periodReview(reviewNavigationMode,'xp','effort',cat);
+ el('modal').querySelector?.('details[data-review-element="'+cat+'"]>summary')?.scrollIntoView?.({block:'nearest'});
+ return true;
+}
+function periodReview(mode='week',metric='minutes',tab='overview',focusElement=null){
+ if(!Number.isInteger(focusElement)||focusElement<0||focusElement>7)focusElement=null;
+ const focused=focusElement!==null,arg=focused?',reviewNavigationElement':'';
+ if(mode==='choose-month'||mode==='choose-year'){const old=reviewNavigationMode;return reportPeriodPicker(mode.slice(7),old,next=>periodReview(next,metric,tab,focusElement),()=>periodReview(old,metric,tab,focusElement))}
  if(!['overview','effort','rhythm','review'].includes(tab))tab='overview';
  if(!reflectMetrics.some(x=>x[0]===metric))metric='minutes';
  const r=reviewData(mode,date(),false),p=r.p,c=r.current,prev=r.prior,total=c.values.reduce((s,v)=>s+v[metric],0),validCompare=r.days===r.previousDays&&(prev.totalMinutes>0||prev.totalTasks>0||prev.totalXP>0),compare=(a,b,u)=>validCompare?'<small class="report-delta">'+reviewDelta(a,b,u)+'</small>':'';
- reviewNavigationMode=r.mode;
- const go=t=>"periodReview('"+r.mode+"','"+metric+"','"+t+"')";
+ reviewNavigationMode=r.mode;reviewNavigationElement=focusElement;
+ const go=t=>"periodReview('"+r.mode+"','"+metric+"','"+t+"'"+arg+")";
  let body='';
  if(tab==='overview'){
  const summary='<div class="reflect-summary review-overview review-main-summary report-top-summary"><div><small>已记录投入</small><strong>'+jf(c.totalMinutes/60)+' h</strong>'+compare(c.totalMinutes/60,prev.totalMinutes/60,' h')+'</div><div><small>完成任务</small><strong>'+c.totalTasks+' 项</strong>'+compare(c.totalTasks,prev.totalTasks,' 项')+'</div><div><small>专注时长</small><strong>'+jf(r.focusMinutes/60)+' h</strong>'+compare(r.focusMinutes/60,r.priorFocusMinutes/60,' h')+'</div></div>';
@@ -1301,14 +1311,14 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  }else if(tab==='effort'){
  const elementActivities=Array.from({length:8},()=>[]);
  if(elementActivities)for(const row of recordTraceInvestmentRows(p.from,p.to,metric,r.activityRows))elementActivities[row.cat].push(row);
- const back=()=>periodReview(r.mode,metric,'effort');
- const visible=c.values.filter(v=>v[metric]>0||validCompare&&prev.values[v.cat][metric]>0||metric==='minutes'&&elementActivities?.[v.cat]?.length>0),zeros=c.values.filter(v=>v.cat<7&&!visible.includes(v)),unit=metric==='minutes'?' h':metric==='xp'?' XP':' 项';
+ const back=()=>periodReview(r.mode,metric,'effort',focused?reviewNavigationElement:null);
+ const visible=c.values.filter(v=>v.cat===focusElement||v[metric]>0||validCompare&&prev.values[v.cat][metric]>0||metric==='minutes'&&elementActivities?.[v.cat]?.length>0),zeros=c.values.filter(v=>v.cat<7&&!visible.includes(v)),unit=metric==='minutes'?' h':metric==='xp'?' XP':' 项';
  const elementRows=visible.map(v=>{
   const summary='<span><i data-element="'+v.cat+'"></i>'+esc(reflectName(v.cat))+'</span><strong>'+reflectMetricValue(v[metric],metric)+'</strong><small>'+(total?reviewRingShare(v[metric]/total*100):'—')+'</small>'+(validCompare?'<small>'+reviewDelta(metric==='minutes'?v[metric]/60:v[metric],metric==='minutes'?prev.values[v.cat][metric]/60:prev.values[v.cat][metric],unit)+'</small>':'');
   const detail=reviewInvestmentMarkup(v.cat,elementActivities[v.cat],metric,back,p)||'<p class="muted review-element-empty">本期暂无该元素的活动记录。</p>';
-  return '<details data-review-element="'+v.cat+'" data-trace-detail="effort-element-'+v.cat+'" data-review-name="'+esc(reflectName(v.cat))+'" data-review-value="'+esc(reflectMetricValue(v[metric],metric))+'" data-review-share="'+esc(total?reviewRingShare(v[metric]/total*100):'—')+'"><summary class="review-element-line" onclick="event.preventDefault();reviewElementSelect(this,'+v.cat+')">'+summary+'</summary>'+detail+'</details>';
+  return '<details data-review-element="'+v.cat+'" data-trace-detail="effort-element-'+v.cat+'" data-review-name="'+esc(reflectName(v.cat))+'" data-review-value="'+esc(reflectMetricValue(v[metric],metric))+'" data-review-share="'+esc(total?reviewRingShare(v[metric]/total*100):'—')+'"'+(v.cat===focusElement?' open':'')+'><summary class="review-element-line" onclick="event.preventDefault();reviewElementSelect(this,'+v.cat+')">'+summary+'</summary>'+detail+'</details>';
  }).join('');
- const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort')",'report-metrics')+reviewRingStyles+elementDonut(c.values,metric,({minutes:'已记录投入',xp:'获得经验',tasks:'完成任务'})[metric],reflectMetricValue(total,metric),'review-element',true)+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
+ const bars='<div class="journal-card review-elements '+(validCompare?'has-comparison':'no-comparison')+'"'+(focused?' data-element-shortcut="true"':'')+'><h3>七境投入</h3>'+reportSegments(reflectMetrics,metric,v=>"periodReview('"+r.mode+"','"+v+"','effort'"+arg+")",'report-metrics')+reviewRingStyles+elementDonut(c.values,metric,({minutes:'已记录投入',xp:'获得经验',tasks:'完成任务'})[metric],reflectMetricValue(total,metric),'review-element',true)+(total?'':'<p class="muted">暂无该指标记录。</p>')+(validCompare?'<div class="review-element-column-labels"><span>元素</span><span>本期</span><span>占比</span><span>较同期</span></div>':'')+elementRows+((metric==='minutes'&&zeros.length)?'<div class="element-zero-list"><small>暂无'+(metric==='minutes'?'投入':metric==='xp'?'经验':'任务')+'记录的元素</small><div>'+zeros.map(v=>'<span>'+esc(reflectName(v.cat))+'</span>').join('')+'</div></div>':'')+'<small>'+(elementActivities&&total?({minutes:'活动占比按所属元素内的已记录时长计算。',xp:'活动占比按所属元素内获得的经验计算。',tasks:'活动占比按所属元素内已完成的任务数计算。'})[metric]:'占比仅基于已记录数据，不代表全天或生活平衡。')+'</small></div>';
  const daily='<button type="button" class="ghost review-tab-entry" onclick="recordTraceInvoke('+recordTraceRegister(()=>reviewDailyReport(r.mode,metric),back,'返回投入')+')"><strong>每日趋势与逐日记录</strong><small>'+r.recordDays+' 天有记录</small><span aria-hidden="true">›</span></button>';
  body=bars+(metric==='minutes'?vitalityMarkup(p,r.mode,r.activityRows):'')+daily;
  }else if(tab==='rhythm'){
@@ -1317,7 +1327,8 @@ function periodReview(mode='week',metric='minutes',tab='overview'){
  body=(reviewPeriodKind(r.mode)==='year'?'<p class="muted">年度统计为只读，复盘仍按周、月保存。</p>':deepReviewPanel(r)+deepReviewMonthlyMarkup(r))+'<button class="ghost full" onclick="deepReviewArchive()">查看复盘档案 ›</button>';
  }
  const notes='<details class="journal-card atlas-calibration"><summary><strong>数据来源与统计口径</strong></summary><p class="muted">时长为已记录投入，不等于全天时间；任务与关联专注、旅程与专注按现有规则去重，有起止时间的能量事件计入投入，未归属七境的事件单列；行为联动不重复计时。同名同元素且能唯一匹配的重叠时段合并，不能唯一匹配时保留，不同活动各自计入投入，合计可能包含重叠时间；标记为仅补充能量反馈的事件不重复累计投入、旅程或行为。'+(c.missing?'本期 '+c.missing+' 条活动没有正时长。':'')+' 能量仅依据已保存流水与预算，不填补缺失日期。报告不改变任何奖励、任务或历史记录。</p></details>';
- modal('旅程复盘',reportReviewDate(r,metric,tab)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+body+ (tab==='review'?'':notes),'review-report-sheet');
+ modal('旅程复盘',reportReviewDate(r,metric,tab,focused)+reportSegments([['overview','总览'],['effort','投入'],['rhythm','节律'],['review','复盘']],tab,go,'review-main-tabs')+body+ (tab==='review'?'':notes),'review-report-sheet');
+ if(tab==='effort'&&focused)reviewElementSync(el('modal').querySelector?.('.review-elements'));
  if(tab==='review'&&reviewPeriodKind(r.mode)!=='year')deepReviewBind();if(tab==='effort'&&metric==='minutes')vitalityBind(r.mode,metric);
 }
 

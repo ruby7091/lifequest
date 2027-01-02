@@ -8166,3 +8166,33 @@ test('current year is a direct shared report shortcut without duplicate selected
  for(const tab of ['activity','rhythm','season']){a.run("energyTabOpen('"+tab+"')");assert.match(html(),/year:\d{4}" selected>今年/)}
  assert.doesNotMatch(html(),/id="report-period-picker"/);
 });
+
+test('seven character attributes open existing experience report focused on the selected element and preserve source data',()=>{
+ const a=app(),html=()=>a.run("el('modal').innerHTML");
+ a.run("var d=date(),y=String(Number(d.slice(0,4))-1);state.log=[{id:'goldtask',type:'task',text:'授课',date:d,cat:0,minutes:180,coins:5,xp:10,energy:-3},{id:'woodtask',type:'task',text:'绘画',date:d,cat:1,minutes:30,coins:2,xp:4,energy:0}];state.attr=[2098,188,247,932,461,274,87];state.journeys=[];state.behaviors=[];state.rhythm.days={};var before=JSON.stringify(state)");
+ const view=a.run("profileView('growth')");
+ assert.equal((view.match(/onclick="reviewFromAttribute\([0-6]\)"/g)||[]).length,7);
+ assert.match(view,/<button type="button" class="attr" data-element="0"[^>]*aria-label="查看 [^"]+ 经验明细"/);
+ assert.equal(a.run('reviewFromAttribute(0)'),true);
+ assert.match(html(),/旅程复盘/);assert.match(html(),/data-element-shortcut="true"/);
+ assert.match(html(),/<details data-review-element="0"[^>]*data-review-value="10 XP"[^>]* open>/);
+ assert.doesNotMatch(html(),/<details data-review-element="1"[^>]* open>/);
+ assert.match(html(),/periodReview\(this.value,[^"]*reviewNavigationElement\)/);
+ assert.match(html(),/授课/);
+ assert.equal(a.run("reviewNavigationElement"),0);
+ const gold=html().split('<details data-review-element="0"')[1].split('<details data-review-element="1"')[0];
+ const original=gold.match(/onclick="recordTraceInvoke\((\d+)\)">查看原记录/);assert.ok(original);
+ a.run('recordTraceInvoke('+original[1]+')');assert.match(html(),/任务详情/);a.run('closeModal()');
+ assert.match(html(),/<details data-review-element="0"[^>]* open>/);
+ a.run("periodReview('year:'+y,'xp','effort',reviewNavigationElement)");
+ assert.match(html(),/<details data-review-element="0"[^>]*data-review-value="0 XP"[^>]* open>/);
+ assert.match(html(),/本期暂无该元素的活动记录/);
+ a.run("periodReview('choose-month','xp','effort',reviewNavigationElement);el('report-period-picker').elements={year:{value:y},month:{value:'02'}};el('report-period-picker').onsubmit({preventDefault(){}})");
+ assert.match(html(),/<details data-review-element="0"[^>]* open>/);
+ assert.match(html(),/month:\d{4}-02" selected/);
+ a.run("closeModal();reviewFromAttribute(6)");assert.match(html(),/<details data-review-element="6"[^>]* open>/);
+ assert.doesNotMatch(html(),/<details data-review-element="0"[^>]* open>/);
+ a.run("closeModal();periodReview('week','xp','effort')");assert.doesNotMatch(html(),/data-element-shortcut="true"/);assert.doesNotMatch(html(),/<details data-review-element="[^"]+"[^>]* open>/);
+ assert.equal(a.run('reviewFromAttribute(7)'),false);
+ assert.equal(a.run('JSON.stringify(state)'),a.run('before'));
+});
